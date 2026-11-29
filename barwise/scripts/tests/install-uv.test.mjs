@@ -13,7 +13,6 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +20,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { installerVersion } from "../check-pins.mjs";
+import { toolPath } from "./tool-path.mjs";
 
 const SCRIPTS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const INSTALLER = join(SCRIPTS, "install-uv.sh");
@@ -47,17 +47,6 @@ function cleanEnv(extra = {}) {
 function tempDir(t, prefix) {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-}
-
-/** A directory of links to exactly the tools named, found on the current PATH. */
-function toolDir(t, tools) {
-  const dir = tempDir(t, "barwise-tools-");
-  for (const tool of tools) {
-    const found = spawnSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
-    if (!found.startsWith("/")) throw new Error(`this test needs ${tool} on PATH`);
-    symlinkSync(found, join(dir, tool));
-  }
   return dir;
 }
 
@@ -90,7 +79,7 @@ function standIns(t, { served = null, sha256sum = null } = {}) {
 function install(t, bin, target, tools) {
   return spawnSync("/bin/bash", [INSTALLER, target], {
     encoding: "utf8",
-    env: cleanEnv({ PATH: `${bin}:${toolDir(t, tools)}` }),
+    env: cleanEnv({ PATH: `${bin}:${toolPath(t, tools)}` }),
   });
 }
 

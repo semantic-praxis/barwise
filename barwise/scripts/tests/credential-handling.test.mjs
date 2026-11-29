@@ -8,20 +8,13 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { toolPath } from "./tool-path.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const SCRIPTS = join(REPO, "barwise", "scripts");
@@ -41,22 +34,6 @@ function cleanEnv(extra = {}) {
     Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")),
   );
   return { ...env, ...extra };
-}
-
-/**
- * A directory of links to exactly the tools named, found on the current
- * PATH. A stand-in test's PATH is its own directory plus this one, never
- * /usr/bin: a packaged gitleaks there would answer instead of the stand-in.
- */
-function toolDir(t, tools) {
-  const dir = mkdtempSync(join(tmpdir(), "barwise-tools-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const tool of tools) {
-    const found = spawnSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
-    if (!found.startsWith("/")) throw new Error(`this test needs ${tool} on PATH`);
-    symlinkSync(found, join(dir, tool));
-  }
-  return dir;
 }
 
 /**
@@ -186,7 +163,7 @@ function withStandIn(t, script, ...args) {
   const r = spawnSync(process.execPath, [join(SCRIPTS, "check-secrets.mjs"), ...args], {
     cwd: repo,
     encoding: "utf8",
-    env: cleanEnv({ PATH: `${bin}:${toolDir(t, ["git", "sh", "chmod"])}` }),
+    env: cleanEnv({ PATH: `${bin}:${toolPath(t, ["git", "sh", "chmod"])}` }),
   });
   return { r, bin, repo };
 }
@@ -267,7 +244,7 @@ test("the installer checks the digest before it unpacks anything [adr:credential
   chmodSync(join(bin, "tar"), 0o755);
   // PATH is the stand-ins and links to the installer's own tools only, so a
   // gitleaks installed anywhere cannot make it stop at "already present".
-  const tools = toolDir(t, ["mkdir", "uname", "mktemp", "sha256sum", "cut", "install", "rm"]);
+  const tools = toolPath(t, ["mkdir", "uname", "mktemp", "sha256sum", "cut", "install", "rm"]);
   const r = spawnSync("/bin/bash", [join(SCRIPTS, "install-gitleaks.sh"), target], {
     encoding: "utf8",
     env: cleanEnv({ PATH: `${bin}:${tools}` }),
