@@ -347,9 +347,9 @@ That change is barwise-967 and is out of scope here.
   goldens are expected not to move at all, and a golden diff in WS2 is a
   signal to stop and explain rather than to regenerate.
   `npm run validate:examples` does reach the eight, so it is the
-  end-to-end guard for WS1's new diagnostic -- and one of the eight,
-  since removed from the repository, carries a cycle, so WS1 turns
-  that gate red until it also lands the deletion. Neither gate is real
+  end-to-end guard for WS1's new diagnostic -- and one of the eight
+  (since removed from the repository) carries a cycle, so WS1 turns
+  that gate red until it also deletes the two entries. Neither gate is real
   cover for WS2, which is why the law over generated models is its
   acceptance test.
 - **Teaching the arbitrary is the bulk of WS1, and it is measured.**

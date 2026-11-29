@@ -3,7 +3,7 @@
  * a dbt export and re-import (dbt-alternate-uniqueness.spec.md), and from
  * both DDL round trips (objectified-key-identifier.spec.md). Before,
  * the dbt export wrote a test only for each table's key, so all of them
- * were lost: every one of these 24 tracked models came back with none. It
+ * were lost: every one of the tracked models listed below came back with none. It
  * lives in cli, the one package that depends on both formats and dbt, so
  * the three round trips are held to one description of the same models.
  *
