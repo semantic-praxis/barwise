@@ -1,9 +1,9 @@
 # Model merge: decide once, translate ids once, then build
 
-Status: WS1 shipped 2026-11-20 (the merge laws run each drawn pair sharing ids, under different ids and through prior ids; all six probes CAUGHT by the laws alone); WS2 shipped 2026-11-24 (the merge frozen at 285ef258 in `tests/diff/oracle/`, and the oracle law over it; the lines it does not execute are listed under workstream 2); WS3 to WS5 not started
+Status: WS1 shipped 2026-11-20 (the merge laws run each drawn pair sharing ids, under different ids and through prior ids; all six probes CAUGHT by the laws alone); WS2 shipped 2026-11-24 (the merge frozen at 285ef258 in `tests/diff/oracle/`, and the oracle law over it; the lines it does not execute are listed under workstream 2); the open decisions decided by the owner 2026-11-29 (below); next, the merge behaviour change for Open decisions 2 and 4 (barwise-sic.zgd), then the spike of Open decision 1 (barwise-sic.fvc); WS3 to WS5 wait on the spike
 
 Created: 2026-11-11
-Last-updated: 2026-11-24
+Last-updated: 2026-11-29
 Plan-reviewed: 76ab3a77 (code-review, pr-review)
 Tracking: barwise-sic
 Touches: barwise/packages/core/src/diff/ModelMerge.ts,
@@ -100,7 +100,7 @@ not reach.
 So the first workstream is the instrument, and it is worth landing
 whether or not the rest follows.
 
-## What does IRI identity change here? (open: it shrinks what the translation is for)
+## What does IRI identity change here? (decided: the merge stops pairing through prior ids)
 
 **Since format 4.0 the two id spaces mostly coincide, which is why M1
 is reached by no test.** `iri-identity.spec.md` (WS6, implemented
@@ -210,13 +210,18 @@ In scope:
 
 Out of scope, each with where it goes:
 
-- **Any change to what a merge returns.** Three known oddities stay as
-  they are: a fact type whose player the merge left out throws and
-  loses the whole merge (`:1298`), where every other dependent is
-  dropped or carried; an id is suffixed in placement order
-  (barwise-7ny); and a failed merge does not say which structural rule
-  fired (barwise-nqd). Each is a behaviour question for its own issue,
-  and each is easier to answer once placement is a stage of its own.
+- **Any change to what a merge returns, inside these workstreams.** The
+  owner's Open decisions 2 and 4 (prior ids, and the fact-type throw)
+  change it, and land as their own change before the spike
+  (barwise-sic.zgd), editing the live merge and the oracle in one commit
+  (the rule under "Should this be one rewrite?"). Decision 4 replaces the
+  throw that lost the whole merge (`:1298`) with a refusal naming both
+  choices, and with it answers barwise-nqd for that case. Two known
+  oddities stay as they are: an id is suffixed in placement order
+  (barwise-7ny), and every other refusal still does not say which
+  structural rule fired (the rest of barwise-nqd). Each is a behaviour
+  question for its own issue, and each is easier to answer once placement
+  is a stage of its own.
 - **Deltas typed by kind**, so `existing` and `incoming` are
   non-optional where present. That is `core-branching-load.spec.md`
   WS7, provisional there. This spec leaves the 36 `!` assertions to it.
@@ -224,7 +229,12 @@ Out of scope, each with where it goes:
   `serialization/replay.ts`.** See Alternatives.
 - **The diff, the callers and the public exports.** `mergeModels`,
   `mergeAndValidate`, `getStructuralErrors`, `MERGE_DIFF_OPTIONS` and
-  `MergeInput` keep their names, signatures and module.
+  `MergeInput` keep their names, signatures and module in these
+  workstreams. The behaviour change for Open decision 2 (barwise-sic.zgd)
+  is the one exception, and adds rather than renames: a `DiffOptions`
+  field that turns prior-id pairing off, its value in
+  `MERGE_DIFF_OPTIONS`, and the `MergeInput` field the merge refuses on
+  (that decision's entry says why).
 
 ## Inventory
 
@@ -547,7 +557,7 @@ Every row rests on the fixtures in `tests/diff`, and workstream 3's
 precondition (each shown red by a planted fault against those fixtures)
 is not done.
 
-### 3. Decisions and the id space (provisional: not yet grounded)
+### 3. Decisions and the id space (provisional: not yet grounded; waits on the spike, Open decision 1)
 
 `decide` and `idSpace` as pure functions with unit tests of their own
 over hand-built deltas; the phases read them; the in-phase map writes,
@@ -568,7 +578,7 @@ Two claims here are predictions:
   agree; the oracle decides, and a counterexample is recorded here as
   the rule the lookup must keep.
 
-### 4. Stages (provisional: not yet grounded)
+### 4. Stages (provisional: not yet grounded; waits on the spike, Open decision 1)
 
 The phases become the stage functions of the sketch, the refusals move
 to `mergeRefusals.ts`, `remapConstraintIds` and `remapJoinOperand` are
@@ -591,16 +601,51 @@ Delete `tests/diff/oracle/` and `mergeOracle.law.test.ts`, correct
 `packages/core/CLAUDE.md:43`, set this spec's Status. The last
 `src/diff/` line reading is reported here.
 
+- Before the oracle is deleted, the property laws in
+  `merge.law.test.ts` shall catch, on their own, every fault the oracle
+  catches today (owner, 2026-11-29; barwise-ocn). The faults are the
+  thirteen planted in workstream 2 and listed in #1037, re-planted with
+  `scripts/mutate.mjs` against `merge.law.test.ts` alone; one the oracle
+  does not catch either (the `fromBasePrior` seeding) stays with
+  `replayedFragment.test.ts`. The behaviour change for Open decision 2
+  lands first and changes this list: once the merge no longer pairs
+  through prior ids, the "through prior ids" form of the laws pairs
+  renamed elements by nothing, and its coverage floors fail by design.
+  That change decides whether the form is dropped or retargeted (to a
+  fragment naming the base's prior ids, the `fromBasePrior` case), and
+  its pull request re-lists which of the thirteen plants still target
+  code that exists, which is the list this precondition then uses. What that takes, measured against the
+  three classes barwise-ocn records:
+  - the oracle's model-against-its-edited-copy pairs, moved into the
+    property laws, so an element left unchanged under another id is drawn;
+  - a law that reads ids: a paired element keeps the base's id, a role's
+    id sits under its fact type's, a population's under its fact type's
+    and follows it, an instance's under its population's. This one first:
+    an accepted population change that keeps the incoming id is caught by
+    the oracle and by nothing else;
+  - a coverage floor for an accepted entity whose preferred identifier
+    arrives under the base's constraint id;
+  - an idempotence law: merging the result again with the same incoming
+    model and the same accepted changes returns it unchanged.
+
 ## API and migration impact
 
-- No public export changes name, signature or module. `src/diff/index.ts`
-  is untouched.
-- Three internal modules are added under `src/diff/`. None is exported
-  from the package.
-- No downstream package changes. No surface changes; the capability
-  matrix is untouched.
+- The restructure (workstreams 3 to 5): no public export changes name,
+  signature or module, `src/diff/index.ts` is untouched, and the three
+  internal modules it adds under `src/diff/` are not exported. No
+  downstream package changes and no surface changes.
+- The behaviour change for Open decisions 2 and 4 (barwise-sic.zgd), its
+  own pull request with its own spec: `DiffOptions` gains a field that
+  turns prior-id pairing off, `MERGE_DIFF_OPTIONS` sets it, and
+  `MergeInput` gains the field the merge refuses on. Every surface's merge
+  reads `MERGE_DIFF_OPTIONS`, so no caller changes. The capability matrix
+  row that names the prior-id refusal (barwise-xv1, root `CLAUDE.md`) and
+  `docs/CLI.md` say what a merge of two 3.x revisions now does.
 
-## Open decisions (for review)
+## Open decisions (decided by the owner, 2026-11-29)
+
+Each entry is the question as it was put for review, then what was
+decided.
 
 - **Stages (this spec), or a spike of B first?** The honest size of
   the staged design is about level. My count from the code is 150 code
@@ -618,6 +663,30 @@ Delete `tests/diff/oracle/` and `mergeOracle.law.test.ts`, correct
   and serve either design; then one bounded spike of B against the
   oracle, kept in the test tree, before choosing. The default if the
   owner wants no spike is workstreams 3 to 5 as written.
+  **Decided (owner, 2026-11-29): the spike, barwise-sic.fvc.** Its
+  shape, and what it measures, are below; if B loses, it is deleted and
+  workstreams 3 to 5 run as written.
+  - Copy the base with `remapIds` and an empty map, so the spike adds no
+    API to `OrmModel` (the copy is untested on a leniently loaded model,
+    which the spike finds out).
+  - Translate each accepted delta into the base's ids once, before any is
+    applied, so applying never needs to know there were two models.
+  - Apply the translated deltas to the copy in an order derived from
+    their dependencies, not written by hand: additions parents first,
+    removals children first. Each delta kind's apply is then testable
+    alone, and "accepting nothing returns the base" holds by
+    construction.
+  - Each apply also tidies what depends on its element and was left in
+    place (a kept population following its fact type's new roles,
+    barwise-941). B moves this work; it does not remove it.
+  - The oracle judges it, on the four readings under the line-count
+    decision below.
+  - Its plan is written down and reviewed before its code. This spec's
+    Plan-reviewed line covers the plan as it stood before these
+    decisions, so it does not cover the spike's shape.
+  - Not the spike's: a tested apply-a-list-of-changes primitive could
+    later serve rename and transcript import too, but this spec rules out
+    a shared walker with them, so that is a later decision.
 - **Should a merge pair through prior ids at all?** It is what most of
   the object-type and fact-type translation now serves, and it carries
   the one refusal built on heuristics. Without it, two revisions of an
@@ -634,16 +703,55 @@ Delete `tests/diff/oracle/` and `mergeOracle.law.test.ts`, correct
   `iri-identity` owner's call, not this spec's. Recommend deciding it
   before workstream 3, because it sets how much `idSpace` has to hold;
   the default is to keep prior-id pairing and build `idSpace` for it.
+  **Decided (owner, 2026-11-29): the merge stops pairing through prior
+  ids; the diff keeps doing it (barwise-sic.zgd).** The owner noted that
+  barwise has no users yet, so losing the rename for two 3.x revisions
+  costs no one. `barwise diff` still reports that rename; a merge sees a
+  removal and an addition, as it does for two 4.0 files.
+  - Every merge path diffs with `MERGE_DIFF_OPTIONS`, which gains a
+    setting that turns prior-id pairing off.
+  - The merge refuses a diff that paired through prior ids, as
+    `refuseUnmergeablePairing` already refuses one built with rename
+    recognition: the diff records it on `MergeInput`, and the merge reads
+    that rather than trusting every caller to pass the setting. Without
+    it, deleting `refuseCoincidentIds` would leave a diff built with
+    default options able to turn one element into another unguarded, the
+    case barwise-wcg.3qv describes (review of this change, 2026-11-29).
+  - `refuseCoincidentIds` goes, and barwise-wcg.3qv with it.
+  - The merge's translation shrinks to an id a person stated that its
+    name does not give, a suffixed id, and `fromBasePrior`'s references.
+  - The capability matrix row that names the refusal (barwise-xv1) and
+    the CLI docs change with it.
+  - Left for later: whether to drop 3.x and 2.0 support altogether. It
+    reaches well beyond the merge.
 - **Oracle in the test tree, or no oracle?** It adds 1,600 frozen lines
   under `tests/` for the life of workstreams 2 to 4. Recommend the
   oracle, for the reason given in Alternatives; the default if the
   owner prefers less is to rely on workstream 1's laws and re-run the
   six probes on each step.
+  **Decided (owner, 2026-11-29): the oracle**, as workstream 2 built it.
+  Workstream 5 deletes it under the precondition stated there.
 - **Should the fact-type throw be made consistent while the code is
   open?** It is the one dependent the merge refuses where it drops or
   carries the others. Recommend no: this spec's claim is that nothing
   changes, and a behaviour change inside it would make the oracle law
   fail on purpose. File it against the stage once workstream 4 lands.
+  **Decided (owner, 2026-11-29): yes, as its own change, and narrowly
+  (barwise-sic.zgd, with the prior-id decision).** The throw loses the
+  whole merge in about one random partial acceptance in ten (25 of 250 in
+  the oracle law's draws), with the model's own message, which does not
+  say which two choices conflict (barwise-nqd). Before building, the merge
+  checks each kept or taken fact type against the object types the
+  acceptance leaves out, and refuses with a message naming both: "You
+  accepted the new fact type F but declined the new object type T, which
+  plays a role in it. Accept T, or decline F."
+  - Fact types only. The spike measures what the other kinds do on
+    contradictory selections, and whether they get the same check is
+    decided on those numbers.
+  - The refusal law in `tests/laws/merge.law.test.ts` ("every refusal
+    names an object type the reviewer left out", added in #1036) reads the
+    model's message with a regular expression, and changes to assert the
+    new one.
 - **Should the line count be a requirement?** The owner asked that a
   restructure not end as an addition, and the repository's rule is to
   look at a line count and not gate on it. Scope therefore asks each
@@ -652,6 +760,15 @@ Delete `tests/diff/oracle/` and `mergeOracle.law.test.ts`, correct
   reads it, and the tripwire below asks for a stop if it rises. The
   alternative is a hard requirement of no growth, which a restructure
   can meet by moving code out of the directory.
+  **Decided (owner, 2026-11-29): a reading.** The owner's aim is that
+  added code is worth what it costs, not that the merge shrink for its own
+  sake, so each pull request reports the line change beside what the added
+  code buys. The spike reports four readings, for today's merge and for B,
+  and the design is chosen on them together:
+  - code lines in `src/diff/` as a whole;
+  - how many places decide which side of a delta is kept (seven today);
+  - how many maps are mutated while the merge runs (four today);
+  - whether the oracle agrees.
 
 ## Risks and testing
 
@@ -691,8 +808,10 @@ Tripwires:
 
 ## Non-goals
 
-- No change to what any merge returns or refuses.
-- No change to the diff, to `MergeInput`, or to any caller.
+- No change to what any merge returns or refuses, beyond the separate
+  change for Open decisions 2 and 4.
+- No change to the diff, to `MergeInput`, or to any caller, beyond the
+  fields the behaviour change for Open decision 2 adds.
 - No new capability on any surface.
 - No shared walker with rename or replay.
 - No mutation-score ratchet over `src/diff`; `mutation-ratchet.spec.md`
