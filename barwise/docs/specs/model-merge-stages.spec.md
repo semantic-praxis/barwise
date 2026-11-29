@@ -211,15 +211,17 @@ In scope:
 Out of scope, each with where it goes:
 
 - **Any change to what a merge returns, inside these workstreams.** The
-  owner's Open decisions 2 and 4 (prior ids, and the fact-type throw) change it, and land as their own
-  change before the spike, editing the live merge and the oracle in one
-  commit (the rule under "Should this be one rewrite?"). Otherwise three
-  known oddities stay as they are: a fact type whose player the merge left out throws and
-  loses the whole merge (`:1298`), where every other dependent is
-  dropped or carried; an id is suffixed in placement order
-  (barwise-7ny); and a failed merge does not say which structural rule
-  fired (barwise-nqd). Each is a behaviour question for its own issue,
-  and each is easier to answer once placement is a stage of its own.
+  owner's Open decisions 2 and 4 (prior ids, and the fact-type throw)
+  change it, and land as their own change before the spike
+  (barwise-sic.zgd), editing the live merge and the oracle in one commit
+  (the rule under "Should this be one rewrite?"). Decision 4 replaces the
+  throw that lost the whole merge (`:1298`) with a refusal naming both
+  choices, and with it answers barwise-nqd for that case. Two known
+  oddities stay as they are: an id is suffixed in placement order
+  (barwise-7ny), and every other refusal still does not say which
+  structural rule fired (the rest of barwise-nqd). Each is a behaviour
+  question for its own issue, and each is easier to answer once placement
+  is a stage of its own.
 - **Deltas typed by kind**, so `existing` and `incoming` are
   non-optional where present. That is `core-branching-load.spec.md`
   WS7, provisional there. This spec leaves the 36 `!` assertions to it.
@@ -227,7 +229,12 @@ Out of scope, each with where it goes:
   `serialization/replay.ts`.** See Alternatives.
 - **The diff, the callers and the public exports.** `mergeModels`,
   `mergeAndValidate`, `getStructuralErrors`, `MERGE_DIFF_OPTIONS` and
-  `MergeInput` keep their names, signatures and module.
+  `MergeInput` keep their names, signatures and module in these
+  workstreams. The behaviour change for Open decision 2 (barwise-sic.zgd)
+  is the one exception, and adds rather than renames: a `DiffOptions`
+  field that turns prior-id pairing off, its value in
+  `MERGE_DIFF_OPTIONS`, and the `MergeInput` field the merge refuses on
+  (that decision's entry says why).
 
 ## Inventory
 
@@ -600,7 +607,14 @@ Delete `tests/diff/oracle/` and `mergeOracle.law.test.ts`, correct
   thirteen planted in workstream 2 and listed in #1037, re-planted with
   `scripts/mutate.mjs` against `merge.law.test.ts` alone; one the oracle
   does not catch either (the `fromBasePrior` seeding) stays with
-  `replayedFragment.test.ts`. What that takes, measured against the
+  `replayedFragment.test.ts`. The behaviour change for Open decision 2
+  lands first and changes this list: once the merge no longer pairs
+  through prior ids, the "through prior ids" form of the laws pairs
+  renamed elements by nothing, and its coverage floors fail by design.
+  That change decides whether the form is dropped or retargeted (to a
+  fragment naming the base's prior ids, the `fromBasePrior` case), and
+  its pull request re-lists which of the thirteen plants still target
+  code that exists, which is the list this precondition then uses. What that takes, measured against the
   three classes barwise-ocn records:
   - the oracle's model-against-its-edited-copy pairs, moved into the
     property laws, so an element left unchanged under another id is drawn;
@@ -616,12 +630,17 @@ Delete `tests/diff/oracle/` and `mergeOracle.law.test.ts`, correct
 
 ## API and migration impact
 
-- No public export changes name, signature or module. `src/diff/index.ts`
-  is untouched.
-- Three internal modules are added under `src/diff/`. None is exported
-  from the package.
-- No downstream package changes. No surface changes; the capability
-  matrix is untouched.
+- The restructure (workstreams 3 to 5): no public export changes name,
+  signature or module, `src/diff/index.ts` is untouched, and the three
+  internal modules it adds under `src/diff/` are not exported. No
+  downstream package changes and no surface changes.
+- The behaviour change for Open decisions 2 and 4 (barwise-sic.zgd), its
+  own pull request with its own spec: `DiffOptions` gains a field that
+  turns prior-id pairing off, `MERGE_DIFF_OPTIONS` sets it, and
+  `MergeInput` gains the field the merge refuses on. Every surface's merge
+  reads `MERGE_DIFF_OPTIONS`, so no caller changes. The capability matrix
+  row that names the prior-id refusal (barwise-xv1, root `CLAUDE.md`) and
+  `docs/CLI.md` say what a merge of two 3.x revisions now does.
 
 ## Open decisions (decided by the owner, 2026-11-29)
 
@@ -662,6 +681,9 @@ decided.
     barwise-941). B moves this work; it does not remove it.
   - The oracle judges it, on the four readings under the line-count
     decision below.
+  - Its plan is written down and reviewed before its code. This spec's
+    Plan-reviewed line covers the plan as it stood before these
+    decisions, so it does not cover the spike's shape.
   - Not the spike's: a tested apply-a-list-of-changes primitive could
     later serve rename and transcript import too, but this spec rules out
     a shared walker with them, so that is a later decision.
@@ -688,6 +710,13 @@ decided.
   removal and an addition, as it does for two 4.0 files.
   - Every merge path diffs with `MERGE_DIFF_OPTIONS`, which gains a
     setting that turns prior-id pairing off.
+  - The merge refuses a diff that paired through prior ids, as
+    `refuseUnmergeablePairing` already refuses one built with rename
+    recognition: the diff records it on `MergeInput`, and the merge reads
+    that rather than trusting every caller to pass the setting. Without
+    it, deleting `refuseCoincidentIds` would leave a diff built with
+    default options able to turn one element into another unguarded, the
+    case barwise-wcg.3qv describes (review of this change, 2026-11-29).
   - `refuseCoincidentIds` goes, and barwise-wcg.3qv with it.
   - The merge's translation shrinks to an id a person stated that its
     name does not give, a suffixed id, and `fromBasePrior`'s references.
@@ -719,7 +748,10 @@ decided.
   - Fact types only. The spike measures what the other kinds do on
     contradictory selections, and whether they get the same check is
     decided on those numbers.
-  - Workstream 2's refusal law then asserts the new message.
+  - The refusal law in `tests/laws/merge.law.test.ts` ("every refusal
+    names an object type the reviewer left out", added in #1036) reads the
+    model's message with a regular expression, and changes to assert the
+    new one.
 - **Should the line count be a requirement?** The owner asked that a
   restructure not end as an addition, and the repository's rule is to
   look at a line count and not gate on it. Scope therefore asks each
@@ -778,7 +810,8 @@ Tripwires:
 
 - No change to what any merge returns or refuses, beyond the separate
   change for Open decisions 2 and 4.
-- No change to the diff, to `MergeInput`, or to any caller.
+- No change to the diff, to `MergeInput`, or to any caller, beyond the
+  fields the behaviour change for Open decision 2 adds.
 - No new capability on any surface.
 - No shared walker with rename or replay.
 - No mutation-score ratchet over `src/diff`; `mutation-ratchet.spec.md`
