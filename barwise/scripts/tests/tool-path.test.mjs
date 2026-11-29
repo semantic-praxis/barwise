@@ -51,9 +51,10 @@ test("a forwarding wrapper first on PATH still reaches the tool behind it", (t) 
   mkdirSync(real);
   exe(join(wrapper, "greet"), FORWARD);
   exe(join(real, "greet"), 'echo "real greet: $1"');
-  const from = [wrapper, real, process.env.PATH].join(delimiter);
-
-  const path = toolPath(t, ["greet", "sh"], from);
+  // `greet` is read from these two directories alone, so the count below is
+  // this test's own and not the host's: `sh` can have any number of matches.
+  const greet = toolPath(t, ["greet"], [wrapper, real].join(delimiter));
+  const path = [greet, toolPath(t, ["sh"])].join(delimiter);
   const r = spawnSync("sh", ["-c", "greet hello"], { encoding: "utf8", env: { PATH: path } });
 
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
@@ -61,7 +62,7 @@ test("a forwarding wrapper first on PATH still reaches the tool behind it", (t) 
   // The tool was reached through the wrapper, not around it: a PATH that put
   // the real tool first would print the same line and skip the wrapper.
   assert.equal(r.stderr, "wrapper ran\n");
-  assert.equal(path.split(delimiter).length, 2, path);
+  assert.equal(greet.split(delimiter).length, 2, greet);
 });
 
 test("one file reached by two PATH entries is linked once", (t) => {
@@ -125,4 +126,7 @@ test("a tool that is nowhere on PATH is a thrown error, not an empty PATH", (t) 
     () => toolPath(t, ["no-such-tool-barwise"], dir),
     /needs no-such-tool-barwise on PATH/,
   );
+  // No tools would be an empty string, and `${bin}:` ends in an empty PATH
+  // entry, which a shell reads as the current directory.
+  assert.throws(() => toolPath(t, [], dir), /needs at least one tool/);
 });

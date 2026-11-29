@@ -4,7 +4,7 @@ Status: Implemented (WS1: the identification-cycle rule and the shared
 identification graph; WS2: the two phases, the barwise-965 fix and the
 mapper-law clause WS5 deferred).
 Created: 2026-09-08
-Last-updated: 2026-11-13
+Last-updated: 2026-11-29
 Tracking: barwise-966 (this spec); barwise-963 (a foreign key keeps a
 key a later step replaced); barwise-965 (a subtype fact truncates a
 composite subtype key); barwise-962 (an entity may objectify a fact type

@@ -21,6 +21,13 @@
  * Two spellings of one file (`/bin/rm` and `/usr/bin/rm` where /bin is a
  * link to /usr/bin) count once, by resolved path, so a forwarding wrapper is
  * not handed itself, or the same binary twice.
+ *
+ * ASSUMED of a forwarding wrapper: it finds its own PATH entry by the path
+ * it was called by (`$0`, or `-ef` against it), as the hosted `rm` wrapper
+ * and the stand-in in tool-path.test.mjs do. Every match here is reached
+ * through a link, so a wrapper that looked for its resolved location
+ * instead would not find it on this PATH, and one that then ran the tool by
+ * name again would call itself without end.
  */
 import {
   accessSync,
@@ -62,9 +69,14 @@ function everyMatch(tool, pathEnv) {
 /**
  * The PATH fragment described above, for `tools`, read from `pathEnv`.
  * Removed when the test `t` ends. Throws when a tool is nowhere on PATH:
- * a test that needs it cannot say anything without it.
+ * a test that needs it cannot say anything without it. Throws on an empty
+ * list too: the result would be an empty string, and a caller's
+ * `${bin}:${toolPath(...)}` would then end in an empty PATH entry, which a
+ * shell reads as the current directory, the thing this PATH exists to keep
+ * out.
  */
 export function toolPath(t, tools, pathEnv = process.env.PATH ?? "") {
+  if (tools.length === 0) throw new Error("toolPath needs at least one tool");
   const root = mkdtempSync(join(tmpdir(), "barwise-tools-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dirs = [];
