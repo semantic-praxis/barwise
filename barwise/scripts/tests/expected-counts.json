@@ -41,7 +41,7 @@
     "spec-first.test.mjs": 18,
     "spec-form.test.mjs": 25,
     "spec-reader.test.mjs": 17,
-    "tool-path.test.mjs": 3,
+    "tool-path.test.mjs": 5,
     "tracker-conflicts.test.mjs": 20,
     "vitest-tmp.test.mjs": 1,
     "write-recorder.test.mjs": 14

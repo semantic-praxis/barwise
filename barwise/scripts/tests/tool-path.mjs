@@ -33,15 +33,17 @@ import {
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 
 /** Each distinct executable file named `tool` on `pathEnv`, in PATH order. */
 function everyMatch(tool, pathEnv) {
   const seen = new Set();
   const found = [];
   for (const dir of pathEnv.split(delimiter)) {
-    // An empty PATH entry means the current directory, as the shell reads it.
-    const file = join(dir === "" ? "." : dir, tool);
+    // A relative entry, or an empty one, means the current directory to the
+    // shell. The link is read from its own directory, so its target has to be
+    // absolute: a relative one dangles, or names the link itself.
+    const file = resolve(dir, tool);
     let real;
     try {
       accessSync(file, constants.X_OK);

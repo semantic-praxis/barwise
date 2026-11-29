@@ -28,9 +28,11 @@ function exe(path, body) {
 /**
  * A wrapper that forwards to the next `greet` on PATH after its own entry,
  * and fails as a shell does when there is none. The shape of the wrapper a
- * hosted session puts ahead of `rm`.
+ * hosted session puts ahead of `rm`. It says on stderr that it ran, so a
+ * test can tell a call that went through it from one that went around it.
  */
 const FORWARD = [
+  "echo 'wrapper ran' >&2",
   "seen=",
   "old_ifs=$IFS; IFS=:",
   "for d in $PATH; do",
@@ -56,13 +58,10 @@ test("a forwarding wrapper first on PATH still reaches the tool behind it", (t) 
 
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
   assert.equal(r.stdout, "real greet: hello\n");
-  // The wrapper is still first: the tool was reached through it, not around it.
-  assert.equal(path.split(delimiter).length >= 2, true, path);
-  const first = spawnSync("sh", ["-c", "command -v greet"], {
-    encoding: "utf8",
-    env: { PATH: path },
-  });
-  assert.equal(first.stdout.trim(), join(path.split(delimiter)[0], "greet"));
+  // The tool was reached through the wrapper, not around it: a PATH that put
+  // the real tool first would print the same line and skip the wrapper.
+  assert.equal(r.stderr, "wrapper ran\n");
+  assert.equal(path.split(delimiter).length, 2, path);
 });
 
 test("one file reached by two PATH entries is linked once", (t) => {
@@ -76,6 +75,47 @@ test("one file reached by two PATH entries is linked once", (t) => {
 
   const path = toolPath(t, ["greet"], [alias, real].join(delimiter));
 
+  assert.equal(path.split(delimiter).length, 1, path);
+});
+
+test("a relative PATH entry is linked by its absolute path", (t) => {
+  const dir = tempDir(t);
+  mkdirSync(join(dir, "sub"));
+  exe(join(dir, "sub", "greet"), "echo real");
+  // The shell reads a relative entry against the working directory; a link
+  // is read against its own. Kept relative, "sub/greet" would be looked for
+  // beside the link and dangle. The entry is a bare name under a directory
+  // this test moves into, because a "../.." path from the repository can
+  // reach the same file from the link's directory by coincidence of depth.
+  const cwd = process.cwd();
+  let path;
+  process.chdir(dir);
+  try {
+    path = toolPath(t, ["greet", "sh"], ["sub", process.env.PATH].join(delimiter));
+  } finally {
+    process.chdir(cwd);
+  }
+  const r = spawnSync("sh", ["-c", "greet"], { encoding: "utf8", env: { PATH: path } });
+
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+  assert.equal(r.stdout, "real\n");
+});
+
+test("a directory or a file that cannot be run is not a match", (t) => {
+  const dir = tempDir(t);
+  const folder = join(dir, "folder");
+  const plain = join(dir, "plain");
+  const real = join(dir, "real");
+  mkdirSync(join(folder, "greet"), { recursive: true });
+  mkdirSync(plain);
+  writeFileSync(join(plain, "greet"), "#!/bin/sh\necho plain\n");
+  chmodSync(join(plain, "greet"), 0o644);
+  mkdirSync(real);
+  exe(join(real, "greet"), "echo real");
+
+  const path = toolPath(t, ["greet"], [folder, plain, real].join(delimiter));
+
+  // One directory, holding the one file a shell could run.
   assert.equal(path.split(delimiter).length, 1, path);
 });
 

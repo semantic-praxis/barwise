@@ -146,8 +146,8 @@ function secretsRepo() {
 }
 
 /**
- * The wrapper against a stand-in gitleaks. PATH is the stand-in and a
- * directory of links to the tools it needs, nothing else: Node's spawn
+ * The wrapper against a stand-in gitleaks. PATH is the stand-in and
+ * links to the tools it needs, nothing else: Node's spawn
  * skips a file it cannot execute and keeps searching, so any directory
  * holding a real gitleaks would let it answer instead (spec, plan review).
  */
