@@ -203,7 +203,21 @@ request reports are read from commits.
 and a `main` that is behind in one clone would add an earlier removal's
 files to the lists. For this change it is the branch's merge base with
 `main`, the removed count is 29, and the pull request records both so a
-reviewer runs the same thing.
+reviewer runs the same thing. If `main` is merged into the branch
+afterwards the merge base moves: the base is then recomputed, and the
+base run, the count and the record are redone.
+
+It reads a model as YAML, with the `yaml` package other scripts here
+already use, and not through core's built loader: a script test that
+needs a build passes locally and fails in a fresh checkout. What it
+needs is the same in every layout the tree holds, 1.1 to 4.0: under
+`model`, `object_types` with an `id` and a `name`, and `fact_types`
+with an `id`, `roles` (each an `id` and a `player`) and `readings`. A
+player written with an import's alias is read without the alias, and as
+the object type's name where it is an id. A removed model without those
+keys is a refusal, exit 2. A model that stays and cannot be read gives
+rule 6 no templates and is named in the output: the tree keeps
+deliberately broken fixtures.
 
 The script holds no word of the retired model: everything it searches
 for comes from the revision it is given, which is also why it can be
@@ -269,7 +283,11 @@ In scope:
 - When `splitModel` runs on the new split fixture, a test shall assert
   the outcome of each of the three branches that only the retired model
   reaches today, and `scripts/mutate.mjs` shall report CAUGHT for a
-  mutation of each.
+  mutation of each when it runs that test alone, without the drift
+  comparison.
+- When the pull request is about to merge, the word search and the
+  script shall have been run again on its head merged with `main` as it
+  then stands, and the word search over every remote branch head.
 - When `splitModel` runs on the split fixture, its output shall equal
   the project committed beside it, file for file, and a test shall fail
   on any difference.
@@ -287,6 +305,10 @@ Out of scope:
   removes. They belong to the owner-run cleanup; this plan changes the
   tree only.
 - The replacement example and the guide's new walkthrough (barwise-zsd).
+- Other branches. One that was opened before this change can add a line
+  that names the retired example, and merging it later brings that back
+  with no conflict. This plan can report them and cannot edit them:
+  barwise-m1j lists what a sweep finds, for the owner.
 - `trial/customers/C04-marketplace`. The owner ruled on 2026-11-30 that
   it stays: an invented company, written for this repository.
 
@@ -325,17 +347,19 @@ edit this plan makes, not on the deletion, and a review found it.
 Shapes that only the retired files carry among the 92 tracked models
 that load.
 
-| Shape                                                                                 | Carried afterwards by                                                     |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Equality constraint                                                                   | the showcase fixture                                                      |
-| Disjunctive mandatory constraint                                                      | the showcase fixture                                                      |
-| Hyphen-bound reading                                                                  | the showcase fixture                                                      |
-| Subset constraint over a pair of roles                                                | the split fixture, where it also crosses two contexts                     |
-| Role names that are GUIDs                                                             | nothing: see below                                                        |
-| Two UNIQUE shapes in the round-trip test                                              | the split fixture, joined to that test's list, which asserts both by name |
-| Three branches of `core/src/project/splitModel.ts`                                    | the split fixture                                                         |
-| Cross-domain references: a domain's `imports`, and ids qualified by an import's alias | the fixture's generated project, committed                                |
-| The only project manifest `validate:examples` validates                               | nothing, until barwise-zsd (decision 5)                                   |
+| Shape                                                    | Carried afterwards by                                                     |
+| -------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Equality constraint                                      | the showcase fixture                                                      |
+| Disjunctive mandatory constraint                         | the showcase fixture                                                      |
+| Hyphen-bound reading                                     | the showcase fixture                                                      |
+| Subset constraint over a pair of roles                   | the split fixture, where it also crosses two contexts                     |
+| Role names that are GUIDs                                | nothing: see below                                                        |
+| Two UNIQUE shapes in the round-trip test                 | the split fixture, joined to that test's list, which asserts both by name |
+| A round trip of a UNIQUE in a model that imports another | the generated domains that have a UNIQUE, joined to that list             |
+
+| Three branches of `core/src/project/splitModel.ts` | the split fixture |
+| Cross-domain references: a domain's `imports`, and ids qualified by an import's alias | the fixture's generated project, committed |
+| The only project manifest `validate:examples` validates | nothing, until barwise-zsd (decision 5) |
 
 The two UNIQUE shapes, in the round-trip test's own description with
 the referenced table left off: `1-column key: value:TEXT` (an entity
@@ -423,12 +447,16 @@ qualified ids appear in them. What it must contain:
 
 What the tests assert:
 
-- **Outcomes of the split**, in core's split test: where the outvoted
-  fact type is homed, that the objectifying type is homed without a
-  warning and is not among the inferred, that the identifier is kept,
-  and the wording of the subset warning. Today's test asserts four
-  domains and no errors, and three mutations of those branches pass it
-  unnoticed.
+- **Outcomes of the split**, in core's split test, as a test of their
+  own: where the outvoted fact type is homed, that the objectifying type
+  is homed without a warning and is not among the inferred, that the
+  identifier is kept, and the wording of the subset warning. Today's
+  test asserts four domains and no errors, and three mutations of those
+  branches pass it unnoticed. The mutations are run against this test
+  alone, selected by name, and the record says which assertion failed:
+  each of the three branches also changes the files written, so the
+  drift comparison below would report CAUGHT for an outcome assertion
+  that asserted nothing.
 - **No drift**, in the same test: the files `splitModel` writes equal
   the committed project, and at least one committed domain has an
   import and a qualified id. A second generated project is one more
@@ -438,7 +466,10 @@ What the tests assert:
   itself produces both, by their descriptions with the table name left
   off. Asserted on the fixture and not on the list as a whole, because
   until workstream 3 the retired models are still in the list and would
-  supply both.
+  supply both. The generated domains that the router writes a UNIQUE for
+  join the list as well. Two of the three models leaving it are domain
+  files with imports, and the list's own heading says it holds every
+  tracked model with a UNIQUE.
 - **The showcase's shapes**, beside its goldens in
   `characterization/golden.test.ts`: the model holds an equality
   constraint and a disjunctive mandatory constraint. The goldens alone
@@ -510,13 +541,15 @@ changed golden that is not one of the showcase's stops the commit.
 
 Repoint the two split tests and `cli-checks.sh` at the split fixture,
 making a missing input a failure. Rewrite the core split test to assert
-the four outcomes and the absence of drift, and run the three mutations.
+the four outcomes in one test and the absence of drift in another, and
+run the three mutations against the first alone.
 Add `test-plan/fixtures/` to the directories
 `hyphenBindingCorpus.test.ts` scans and move its premise to the
 showcase. Add the showcase's premise assertion beside its goldens. Add
-the split fixture to the round-trip test's list, with the assertion that
-the fixture itself produces both UNIQUE shapes, and mutate the fixture
-to see that assertion fail.
+the split fixture and the generated domains that have a UNIQUE to the
+round-trip test's list, with the assertion that the fixture itself
+produces both UNIQUE shapes, and mutate the fixture to see that
+assertion fail.
 
 The retired files are still present; `validate:examples`, the corpus
 scans and the round-trip list still read them.
@@ -525,8 +558,12 @@ scans and the round-trip list still read them.
 
 Cut `ORM_PROJECT_GUIDE.md`'s walkthrough to the steps that hold for any
 model, with one line saying a worked example is on its way (barwise-zsd).
-Regenerate `MCP.md`'s sample output from a real run on the split fixture;
-the warning wording there is already stale against the code. Rewrite the
+Cut `MCP.md`'s sample `split_model` output down to the shape of a
+result, with placeholder names and no warning text. As it stands it is a
+copy of what the tool printed for the retired model, nothing checks it,
+and its warning wording is already stale against the code; a sample
+regenerated from the fixture would be the same unchecked copy, and would
+put a model written to reach branches in front of users. Rewrite the
 example in the split tool's `domains` description on `mcp` and in the
 `vscode` manifest. Update `CLI.md` and the two test-plan documents,
 pointing the "large model" manual check at a trial kernel and the
@@ -582,6 +619,11 @@ re-keyed. Each reworded passage shall still say what it said. Commit,
 then run the three checks on the commit; the counts in the pull request
 are from that run.
 
+Before merge, run the word search and the script again on the head
+merged with `main` as it then stands, fetch every remote branch head
+and run the word search over each, and add what that finds to
+barwise-m1j and to the pull request.
+
 ## API and migration impact
 
 - No package's public API changes. The split tool's `domains` description
@@ -617,8 +659,13 @@ marketplace company; cut the guide's walkthrough back meanwhile.
    comes from: invented for this repository, or derived from a named
    public schema". The plan's fifth review pointed out that models have
    no README entries: the README tabulates transcripts only. So the
-   sentence as written says "in a comment at the top of its file", which
-   every model has room for and a check can read. It binds new examples
+   sentence as written is "A new hand-written example model says, in a
+   comment at the top of its file, where its domain comes from: invented
+   for this repository, or derived from a named public schema. A
+   generated one takes its source's." A comment is something a check can
+   read. It is scoped to hand-written models because the serializer and
+   `project split` neither read nor write comments, so a generated
+   domain could not keep one and stay equal to what the tool writes. It binds new examples
    only; the origin of each existing one is the owner's
    knowledge and is not asserted here. This is a document and not a
    mechanism, which `docs/adr/findings-close-by-mechanism.md` asks for:
@@ -665,8 +712,9 @@ marketplace company; cut the guide's walkthrough back meanwhile.
    tracker follow-up: the recommendation.
 8. **The fixture's generated project is committed.** Decision 5 turned
    down a generated project under `examples/`. This one is a test
-   input under `test-plan/fixtures/`, presented nowhere as an example,
-   and `validate:examples` still validates no project, as decided. It
+   input under `test-plan/fixtures/`: the tests read it and the manual
+   test plan opens it, no user-facing document shows it, and
+   `validate:examples` still validates no project, as decided. It
    is here because the plan's fifth review found that no tracked model
    would otherwise hold a cross-domain reference. Recommend: **commit
    it, with the drift test.** The alternative is to record the lost
@@ -686,6 +734,12 @@ marketplace company; cut the guide's walkthrough back meanwhile.
   "What counts as describing it?": a script two people can run, whole
   files read by two readers, and a reviewer told to look by any means.
   What is left is stated in the pull request, not rounded off.
+- **It comes back by merge.** The checks are run on this change and on
+  nothing after it; the script is a report and no gate holds the words.
+  A branch opened earlier can carry a new line that names the retired
+  example, and one known today does. The sweep before merge and
+  barwise-m1j are what there is until the owner's history cleanup, which
+  rewrites every branch.
 - **The author's review is not a review.** On PR #1028 the author's own
   checks cleared work an independent reviewer then sent back
   (barwise-dv5), and two plans for this change repeated it: the author
