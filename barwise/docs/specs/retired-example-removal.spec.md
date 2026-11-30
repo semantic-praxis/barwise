@@ -222,7 +222,7 @@ that load.
 | Role names that are GUIDs, the only reproduction of barwise-981 | a small fixture with made-up GUIDs                            |
 | Two UNIQUE shapes in the round-trip test                        | the split fixture or the showcase, joined to that test's list |
 | Three branches of `core/src/project/splitModel.ts`              | the split fixture                                             |
-| The only project manifest `validate:examples` validates         | Open decision 5                                               |
+| The only project manifest `validate:examples` validates         | nothing, until barwise-zsd (decision 5)                       |
 
 What names or describes it elsewhere.
 
@@ -294,7 +294,7 @@ three mutations of those branches pass it unnoticed.
   the walkthrough back until the replacement lands.
 - **A committed check that the words stay out.** It would hold the words
   or their hashes. A check that holds no words is possible, that every
-  example model declares its origin, and is Open decision 2's alternative.
+  example model declares its origin, and was decision 2's alternative.
 - **Edit the screenshots.** Cropping notes out of eight images leaves the
   model's shape in them. They are deleted.
 
