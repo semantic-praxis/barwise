@@ -9,7 +9,7 @@ Touches: +barwise/test-plan/fixtures/split-fixture.orm.yaml,
 +barwise/test-plan/fixtures/guid-role-names.orm.yaml,
 barwise/docs/screenshots/,
 barwise/packages/cli/tests/characterization/golden/,
-.beads/issues.jsonl,
+barwise/scripts/validate-examples.sh,
 .claude/skills/articulation/SKILL.md,
 CLAUDE.md,
 barwise/correction-baseline.json,
@@ -187,14 +187,14 @@ Measured at `ce4e9327`, by execution, in copies with the files moved
 out. Counts of removed files and failing tests are measured. Counts of
 describing lines are a floor, for the reason the Principle gives.
 
-What is removed: 28 files.
+What is removed: 29 files.
 
 | Location               | What                                                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------------------------- |
 | `docs/`                | one model: 106 object types, 121 fact types                                                             |
 | `examples/`            | one split config and the project generated from it: 1 manifest, 4 domains, 10 mappings                  |
 | `examples/dbt-import/` | the whole directory: a dbt staging project of 2 files that nothing references, and a stale `.gitignore` |
-| `docs/screenshots/`    | eight of the nine images; Open decision 4 is the ninth                                                  |
+| `docs/screenshots/`    | all nine images: eight show the model, and the ninth is third-party material (decision 4)               |
 
 What fails without them.
 
@@ -329,12 +329,13 @@ the warning wording there is already stale against the code. Rewrite the
 example in the split tool's `domains` description on `mcp` and in the
 `vscode` manifest. Update `CLI.md`, `examples/README.md` and the two
 test-plan documents, pointing the "large model" manual check at a trial
-kernel. If Open decision 2 is taken as recommended, add its sentence to
-the root `CLAUDE.md` here.
+kernel. Add decision 2's sentence to the root `CLAUDE.md`, and a comment
+in `scripts/validate-examples.sh` saying it validates no project until
+barwise-zsd (decision 5).
 
 ### 3. Delete
 
-Remove the 28 files. In the same commit: drop the retired project
+Remove the 29 files. In the same commit: drop the retired project
 directory from the `Touches:` header of the one other spec that lists
 it, since marking it deleted would write the name back; update the
 round-trip list and the inline snapshot. `ci:local` on this commit is
@@ -367,45 +368,46 @@ Then run all three checks.
 
 ## Open decisions (for review)
 
-Resolved by the owner on 2026-11-30: remove first and replace second;
-reword everything that names or describes the example, dated records and
-release notes included; scrub the team acronym everywhere; keep the
-invented marketplace company; cut the guide's walkthrough back meanwhile.
+None is open. The owner resolved all of them on 2026-11-30, in two
+rounds: before the plan was written, and after its second review.
 
-1. **Where the split fixture comes from.** Recommended: a small model
-   written for the purpose, as measured above. The alternative is a trial
-   kernel, which the measurement shows does not reach every branch.
-2. **Keeping it from coming back.** Recommended: one sentence in the root
-   `CLAUDE.md` conventions, "A new example model says, in its README
-   entry, where its domain comes from: invented for this repository, or
-   derived from a named public schema". It binds new examples only; the
-   origin of each existing one is the owner's knowledge and is not
-   asserted here. The alternative is a check that every example declares
-   an origin, which needs that knowledge first.
+Before the plan: remove first and replace second; reword everything that
+names or describes the example, dated records and release notes
+included; scrub the team acronym everywhere; keep the invented
+marketplace company; cut the guide's walkthrough back meanwhile.
+
+1. **Where the split fixture comes from.** **Resolved (owner,
+   2026-11-30): a small model written for the purpose**, as measured
+   above. A trial kernel was the alternative; none of the twelve reaches
+   every branch.
+2. **Keeping it from coming back.** **Resolved (owner, 2026-11-30): one
+   sentence in the root `CLAUDE.md` conventions**, "A new example model
+   says, in its README entry, where its domain comes from: invented for
+   this repository, or derived from a named public schema". It binds new
+   examples only; the origin of each existing one is the owner's
+   knowledge and is not asserted here. A check that every example
+   declares an origin was the alternative, and needs that knowledge
+   first.
 3. **Four open tracker entries whose acceptance criteria name retired
-   files.** barwise-981, barwise-owi, barwise-gfz and barwise-e4k cannot
-   be reworded and still say what they said. Recommended: barwise-981's
+   files.** **Resolved (owner, 2026-11-30): repoint them.** barwise-981's
    criteria point at the GUID-role-name fixture; barwise-owi's drift test
    moves under barwise-zsd, for the project that replaces its subject;
    barwise-gfz and barwise-e4k point at the replacement example and say
-   they wait on it. The alternative closes them as overtaken.
-4. **The ninth image.** It is a frame from a third-party tool's tutorial
-   video, referenced only by an archived spec. Recommended: delete it
-   with the other eight, so the directory goes; it is someone else's
-   material and nothing needs it. The alternative keeps it.
-5. **`validate:examples` validates no project afterwards.** The retired
-   project is the only manifest its glob finds, and the gate passes on
-   none. Recommended: accept it until barwise-zsd, and say so in the
-   gate's script comment; the core split test validates the fixture's
-   project in process meanwhile. The alternative commits a small
-   generated project under `examples/` now, which would be a second thing
-   to retire when the replacement lands.
-6. **Personal traces a reviewer found that are not about the example.** A
-   tracked local settings file holds a personal home path and a former
-   project name, and the same path is in one document and eleven
-   recorded eval logs. Recommended: out of this change, and the owner's
-   call entirely; the file is settings, which this plan does not edit.
-   Listed here so it is decided and not lost.
+   they wait on it. Closing them as overtaken was the alternative.
+4. **The ninth image.** **Resolved (owner, 2026-11-30): delete it with
+   the other eight**, so the directory goes. It is a frame from a
+   third-party tool's tutorial video, referenced only by an archived
+   spec.
+5. **`validate:examples` validates no project afterwards.** **Resolved
+   (owner, 2026-11-30): accepted until barwise-zsd**, with a comment in
+   the gate's script saying so. The core split test validates the
+   fixture's project in process meanwhile. Committing a small generated
+   project under `examples/` now was the alternative.
+6. **Personal traces a reviewer found that are not about the example.**
+   **Resolved (owner, 2026-11-30): a separate small change, after this
+   one.** A tracked local settings file holds a personal home path and a
+   former project name, and the same path is in one document and eleven
+   recorded eval logs. This plan does not touch them.
 
 ## Risks and testing
 
