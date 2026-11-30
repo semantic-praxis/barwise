@@ -6,12 +6,13 @@ Last-updated: 2026-11-30
 Tracking: barwise-yfl
 Touches: +barwise/test-plan/fixtures/split-fixture.orm.yaml,
 +barwise/test-plan/fixtures/split-fixture.split.yaml,
-+barwise/test-plan/fixtures/split-project/project.orm-project.yaml,
++barwise/test-plan/fixtures/split-project/,
 +barwise/scripts/removed-model-traces.mjs,
 +barwise/scripts/tests/removed-model-traces.test.mjs,
 barwise/scripts/tests/expected-counts.json,
 barwise/knip.json,
 -barwise/docs/screenshots/,
+-barwise/examples/dbt-import/,
 barwise/packages/cli/tests/characterization/golden/,
 barwise/packages/cli/tests/characterization/golden.test.ts,
 barwise/scripts/validate-examples.sh,
@@ -117,9 +118,9 @@ not show that nothing is there, and the pull request says so in those
 words.
 
 This spec does not name what it removes. Its `Touches:` header lists the
-files it changes and, of what it deletes, only the screenshots
-directory, whose name says nothing; the other deleted paths are left
-out, since their names would say it. The tracker is changed too
+files it changes and, of what it deletes, the two directories whose
+names say nothing; the other deleted paths are left out, since their
+names would say it. The tracker is changed too
 (workstream 4, decision 3) and is not listed either: this branch changed
 it to file the plan's own issues before the plan existed, and
 `check:plan-review` reads the first change to a listed path as
@@ -205,25 +206,32 @@ files to the lists. For this change it is the branch's merge base with
 `main`, the removed count is 29, and the pull request records both so a
 reviewer runs the same thing. If `main` is merged into the branch
 afterwards the merge base moves: the base is then recomputed, and the
-base run, the count and the record are redone.
+base run, the count and the record are redone. The run before merge, on
+a trial merge with `main`, takes the id of `main`'s tip as `--from`,
+and must again report 29 removed paths.
 
 It reads a model as YAML, with the `yaml` package other scripts here
 already use, and not through core's built loader: a script test that
 needs a build passes locally and fails in a fresh checkout. What it
-needs is the same in every layout the tree holds, 1.1 to 4.0: under
+needs is the same in every layout the tree holds, 1.0 to 4.0: under
 `model`, `object_types` with an `id` and a `name`, and `fact_types`
 with an `id`, `roles` (each an `id` and a `player`) and `readings`. A
 player written with an import's alias is read without the alias, and as
-the object type's name where it is an id. A removed model without those
-keys is a refusal, exit 2. A model that stays and cannot be read gives
-rule 6 no templates and is named in the output: the tree keeps
-deliberately broken fixtures.
+the object type's name where it is an id.
+
+A model is a removed file named `*.orm.yaml`. The other removed files, a
+split config, a manifest, mappings, a dbt project and pictures among
+them, give rule 7 their names and nothing else. A removed model without
+those keys is a refusal, exit 2, as one that is not YAML is. A model
+that stays and cannot be read gives rule 6 no templates and is named in
+the output: the tree keeps deliberately broken fixtures.
 
 The script holds no word of the retired model: everything it searches
 for comes from the revision it is given, which is also why it can be
 committed. It exits 0 with no candidate, 1 with any, and 2 when it
-cannot answer: a revision that is not there, nothing removed between the
-two, a removed model that does not parse. It is a report, not a gate.
+cannot answer. There are four such refusals: a revision that is not
+there, nothing removed between the two, a removed model that is not
+YAML, and a removed model without the keys below. It is a report, not a gate.
 Coincidences stay in the tree and keep it at 1, and nothing in CI runs
 it. Once the owner's history cleanup has removed the last commit that
 holds the files, it can no longer answer for this removal, and says so.
@@ -287,7 +295,8 @@ In scope:
   comparison.
 - When the pull request is about to merge, the word search and the
   script shall have been run again on its head merged with `main` as it
-  then stands, and the word search over every remote branch head.
+  then stands, and the word search over the lines each remote branch
+  adds to its merge base with `main`.
 - When `splitModel` runs on the split fixture, its output shall equal
   the project committed beside it, file for file, and a test shall fail
   on any difference.
@@ -347,19 +356,18 @@ edit this plan makes, not on the deletion, and a review found it.
 Shapes that only the retired files carry among the 92 tracked models
 that load.
 
-| Shape                                                    | Carried afterwards by                                                     |
-| -------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Equality constraint                                      | the showcase fixture                                                      |
-| Disjunctive mandatory constraint                         | the showcase fixture                                                      |
-| Hyphen-bound reading                                     | the showcase fixture                                                      |
-| Subset constraint over a pair of roles                   | the split fixture, where it also crosses two contexts                     |
-| Role names that are GUIDs                                | nothing: see below                                                        |
-| Two UNIQUE shapes in the round-trip test                 | the split fixture, joined to that test's list, which asserts both by name |
-| A round trip of a UNIQUE in a model that imports another | the generated domains that have a UNIQUE, joined to that list             |
-
-| Three branches of `core/src/project/splitModel.ts` | the split fixture |
-| Cross-domain references: a domain's `imports`, and ids qualified by an import's alias | the fixture's generated project, committed |
-| The only project manifest `validate:examples` validates | nothing, until barwise-zsd (decision 5) |
+| Shape                                                                                 | Carried afterwards by                                                     |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Equality constraint                                                                   | the showcase fixture                                                      |
+| Disjunctive mandatory constraint                                                      | the showcase fixture                                                      |
+| Hyphen-bound reading                                                                  | the showcase fixture                                                      |
+| Subset constraint over a pair of roles                                                | the split fixture, where it also crosses two contexts                     |
+| Role names that are GUIDs                                                             | nothing: see below                                                        |
+| Two UNIQUE shapes in the round-trip test                                              | the split fixture, joined to that test's list, which asserts both by name |
+| A round trip of a UNIQUE in a model that imports another                              | the generated domains that have a UNIQUE, joined to that list             |
+| Three branches of `core/src/project/splitModel.ts`                                    | the split fixture                                                         |
+| Cross-domain references: a domain's `imports`, and ids qualified by an import's alias | the fixture's generated project, committed                                |
+| The only project manifest `validate:examples` validates                               | nothing, until barwise-zsd (decision 5)                                   |
 
 The two UNIQUE shapes, in the round-trip test's own description with
 the referenced table left off: `1-column key: value:TEXT` (an entity
@@ -422,8 +430,10 @@ The script's tests build a small git repository in a temporary
 directory: one commit with an invented model and a picture, a second
 that removes both and leaves a line of each of the seven kinds, plus
 lines that must not match (a single ordinary word, a template another
-model still uses, a base name another file still has). They assert each
-rule finds its line and only its line, and each of the three refusals.
+model still uses, a base name another file still has). The first commit
+also holds a YAML file that is not a model, removed with the rest. They
+assert each rule finds its line and only its line, that the non-model
+file gives names and no refusal, and each of the four refusals.
 `scripts/mutate.mjs` is run on each rule.
 
 The split fixture is written for the tests, not for a reader. A reviewer
@@ -573,8 +583,9 @@ manual checklist's multi-file steps at the committed fixture project.
 section holds the file's only `barwise` command, and
 `gettingStartedDocs.test.ts` requires every document it scans to have
 one, so the README keeps a real command for a model that stays, and that
-test is run in this commit. Add decision 2's sentence to the root
-`CLAUDE.md`.
+test is run in this commit. The README also gains the section decision 2
+needs, where a new example's origin is written. Add decision 2's
+sentence to the root `CLAUDE.md`.
 
 ### 3. Delete
 
@@ -608,8 +619,12 @@ reword the lines that cite the model file built on it. Replace truncated
 GUIDs with made-up ones of the same form. In the archived layout spec,
 the list of reference pictures goes, and each later citation describes
 the layout pattern by its shape, with no file name and none of the
-model's type names. Quoted reading templates become the showcase's
-invented hyphen-bound reading. Reword the tracker entries and repoint
+model's type names. A quoted reading template that only the retired model
+used gets a new predicate of the same arity and shape, hyphen binding
+included, in the source comment or test that quotes it. Where a unit
+test builds sentences from such a template, the sentences it expects
+change with the words and with nothing else, and the reviewer compares
+each old expectation with its new one. Reword the tracker entries and repoint
 the three of decision 3; barwise-981 gets a note that the deletion meets
 its criteria, and closes in the tracker follow-up after merge.
 
@@ -619,10 +634,13 @@ re-keyed. Each reworded passage shall still say what it said. Commit,
 then run the three checks on the commit; the counts in the pull request
 are from that run.
 
-Before merge, run the word search and the script again on the head
-merged with `main` as it then stands, fetch every remote branch head
-and run the word search over each, and add what that finds to
-barwise-m1j and to the pull request.
+Before merge, run the word search and the script again on a trial merge
+of the head with `main` as it then stands. Fetch every remote branch
+head and run the word search over the lines each adds to its merge base
+with `main`: every unmerged branch still holds the retired files
+themselves, so a search of whole branch heads matches on all of them and
+tells nothing. What the sweep finds goes in the pull request, as a
+comment, so the head that was checked is the head that merges.
 
 ## API and migration impact
 
@@ -639,7 +657,7 @@ barwise-m1j and to the pull request.
 
 ## Open decisions (for review)
 
-Two are open, the seventh and the eighth, and work proceeds on their
+Three are open, the seventh to the ninth, and work proceeds on their
 defaults. The owner
 resolved the first six on 2026-11-30, in two rounds: before the plan was
 written, and after its second review.
@@ -654,24 +672,21 @@ marketplace company; cut the guide's walkthrough back meanwhile.
    above. A trial kernel was the alternative; none of the twelve reaches
    every branch.
 2. **Keeping it from coming back.** **Resolved (owner, 2026-11-30): one
-   sentence in the root `CLAUDE.md` conventions.** As approved it read
-   "A new example model says, in its README entry, where its domain
-   comes from: invented for this repository, or derived from a named
-   public schema". The plan's fifth review pointed out that models have
-   no README entries: the README tabulates transcripts only. So the
-   sentence as written is "A new hand-written example model says, in a
-   comment at the top of its file, where its domain comes from: invented
-   for this repository, or derived from a named public schema. A
-   generated one takes its source's." A comment is something a check can
-   read. It is scoped to hand-written models because the serializer and
-   `project split` neither read nor write comments, so a generated
-   domain could not keep one and stay equal to what the tool writes. It binds new examples
-   only; the origin of each existing one is the owner's
-   knowledge and is not asserted here. This is a document and not a
-   mechanism, which `docs/adr/findings-close-by-mechanism.md` asks for:
-   nothing turns red if a later example ignores the sentence. The check
-   that would, that every example declares an origin, needs the owner's
-   record of the existing ones first, and is barwise-7qo.
+   sentence in the root `CLAUDE.md` conventions**, "A new example model
+   says, in its README entry, where its domain comes from: invented for
+   this repository, or derived from a named public schema". It binds new
+   examples only; the origin of each existing one is the owner's
+   knowledge and is not asserted here. Models have no README entries
+   today, the README tabulates transcripts only, so workstream 2 gives
+   `examples/README.md` a section for them, empty until the first new
+   example arrives. A comment at the top of the model file was tried in
+   a draft of this plan and dropped: `rename`, `migrate` and the editing
+   tools rewrite a file without its comments, and a generated model
+   never has any. This is a document and not a mechanism, which
+   `docs/adr/findings-close-by-mechanism.md` asks for: nothing turns red
+   if a later example ignores the sentence. The check that would, that
+   every example has an entry, needs the owner's record of the existing
+   ones first, and is barwise-7qo.
 3. **Four open tracker entries whose acceptance criteria name retired
    files.** **Resolved (owner, 2026-11-30): repoint them.** barwise-owi's
    drift test moves under barwise-zsd, for the project that replaces its
@@ -720,6 +735,17 @@ marketplace company; cut the guide's walkthrough back meanwhile.
    it, with the drift test.** The alternative is to record the lost
    coverage as accepted until barwise-zsd. Default if the owner does not
    say otherwise before workstream 1 is pushed: the recommendation.
+9. **No gate goes red if the example comes back.** The script is a
+   report, the word search is run by hand, and
+   `docs/adr/findings-close-by-mechanism.md` asks for a check wired
+   into CI. One is possible: run the script in CI from a pinned
+   `--from` and fail on a candidate that is not in a recorded list. It
+   would need full history in CI's checkout and a list of every
+   coincidence by location, and it stops answering the day the owner's
+   history cleanup removes the pinned commit, which is the next step
+   after this change. Recommend: **no gate; the sweep before merge and
+   barwise-m1j cover the weeks between.** Default if the owner does not
+   say otherwise before the pull request opens: the recommendation.
 
 ## Risks and testing
 
@@ -755,8 +781,11 @@ marketplace company; cut the guide's walkthrough back meanwhile.
   passage is compared with `git diff -w` and read in context by the
   independent reviewer, as for PR #1028.
 - **Renamed test fixtures.** Changing the nouns in a unit test's inline
-  model changes no assertion, but a test that matched on a name would now
-  match on the new one; those tests are run before and after.
+  model, or the predicate of a reading it quotes, changes the sentences
+  the test expects, word for word and in no other way. A test that
+  matched on a name would now match on the new one. Those tests are run
+  before and after, and the reviewer compares each changed expectation
+  with the one it replaced.
 - **Dropped verdicts.** The corrections writer plants an unclassified row
   for each re-keyed record. A row left unclassified fails
   `audit:corrections`, so the gate catches a forgotten one; what it
