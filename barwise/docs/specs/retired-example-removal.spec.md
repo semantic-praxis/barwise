@@ -6,12 +6,14 @@ Last-updated: 2026-11-30
 Tracking: barwise-yfl
 Touches: +barwise/test-plan/fixtures/split-fixture.orm.yaml,
 +barwise/test-plan/fixtures/split-fixture.split.yaml,
++barwise/test-plan/fixtures/split-project/project.orm-project.yaml,
 +barwise/scripts/removed-model-traces.mjs,
 +barwise/scripts/tests/removed-model-traces.test.mjs,
 barwise/scripts/tests/expected-counts.json,
 barwise/knip.json,
 -barwise/docs/screenshots/,
 barwise/packages/cli/tests/characterization/golden/,
+barwise/packages/cli/tests/characterization/golden.test.ts,
 barwise/scripts/validate-examples.sh,
 .claude/skills/articulation/SKILL.md,
 CLAUDE.md,
@@ -97,12 +99,22 @@ model's compound names and an inventory of "lines describing it with
 neither", and a second review found half again as many such lines as the
 inventory listed, in places no check reached.
 
-**So the inventory is not the authority; the checks are.** Two reviews
-each found describing lines the author had not. That is the sign of a
-question the author's reading cannot settle, and the answer is not a
-longer list. "Describes" is defined below by what a script can find
-from the retired files themselves, and the work list is whatever that
-script returns.
+**Neither a list nor a search settles it. A second reader does.** Two
+reviews each found describing lines the author's inventory had not. The
+plan then defined "describes" by rules a script runs, and three more
+reviews each found a line the rules of the day passed over: a reading
+quoted as a template, prose about the pictures, a sentence that numbers
+its two players, a three-player fact quoted with one player left out. A
+rule can be written for each after the fact, and each leaves the next.
+
+Whether a line describes a model is a reader's judgment. So the script
+below is a floor, one that two people can run and get one answer from.
+Every file it or the inventory points at is read whole, not by its
+matching lines. And the change is finished by a reader who did not write
+it, holding the retired model and looking for anything else. What that
+shows is that seven rules and two readers found nothing more. It does
+not show that nothing is there, and the pull request says so in those
+words.
 
 This spec does not name what it removes. Its `Touches:` header lists the
 files it changes and, of what it deletes, only the screenshots
@@ -113,11 +125,16 @@ it to file the plan's own issues before the plan existed, and
 `check:plan-review` reads the first change to a listed path as
 implementation begun. The spec stays in the tree afterwards.
 
-## What counts as describing it? (resolved: what the retired files' own facts find)
+## What counts as describing it? (resolved: a reader's judgment, fed by a script and by whole files)
 
-The retired files are read from git, at a commit that still has them,
-and seven things are taken from them. A tracked line outside the retired
-files is a candidate when it matches any of them.
+A line describes the retired model when a reader who knows the model
+would recognise one of its facts, its names or its pictures in it. Three
+things feed that judgment.
+
+**The script's candidates.** The retired files are read from git, at a
+commit that still has them, and seven things are taken from them. A
+tracked line outside the retired files is a candidate when it matches
+any of them.
 
 1. One of the model's compound object type names: a name with an inner
    capital or an underscore. Whole word, case as written.
@@ -125,17 +142,16 @@ files is a candidate when it matches any of them.
 3. The first eight hexadecimal characters of one of its role GUIDs, in
    either case. The tree quotes them truncated, so a search for whole
    GUIDs finds one file where there are four.
-4. Every player of one of its fact types, together. For a fact type with
-   two or more distinct players, a line is a candidate when it holds one
-   player's name and every other distinct player's name is on that line
-   or within three lines either side; each as a whole word, case as
-   written. A name may carry one trailing digit, which is how a sentence
-   numbers two roles. In a `.jsonl` file a line is a whole record and
-   the window is that line. This is what finds a sentence that describes
-   a fact without naming the model: a comment saying which entity plays
-   which value type twice, a unit test built from one of its ternaries.
+4. Two players of one of its fact types, together. A line is a candidate
+   when it holds one player's name and a different player of the same
+   fact type is named on that line or within three lines either side;
+   each as a whole word, case as written. For a fact type of two roles
+   that is both players. For a longer one any two are enough, since
+   prose quotes a long fact with a player left out. A name may carry one
+   trailing digit, which is how a sentence numbers two roles. In a
+   `.jsonl` file a line is a whole record and the window is that line.
    A fact type whose roles are all played by one type has one name,
-   which alone is an ordinary word. For it, a line is a candidate when
+   which alone is an ordinary word; for it, a line is a candidate when
    it holds that name twice or more, a trailing digit allowed, and the
    words of one of its readings between the placeholders.
 5. One of its readings with the players filled in, with and without the
@@ -143,26 +159,45 @@ files is a candidate when it matches any of them.
    space.
 6. One of its reading templates as written, placeholders included, when
    no model that stays uses the same template. Tests and specs quote a
-   reading this way with no player nearby, which rules 4 and 5 cannot
-   see.
+   reading this way with no player nearby.
 7. The base name of a removed file, when no file that stays has the same
    one, and the last two components of a removed directory's path. This
    finds prose about the deleted pictures, which nothing taken from the
    model can.
 
-Rules 6 and 7 were added after the plan's third review, which found
-lines of both kinds that the first five passed over; the trailing digit
-and the one-player case of rule 4 after its fourth, which found a quoted
-constraint sentence that numbers its two players.
+Ordinary single words from the model (a dozen or so, each used in a
+hundred-odd unrelated files) are not searched for alone. Rule 4 is what
+catches them when they are used together to describe one of its facts.
 
-**One script, so two people get one answer.**
-`scripts/removed-model-traces.mjs --from <rev> [--to <rev>] [--search <rev>]`
+**Whole files.** Every file in which the script or the word search
+finds a candidate at the base commit, and every file in this plan's
+header, is read from top to bottom against the model: by the author
+when rewording it, and again by the reviewer. Every line that a review
+of this plan found and the rules of the day had missed was in such a
+file.
+
+**A reader who did not write the change.** The independent reviewer is
+given the retired model's path at the base commit and asked for anything
+in the final tree that describes it, by any means, the script included.
+
+**When a reader finds what the rules missed.** It is reworded where it
+stands. If a rule can express it, the script and its tests gain the
+case, and the script is run again; if none can, the pull request says
+so. The plan is not reopened for it. Rules 6 and 7, the trailing digit,
+the one-player case and the any-two-players case of rule 4 each came
+from a review of this plan in that way.
+
+### The script
+
+`scripts/removed-model-traces.mjs --from <rev> [--to <rev>] [--search <rev> | --worktree]`
 takes "removed" to mean every path present at `--from` and absent at
 `--to`, derives the seven lists from those files as git holds them, and
 searches the tree of `--search` (by default `--to`) outside the removed
 paths. It prints the two revisions as full commit ids and the number of
 removed paths first, then each candidate as path, line and rule number,
-and a count per rule.
+and a count per rule. With `--worktree` it searches the tracked files as
+they are on disk, which is for use while rewording; the counts the pull
+request reports are read from commits.
 
 `--from` is given as a commit id, never a branch name: a branch moves,
 and a `main` that is behind in one clone would add an earlier removal's
@@ -189,9 +224,7 @@ customers and listings, an importer test whose id happens to match. The
 pull request reports both counts for each of the seven. The verdicts are
 not kept in the tree.
 
-Ordinary single words from the model (a dozen or so, each used in a
-hundred-odd unrelated files) are not searched for alone. Rule 4 is what
-catches them when they are used together to describe one of its facts.
+### The word search, and the three checks
 
 The word search of the Scope is separate and is run by hand with
 `git grep`, as four patterns: the domain word, in any case and as part
@@ -200,12 +233,8 @@ whole word in exact case; and the lower-case model file name built on
 the acronym, which the third pattern does not match. The four are given
 to the reviewer outside the repository.
 
-So there are three checks, and "the three checks" below means these: the
-script, the word search, and opening every tracked image.
-
-**Tripwire.** If a reviewer finds a line that describes the retired
-model and none of the seven rules finds it, the definition is wrong, not
-the line count. It is reopened before anything else is reworded.
+"The three checks" below means these: the script, the word search, and
+opening every tracked image.
 
 ## Should the removal wait for the replacement example? (resolved: no)
 
@@ -226,6 +255,10 @@ In scope:
   for the model file name built on that acronym shall match nothing.
 - When the change has landed, the seven rules above shall return no line
   that describes the retired model, this spec's own lines aside.
+- When the change has landed, every file in which the script or the word
+  search found a candidate at the base, and every file in this plan's
+  header, shall have been read whole against the retired model, by the
+  author and by an independent reviewer.
 - When `removed-model-traces.mjs` is run twice with the same revisions,
   by anyone, it shall print the same candidates. When it cannot read
   what it was asked about, it shall exit 2 and not report "none".
@@ -237,6 +270,9 @@ In scope:
   the outcome of each of the three branches that only the retired model
   reaches today, and `scripts/mutate.mjs` shall report CAUGHT for a
   mutation of each.
+- When `splitModel` runs on the split fixture, its output shall equal
+  the project committed beside it, file for file, and a test shall fail
+  on any difference.
 - When `test-plan/cli-checks.sh` cannot find the model or config its
   split check needs, it shall fail, not skip.
 - When a shape is carried today by the retired files alone among tracked
@@ -271,31 +307,35 @@ What is removed: 29 files.
 
 What fails without them.
 
-| What                                                   | Fails how                                                     | Verdict                                                                 |
-| ------------------------------------------------------ | ------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `core/tests/project/splitModel.test.ts`                | 1 test                                                        | reads the new split fixture, and asserts outcomes (WS1)                 |
-| `mcp/tests/tools/split.test.ts`                        | the file, at import                                           | reads the new split fixture (WS1)                                       |
-| `core/tests/verbalization/hyphenBindingCorpus.test.ts` | its premise: the corpus is empty                              | scans `test-plan/fixtures/` too; the showcase carries the reading (WS1) |
-| `core/tests/mapping/referenceModePkType.test.ts`       | 1 inline snapshot, 2 of 3 rows                                | snapshot updated; the third row keeps the case covered (WS3)            |
-| `cli/tests/dbtUniquenessRoundTrip.test.ts`             | 9 cases                                                       | three models leave the list; the split fixture joins it (WS1, WS3)      |
-| `check:spec-touches`, and one script test of it        | another spec's `Touches:` names the retired project directory | that entry is dropped in the deleting commit (WS3)                      |
+| What                                                   | Fails how                                                                                | Verdict                                                                 |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `core/tests/project/splitModel.test.ts`                | 1 test                                                                                   | reads the new split fixture, and asserts outcomes (WS1)                 |
+| `mcp/tests/tools/split.test.ts`                        | the file, at import                                                                      | reads the new split fixture (WS1)                                       |
+| `core/tests/verbalization/hyphenBindingCorpus.test.ts` | its premise: the corpus is empty                                                         | scans `test-plan/fixtures/` too; the showcase carries the reading (WS1) |
+| `core/tests/mapping/referenceModePkType.test.ts`       | 1 inline snapshot, 2 of 3 rows                                                           | snapshot updated; the third row keeps the case covered (WS3)            |
+| `cli/tests/dbtUniquenessRoundTrip.test.ts`             | 9 cases                                                                                  | three models leave the list; the split fixture joins it (WS1, WS3)      |
+| `check:spec-touches`, and one script test of it        | another spec's `Touches:` names the retired project directory                            | that entry is dropped in the deleting commit (WS3)                      |
+| `cli/tests/docs/gettingStartedDocs.test.ts`            | not by the deletion: by the README edit, if it removed the file's only `barwise` command | the README keeps one (WS2)                                              |
 
-Those five test files are the only failures across the twelve packages.
-The gate in the last row is the one thing outside them.
+The first five rows are the only test files that fail across the twelve
+packages when the files go. The gate in the sixth row is the one thing
+outside them. The seventh was not measured that way: it fails on a doc
+edit this plan makes, not on the deletion, and a review found it.
 
 Shapes that only the retired files carry among the 92 tracked models
 that load.
 
-| Shape                                                   | Carried afterwards by                                                     |
-| ------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Equality constraint                                     | the showcase fixture                                                      |
-| Disjunctive mandatory constraint                        | the showcase fixture                                                      |
-| Hyphen-bound reading                                    | the showcase fixture                                                      |
-| Subset constraint over a pair of roles                  | the split fixture, where it also crosses two contexts                     |
-| Role names that are GUIDs                               | nothing: see below                                                        |
-| Two UNIQUE shapes in the round-trip test                | the split fixture, joined to that test's list, which asserts both by name |
-| Three branches of `core/src/project/splitModel.ts`      | the split fixture                                                         |
-| The only project manifest `validate:examples` validates | nothing, until barwise-zsd (decision 5)                                   |
+| Shape                                                                                 | Carried afterwards by                                                     |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Equality constraint                                                                   | the showcase fixture                                                      |
+| Disjunctive mandatory constraint                                                      | the showcase fixture                                                      |
+| Hyphen-bound reading                                                                  | the showcase fixture                                                      |
+| Subset constraint over a pair of roles                                                | the split fixture, where it also crosses two contexts                     |
+| Role names that are GUIDs                                                             | nothing: see below                                                        |
+| Two UNIQUE shapes in the round-trip test                                              | the split fixture, joined to that test's list, which asserts both by name |
+| Three branches of `core/src/project/splitModel.ts`                                    | the split fixture                                                         |
+| Cross-domain references: a domain's `imports`, and ids qualified by an import's alias | the fixture's generated project, committed                                |
+| The only project manifest `validate:examples` validates                               | nothing, until barwise-zsd (decision 5)                                   |
 
 The two UNIQUE shapes, in the round-trip test's own description with
 the referenced table left off: `1-column key: value:TEXT` (an entity
@@ -304,6 +344,14 @@ with a one-to-one to a text value besides its identifier) and
 reference together). Neither the showcase nor the reviewer's scratch
 fixture produces one today, and the test asserts only that each listed
 model has some UNIQUE, so both could leave with every test green.
+
+Cross-domain references are in the four retired domain files and in no
+other tracked model. Eleven core test files sweep every tracked model
+(the decode harnesses, the 4.0 writer, id storage, id remapping,
+replay), and after the deletion none of them would see an import or a
+qualified id again, with every one green. So the project that
+`splitModel` makes from the split fixture is committed beside it: nine
+small files that those sweeps then read.
 
 GUID role names get no carrier. The importer that wrote them was fixed
 and is pinned by its own test with its own input, no test reads the
@@ -339,6 +387,8 @@ scripts/tests/removed-model-traces.test.mjs   its tests, on a throwaway reposito
 test-plan/fixtures/split-fixture.orm.yaml     a small invented model, written to reach
                                               splitModel's branches
 test-plan/fixtures/split-fixture.split.yaml   its split config, four contexts
+test-plan/fixtures/split-project/             what splitModel makes of the two: a manifest,
+                                              four domains, their mappings
 test-plan/fixtures/constraints-showcase.orm.yaml
                                               gains an equality constraint, a disjunctive
                                               mandatory constraint and one hyphen-bound reading
@@ -356,7 +406,8 @@ The split fixture is written for the tests, not for a reader. A reviewer
 built one in scratch, an invented conference of ten object types and
 seven fact types, and measured it: it validates, splits into four valid
 domains, reaches all three branches, and draws the cross-context subset
-warning for both sides. What it must contain:
+warning for both sides. Three of its four domains import another, and
+qualified ids appear in them. What it must contain:
 
 - an objectifying type that the config leaves out and that the first
   inference pass cannot place either, which takes a value type only it
@@ -370,14 +421,30 @@ warning for both sides. What it must contain:
   shape cannot be added without losing one of the branches above, it
   goes in a second small fixture and the plan is amended to say so.
 
-The tests assert what each produces: where the outvoted fact type is
-homed, that the objectifying type is homed without a warning and is not
-among the inferred, that the identifier is kept, and the wording of the
-subset warning. Today's test asserts four domains and no errors, and
-three mutations of those branches pass it unnoticed. The round-trip test
-gains one assertion over its whole list: the two shapes, by their
-descriptions with the table name left off, are each produced by some
-listed model.
+What the tests assert:
+
+- **Outcomes of the split**, in core's split test: where the outvoted
+  fact type is homed, that the objectifying type is homed without a
+  warning and is not among the inferred, that the identifier is kept,
+  and the wording of the subset warning. Today's test asserts four
+  domains and no errors, and three mutations of those branches pass it
+  unnoticed.
+- **No drift**, in the same test: the files `splitModel` writes equal
+  the committed project, and at least one committed domain has an
+  import and a qualified id. A second generated project is one more
+  entry in that test, which is where barwise-owi's drift test goes when
+  the replacement example lands.
+- **The two UNIQUE shapes**, in the round-trip test: the split fixture
+  itself produces both, by their descriptions with the table name left
+  off. Asserted on the fixture and not on the list as a whole, because
+  until workstream 3 the retired models are still in the list and would
+  supply both.
+- **The showcase's shapes**, beside its goldens in
+  `characterization/golden.test.ts`: the model holds an equality
+  constraint and a disjunctive mandatory constraint. The goldens alone
+  do not hold that, since a later edit that drops one regenerates them
+  in the same commit. The hyphen-bound reading has its premise in the
+  corpus test already.
 
 ## Alternatives considered
 
@@ -399,6 +466,13 @@ listed model.
 - **A committed check that the words stay out.** It would hold the words
   or their hashes. A check that holds no words is possible, that every
   example model declares its origin, and was decision 2's alternative.
+- **Rules as the definition, reopened whenever a reader finds a miss.**
+  The plan through its fourth review, with a tripwire that sent it back
+  each time. Three rounds each added a rule and found the next gap. The
+  rules are now a floor and a reader finishes.
+- **Split the fixture on the spot wherever a project is needed.** In the
+  plan until its fifth review. It leaves no tracked model with a
+  cross-domain reference, so the corpus sweeps lose that input.
 - **Pin the matching in prose and keep the script outside the tree.**
   The plan as first reviewed. Two people writing five rules from a
   paragraph get two candidate lists, and "the checks are re-run" then
@@ -414,10 +488,10 @@ listed model.
 One pull request of four commits, in this order, on the branch that
 already holds this plan. Each commit passes the suite and `ci:local`;
 they are not offered as four pull requests, because the third is only
-safe behind the first. The spec's Status changes in the last of them, so
-it is never on `main` as a draft with a header this long: there the
-spec audit would read any later change to a listed file as this spec's
-subject having moved.
+safe behind the first. The spec's Status changes in the first commit and
+again in each after it, to say which workstreams are in: `audit:specs`
+reports a spec that claims nothing built while files in its header
+change, and would fail `ci:local` on commits 1 to 3 otherwise.
 
 ### 1. The script, the fixtures, and the tests that read them
 
@@ -425,7 +499,8 @@ Write `removed-model-traces.mjs` and its tests. Register the test file
 in `expected-counts.json` and the script in `knip.json`'s entry list:
 nothing else reaches it, and `knip` fails on an unreached file.
 
-Write the split fixture and its config. Extend the showcase with the
+Write the split fixture and its config, and commit the project
+`barwise project split` makes of them. Extend the showcase with the
 three shapes and regenerate its five goldens with `UPDATE_GOLDEN=1`; a
 trial run changed exactly those five. Store ids in the fixtures, or each
 constraint draws a warning; the showcase stays a clean model, and its
@@ -435,12 +510,13 @@ changed golden that is not one of the showcase's stops the commit.
 
 Repoint the two split tests and `cli-checks.sh` at the split fixture,
 making a missing input a failure. Rewrite the core split test to assert
-the four outcomes, and run the three mutations. Add
-`test-plan/fixtures/` to the directories `hyphenBindingCorpus.test.ts`
-scans and move its premise to the showcase. Add the split fixture to the
-round-trip test's list, with the assertion that both UNIQUE shapes are
-produced by some listed model, and mutate the fixture to see that
-assertion fail.
+the four outcomes and the absence of drift, and run the three mutations.
+Add `test-plan/fixtures/` to the directories
+`hyphenBindingCorpus.test.ts` scans and move its premise to the
+showcase. Add the showcase's premise assertion beside its goldens. Add
+the split fixture to the round-trip test's list, with the assertion that
+the fixture itself produces both UNIQUE shapes, and mutate the fixture
+to see that assertion fail.
 
 The retired files are still present; `validate:examples`, the corpus
 scans and the round-trip list still read them.
@@ -452,13 +528,16 @@ model, with one line saying a worked example is on its way (barwise-zsd).
 Regenerate `MCP.md`'s sample output from a real run on the split fixture;
 the warning wording there is already stale against the code. Rewrite the
 example in the split tool's `domains` description on `mcp` and in the
-`vscode` manifest. Update `CLI.md`, `examples/README.md` and the two
-test-plan documents, pointing the "large model" manual check at a trial
-kernel. The manual checklist's multi-file steps open a project the
-tester makes on the spot, with the same `project split` command
-`cli-checks.sh` runs on the split fixture, since no project is committed
-under `examples/` until barwise-zsd. Add decision 2's sentence to the
-root `CLAUDE.md`.
+`vscode` manifest. Update `CLI.md` and the two test-plan documents,
+pointing the "large model" manual check at a trial kernel and the
+manual checklist's multi-file steps at the committed fixture project.
+
+`examples/README.md` loses its section on the retired project. That
+section holds the file's only `barwise` command, and
+`gettingStartedDocs.test.ts` requires every document it scans to have
+one, so the README keeps a real command for a model that stays, and that
+test is run in this commit. Add decision 2's sentence to the root
+`CLAUDE.md`.
 
 ### 3. Delete
 
@@ -476,29 +555,32 @@ the check that the order holds.
 Then, before anything is reworded, run the script with
 `--from <base> --to HEAD --search <base>`, `<base>` being the merge
 base's full id. That is each rule's count before the change, and a rule
-that finds nothing there is broken.
+that finds nothing there is broken. The files it names, with the files
+in this plan's header, are the ones read whole in workstream 4.
 
 ### 4. Reword, then run the checks
 
-Run the script and the word search on the branch, read every candidate,
-and reword or rename each one that describes the retired model: specs,
-dated records and release notes, the deck, the skill, source comments,
-tracker entries, and the unit tests built from its fact types, whose
-nouns become neutral ones. Replace the acronym in the serializer test
-with a neutral project name and reword the lines that cite the model
-file built on it. Replace truncated GUIDs with made-up ones of the same
-form. In the archived layout spec, the list of reference pictures goes,
-and each later citation describes the layout pattern by its shape, with
-no file name and none of the model's type names. Quoted reading
-templates become the showcase's invented hyphen-bound reading. Reword
-the tracker entries and repoint the three of decision 3; barwise-981
-gets a note that the deletion meets its criteria, and closes in the
-tracker follow-up after merge.
+Read each of those files whole, with the script's candidates and the
+word search's as the starting points, and reword or rename everything
+that describes the retired model: specs, dated records and release
+notes, the deck, the skill, source comments, tracker entries, and the
+unit tests built from its fact types, whose nouns become neutral ones.
+`--worktree` shows what is left while the work is uncommitted. Replace
+the acronym in the serializer test with a neutral project name and
+reword the lines that cite the model file built on it. Replace truncated
+GUIDs with made-up ones of the same form. In the archived layout spec,
+the list of reference pictures goes, and each later citation describes
+the layout pattern by its shape, with no file name and none of the
+model's type names. Quoted reading templates become the showcase's
+invented hyphen-bound reading. Reword the tracker entries and repoint
+the three of decision 3; barwise-981 gets a note that the deletion meets
+its criteria, and closes in the tracker follow-up after merge.
 
 Then rewrite `correction-baseline.json` with the writer and re-enter,
 by hand and in this commit, the verdict of each row the rewording
-re-keyed. Each reworded passage shall still say what it said. Then run
-the three checks.
+re-keyed. Each reworded passage shall still say what it said. Commit,
+then run the three checks on the commit; the counts in the pull request
+are from that run.
 
 ## API and migration impact
 
@@ -515,7 +597,8 @@ the three checks.
 
 ## Open decisions (for review)
 
-One is open, the seventh, and work proceeds on its default. The owner
+Two are open, the seventh and the eighth, and work proceeds on their
+defaults. The owner
 resolved the first six on 2026-11-30, in two rounds: before the plan was
 written, and after its second review.
 
@@ -529,10 +612,14 @@ marketplace company; cut the guide's walkthrough back meanwhile.
    above. A trial kernel was the alternative; none of the twelve reaches
    every branch.
 2. **Keeping it from coming back.** **Resolved (owner, 2026-11-30): one
-   sentence in the root `CLAUDE.md` conventions**, "A new example model
-   says, in its README entry, where its domain comes from: invented for
-   this repository, or derived from a named public schema". It binds new
-   examples only; the origin of each existing one is the owner's
+   sentence in the root `CLAUDE.md` conventions.** As approved it read
+   "A new example model says, in its README entry, where its domain
+   comes from: invented for this repository, or derived from a named
+   public schema". The plan's fifth review pointed out that models have
+   no README entries: the README tabulates transcripts only. So the
+   sentence as written says "in a comment at the top of its file", which
+   every model has room for and a check can read. It binds new examples
+   only; the origin of each existing one is the owner's
    knowledge and is not asserted here. This is a document and not a
    mechanism, which `docs/adr/findings-close-by-mechanism.md` asks for:
    nothing turns red if a later example ignores the sentence. The check
@@ -576,14 +663,29 @@ marketplace company; cut the guide's walkthrough back meanwhile.
    should hide id-shaped role names, which is a feature and not this
    plan's. Default if the owner does not say otherwise before the
    tracker follow-up: the recommendation.
+8. **The fixture's generated project is committed.** Decision 5 turned
+   down a generated project under `examples/`. This one is a test
+   input under `test-plan/fixtures/`, presented nowhere as an example,
+   and `validate:examples` still validates no project, as decided. It
+   is here because the plan's fifth review found that no tracked model
+   would otherwise hold a cross-domain reference. Recommend: **commit
+   it, with the drift test.** The alternative is to record the lost
+   coverage as accepted until barwise-zsd. Default if the owner does not
+   say otherwise before workstream 1 is pushed: the recommendation.
 
 ## Risks and testing
 
 - **A check passes for the wrong reason.** A search matches nothing when
   it is misspelled. The word search and each of the seven rules is run
-  first on `main`, where it must match, and its count there is reported
-  beside its count on the branch. A rule that matches nothing on `main`
-  is a broken rule until shown otherwise.
+  first on the base commit, where it must match, and its count there is
+  reported beside its count on the branch. A rule that matches nothing
+  at the base is a broken rule until shown otherwise.
+- **Something describes the model and nobody finds it.** The residual
+  risk, and it does not go to zero: five reviews of this plan each found
+  a kind of line the one before had not. What is done about it is under
+  "What counts as describing it?": a script two people can run, whole
+  files read by two readers, and a reviewer told to look by any means.
+  What is left is stated in the pull request, not rounded off.
 - **The author's review is not a review.** On PR #1028 the author's own
   checks cleared work an independent reviewer then sent back
   (barwise-dv5), and two plans for this change repeated it: the author
