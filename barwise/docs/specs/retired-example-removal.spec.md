@@ -4,32 +4,75 @@ Status: Draft -- no workstream implemented
 Created: 2026-11-30
 Last-updated: 2026-11-30
 Tracking: barwise-yfl
-Touches: barwise/docs/screenshots/,
-barwise/docs/ORM_PROJECT_GUIDE.md,
-barwise/docs/MCP.md,
-barwise/docs/CLI.md,
-barwise/examples/README.md,
-barwise/test-plan/fixtures/constraints-showcase.orm.yaml,
-+barwise/test-plan/fixtures/split-fixture.orm.yaml,
+Touches: +barwise/test-plan/fixtures/split-fixture.orm.yaml,
 +barwise/test-plan/fixtures/split-fixture.split.yaml,
-barwise/test-plan/cli-checks.sh,
-barwise/test-plan/README.md,
-barwise/test-plan/vscode-checklist.md,
++barwise/test-plan/fixtures/guid-role-names.orm.yaml,
+barwise/docs/screenshots/,
 barwise/packages/cli/tests/characterization/golden/,
+.beads/issues.jsonl,
+.claude/skills/articulation/SKILL.md,
+CLAUDE.md,
+barwise/correction-baseline.json,
+barwise/docs/CLI.md,
+barwise/docs/MCP.md,
+barwise/docs/ORM_PROJECT_GUIDE.md,
+barwise/docs/REPO_REVIEW-2026-06.md,
+barwise/docs/anki/09-projects-and-mappings.txt,
+barwise/docs/release-notes/2.0.0.md,
+barwise/docs/specs/archive/ci-hardening.spec.md,
+barwise/docs/specs/archive/entity-centric-layout.spec.md,
+barwise/docs/specs/archive/manual-test-plan.spec.md,
+barwise/docs/specs/archive/orm-project-tooling.spec.md,
+barwise/docs/specs/binary-reverse-reading-verbalization.spec.md,
+barwise/docs/specs/dbt-alternate-uniqueness.spec.md,
+barwise/docs/specs/ddl-round-trip-fixed-point.spec.md,
+barwise/docs/specs/diagram-references-by-id.spec.md,
+barwise/docs/specs/diagram-view-reload-scope.spec.md,
+barwise/docs/specs/enterprise-trial.spec.md,
+barwise/docs/specs/external-preferred-identifier.spec.md,
+barwise/docs/specs/identification-declared-once.spec.md,
+barwise/docs/specs/iri-identity.spec.md,
+barwise/docs/specs/mandatory-role-routing.spec.md,
+barwise/docs/specs/model-lint.spec.md,
+barwise/docs/specs/nary-mandatory-verbalization.spec.md,
+barwise/docs/specs/objectification-absorption.spec.md,
+barwise/docs/specs/objectified-key-identifier.spec.md,
+barwise/docs/specs/one-to-one-entity-uniqueness.spec.md,
+barwise/docs/specs/orm-format-3.spec.md,
+barwise/docs/specs/ossie-export-verified-by-reimport.spec.md,
+barwise/docs/specs/reading-hyphen-binding.spec.md,
+barwise/docs/specs/skills-restructure.spec.md,
+barwise/docs/specs/split-model-tool.spec.md,
+barwise/docs/surface-parity-audit-2026-10-12.md,
+barwise/examples/README.md,
 barwise/packages/cli/tests/dbtUniquenessRoundTrip.test.ts,
-barwise/packages/core/tests/project/splitModel.test.ts,
-barwise/packages/core/tests/mapping/referenceModePkType.test.ts,
-barwise/packages/core/tests/verbalization/hyphenBindingCorpus.test.ts,
-barwise/packages/core/tests/serialization/ProjectSerializer.test.ts,
+barwise/packages/core/src/import/claimValueType.ts,
 barwise/packages/core/src/mapping/constraintRouting.ts,
-barwise/packages/core/src/model/identification.ts,
 barwise/packages/core/src/model/ReadingOrder.ts,
+barwise/packages/core/src/model/identification.ts,
 barwise/packages/core/src/model/valueDomain.ts,
+barwise/packages/core/src/verbalization/constraints/phase1.ts,
+barwise/packages/core/src/verbalization/constraints/sentence.ts,
+barwise/packages/core/tests/mapping/ConstraintRouting.test.ts,
+barwise/packages/core/tests/mapping/referenceModePkType.test.ts,
+barwise/packages/core/tests/model/preferredIdentifiers.test.ts,
+barwise/packages/core/tests/model/readingHyphenBinding.test.ts,
+barwise/packages/core/tests/project/splitModel.test.ts,
+barwise/packages/core/tests/query/anchors.test.ts,
+barwise/packages/core/tests/serialization/ProjectSerializer.test.ts,
+barwise/packages/core/tests/verbalization/hyphenBindingCorpus.test.ts,
+barwise/packages/core/tests/verbalization/naryMandatory.test.ts,
+barwise/packages/diagram/tests/session/modelSummary.test.ts,
 barwise/packages/mcp/src/tools/split.ts,
 barwise/packages/mcp/tests/tools/split.test.ts,
 barwise/packages/vscode/package.json,
-barwise/vitest.shared.ts,
-barwise/correction-baseline.json
+barwise/packages/vscode/tests/unit/resolveModelSource.test.ts,
+barwise/test-plan/README.md,
+barwise/test-plan/cli-checks.sh,
+barwise/test-plan/fixtures/constraints-showcase.orm.yaml,
+barwise/test-plan/vscode-checklist.md,
+barwise/trial/AUTHORING.md,
+barwise/vitest.shared.ts
 
 ## Principle
 
@@ -44,28 +87,65 @@ has not done that, whatever a search says.
 
 **A word search is the shadow; "nothing here shows or describes it" is
 the property.** The first plan for this work (withdrawn for rework;
-barwise-zsd tracks its successor) made its finish line a search for the domain word. An independent review
-showed the search passing with seven screenshots of the model still in
-the tree, and with specs, unit-test fixtures and source comments that
-describe the model by its entity and fact names without the word. The
-divergence is where the mechanism is bypassed: a picture has no text, and
-a description need not use the name. So this plan has three checks, not
-one, and the second and third are what the first cannot see.
+barwise-zsd tracks its successor) made its finish line a search for the
+domain word. A review showed that search passing with seven screenshots
+of the model still in the tree. The second plan added a search for the
+model's compound names and an inventory of "lines describing it with
+neither", and a second review found half again as many such lines as the
+inventory listed, in places no check reached.
 
-This spec does not name what it removes, and its `Touches:` header lists
-no deleted file whose name would. The spec stays in the tree afterwards.
-What is removed is described by location under Inventory.
+**So the inventory is not the authority; the checks are.** Two reviews
+each found describing lines the author had not. That is the sign of a
+question the author's reading cannot settle, and the answer is not a
+longer list. "Describes" is defined below by what a script can find
+from the retired model itself, and the work list is whatever that script
+returns.
+
+This spec does not name what it removes. Its `Touches:` header lists the
+files it changes and none of the files it deletes, since their names
+would. The spec stays in the tree afterwards.
+
+## What counts as describing it? (resolved: what the model's own facts find)
+
+The retired model is loaded before it is deleted, and five things are
+taken from it. A tracked line outside the retired files is a candidate
+when it contains any of them.
+
+1. One of its compound object type names: a name with an inner capital
+   or an underscore.
+2. One of its fact type ids.
+3. The first eight hexadecimal characters of one of its role GUIDs. The
+   tree quotes them truncated, so a search for whole GUIDs finds one
+   file where there are four.
+4. Every player of one of its fact types, on one line or within three.
+   This is what finds a sentence that describes a fact without naming
+   the model: a comment saying which entity plays which value type
+   twice, a unit test built from one of its ternaries.
+5. One of its readings with the players filled in.
+
+Each candidate is read. It is either a description of the retired model,
+and is reworded or renamed, or a coincidence, and is left: an invented
+trial company that also has customers and listings, an importer test
+whose id happens to match. The pull request reports both counts for each
+of the five. The list of names and phrases is kept outside the
+repository, because in the tree it would be a description of the model.
+
+Ordinary single words from the model (a dozen or so, each used in a
+hundred-odd unrelated files) are not searched for alone. Rule 4 is what
+catches them when they are used together to describe one of its facts.
+
+**Tripwire.** If a reviewer finds a line that describes the retired
+model and none of the five rules finds it, the definition is wrong, not
+the line count. It is reopened before anything else is reworded.
 
 ## Should the removal wait for the replacement example? (resolved: no)
 
 No. The owner chose on 2026-11-30 to remove first. The replacement, a
 wholesale-supply model derived from a public benchmark schema, is
-barwise-zsd, and its plan has design questions the review opened that
-need experiments before they are answered. The removal does not depend on
-any of them, because nothing that tests the split has to be the thing the
-guide teaches from: a purpose-built fixture carries the tests, and the
-guide's walkthrough is cut back to its generic steps until the new
-example exists.
+barwise-zsd, and its plan has design questions that need experiments.
+The removal depends on none of them: a purpose-built fixture carries the
+tests, and the guide's walkthrough is cut back to its generic steps
+until the new example exists.
 
 ## Scope
 
@@ -73,25 +153,23 @@ In scope:
 
 - When the change has landed, a search of the tracked tree for the
   retired example's domain word, for the brand-like name of its sibling
-  dbt example, for the owner's team acronym as a word, and for the model
-  file name built on that acronym shall match nothing.
-- When the change has landed, a search of the tracked tree for the
-  retired model's compound object type names, its fact type ids and its
-  role GUIDs shall match no line that describes the retired model.
-- When the change has landed, every tracked image shall have been looked
-  at, and none shall show the retired model.
-- When the test suite runs after the change, the five test files that
-  fail today with the retired files absent shall pass, against a fixture
-  under `test-plan/fixtures/`.
-- When `splitModel` runs on that fixture, every branch of
-  `core/src/project/splitModel.ts` that only the retired model reaches
-  today shall be reached.
+  dbt example, for the owner's team acronym as an exact-case word, and
+  for the model file name built on that acronym shall match nothing.
+- When the change has landed, the five rules above shall return no line
+  that describes the retired model.
+- When the change has landed, every tracked image shall have been opened
+  and looked at, and none shall show the retired model.
+- When the test suite runs after each of the four commits, it shall
+  pass, and `npm run ci:local` shall pass on each.
+- When `splitModel` runs on the new split fixture, a test shall assert
+  the outcome of each of the three branches that only the retired model
+  reaches today, and `scripts/mutate.mjs` shall report CAUGHT for a
+  mutation of each.
 - When `test-plan/cli-checks.sh` cannot find the model or config its
   split check needs, it shall fail, not skip.
-- When a tracked model carries a shape that only the retired files carry
-  today among tracked models (equality, disjunctive mandatory, a
-  hyphen-bound reading), a tracked fixture shall carry it afterwards, and
-  `hyphenBindingCorpus.test.ts`'s premise shall hold on a non-empty list.
+- When a shape is carried today by the retired files alone among tracked
+  models, a tracked fixture shall carry it afterwards. The shapes are
+  listed under Inventory.
 
 Out of scope:
 
@@ -101,46 +179,68 @@ Out of scope:
   tree only.
 - The replacement example and the guide's new walkthrough (barwise-zsd).
 - `trial/customers/C04-marketplace`. The owner ruled on 2026-11-30 that
-  it stays: an invented company, generated for this repository.
+  it stays: an invented company, written for this repository.
 
 ## Inventory
 
-Measured at `ce4e9327`. By execution, in a copy with the files moved out.
+Measured at `ce4e9327`, by execution, in copies with the files moved
+out. Counts of removed files and failing tests are measured. Counts of
+describing lines are a floor, for the reason the Principle gives.
 
 What is removed: 28 files.
 
 | Location               | What                                                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| `docs/`                | one model, 106 object types                                                                             |
+| `docs/`                | one model: 106 object types, 121 fact types                                                             |
 | `examples/`            | one split config and the project generated from it: 1 manifest, 4 domains, 10 mappings                  |
 | `examples/dbt-import/` | the whole directory: a dbt staging project of 2 files that nothing references, and a stale `.gitignore` |
-| `docs/screenshots/`    | eight of the nine images; the ninth shows an unrelated diagram                                          |
+| `docs/screenshots/`    | eight of the nine images; Open decision 4 is the ninth                                                  |
 
-What fails without them: five test files, and nothing else across the
-twelve packages.
+What fails without them.
 
-| Test file                                              | Fails how                        | Verdict                                                           |
-| ------------------------------------------------------ | -------------------------------- | ----------------------------------------------------------------- |
-| `core/tests/project/splitModel.test.ts`                | 1 test                           | reads the new split fixture                                       |
-| `mcp/tests/tools/split.test.ts`                        | the file                         | reads the new split fixture                                       |
-| `core/tests/verbalization/hyphenBindingCorpus.test.ts` | its premise: the corpus is empty | scans `test-plan/fixtures/` too; the showcase carries the reading |
-| `core/tests/mapping/referenceModePkType.test.ts`       | 1 inline snapshot, 2 of 3 rows   | snapshot updated; the third row keeps the case covered            |
-| `cli/tests/dbtUniquenessRoundTrip.test.ts`             | 9 cases                          | three models leave the list                                       |
+| What                                                   | Fails how                                                     | Verdict                                                                 |
+| ------------------------------------------------------ | ------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `core/tests/project/splitModel.test.ts`                | 1 test                                                        | reads the new split fixture, and asserts outcomes (WS1)                 |
+| `mcp/tests/tools/split.test.ts`                        | the file, at import                                           | reads the new split fixture (WS1)                                       |
+| `core/tests/verbalization/hyphenBindingCorpus.test.ts` | its premise: the corpus is empty                              | scans `test-plan/fixtures/` too; the showcase carries the reading (WS1) |
+| `core/tests/mapping/referenceModePkType.test.ts`       | 1 inline snapshot, 2 of 3 rows                                | snapshot updated; the third row keeps the case covered (WS3)            |
+| `cli/tests/dbtUniquenessRoundTrip.test.ts`             | 9 cases                                                       | three models leave the list; two fixtures join it (WS1, WS3)            |
+| `check:spec-touches`, and one script test of it        | another spec's `Touches:` names the retired project directory | that entry is dropped in the deleting commit (WS3)                      |
+
+Those five test files are the only failures across the twelve packages.
+The gate in the last row is the one thing outside them.
+
+Shapes that only the retired files carry among the 92 tracked models
+that load.
+
+| Shape                                                           | Carried afterwards by                                         |
+| --------------------------------------------------------------- | ------------------------------------------------------------- |
+| Equality constraint                                             | the showcase fixture                                          |
+| Disjunctive mandatory constraint                                | the showcase fixture                                          |
+| Hyphen-bound reading                                            | the showcase fixture                                          |
+| Subset constraint over a pair of roles                          | the split fixture, where it also crosses two contexts         |
+| Role names that are GUIDs, the only reproduction of barwise-981 | a small fixture with made-up GUIDs                            |
+| Two UNIQUE shapes in the round-trip test                        | the split fixture or the showcase, joined to that test's list |
+| Three branches of `core/src/project/splitModel.ts`              | the split fixture                                             |
+| The only project manifest `validate:examples` validates         | Open decision 5                                               |
 
 What names or describes it elsewhere.
 
-| Kind                                                  | Where                                                                                                 | Verdict                                       |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Files matching the domain word or the brand-like name | 42                                                                                                    | reworded or repointed                         |
-| Files using one of its 69 compound object type names  | 14, of which 4 use only an id form any imported model produces                                        | the 10 that describe it are reworded          |
-| Lines describing it with neither                      | three specs outside the 42, three unit-test fixtures, two source comments (one quotes a role GUID)    | reworded; fixtures renamed to neutral nouns   |
-| The team acronym                                      | one test file (10 lines), one spec citing a model file name, one tracker entry, one spec about skills | reworded                                      |
-| Gates that pass with the files simply deleted         | nine, `validate:examples` and `test:cli-checks` among them                                            | no gate would have caught a half-done removal |
+| Kind                                              | At least                                                                                                 |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Files matching the domain word or brand-like name | 42: 16 specs, 10 tracker entries, the guide and three reference docs, the rest one or two lines each     |
+| Files with a compound name of its                 | 10 that describe it; others match only an id form any imported model produces                            |
+| Truncated role GUIDs                              | 4 sites: one source comment, two lines of one spec, one tracker title                                    |
+| Comments in `core/src` describing its facts       | 5 files                                                                                                  |
+| Unit tests built from its fact types              | 6 files                                                                                                  |
+| Specs describing it with no name                  | 3 outside the 42, and passages inside several of the 16                                                  |
+| The team acronym                                  | one test file (10 lines), one spec and one tracker entry citing a model file name, one spec about skills |
 
-The 16 specs among the 42 that mention the retired example carry no row
-in `spec-status-baseline.json`, so rewording them does not move that
-ratchet. One row in `correction-baseline.json` quotes it in a verdict
-note.
+None of the specs to be reworded has a row in `spec-status-baseline.json`.
+`correction-baseline.json` is another matter: its row ids are hashes of
+whole paragraphs, so rewording a paragraph that holds a correction record
+re-keys the row and drops its verdict. A one-word edit to each of two of
+these specs did exactly that in a trial run.
 
 ## Target architecture
 
@@ -148,98 +248,111 @@ note.
 test-plan/fixtures/split-fixture.orm.yaml     a small invented model, written to reach
                                               splitModel's branches
 test-plan/fixtures/split-fixture.split.yaml   its split config, four contexts
+test-plan/fixtures/guid-role-names.orm.yaml   a few fact types whose role names are made-up
+                                              GUIDs, for barwise-981
 test-plan/fixtures/constraints-showcase.orm.yaml
-                                              gains equality, disjunctive mandatory and one
-                                              hyphen-bound reading: "one of every constraint
-                                              type", as test-plan/README.md already says
+                                              gains an equality constraint, a disjunctive
+                                              mandatory constraint and one hyphen-bound reading
 ```
 
-The split fixture is written for the tests, not for a reader. It has an
-objectifying type that its config leaves unassigned, a preferred
-identifier whose constraint stays in its own domain, a fact type whose
-first role's context is outvoted, and a subset constraint whose two sides
-land in different contexts. Those are the four things the retired model
-gave the split tests, the first three by `splitModel.ts` lines 273, 430
-and 698-699 and the fourth by the warning the MCP reference documents.
+The split fixture is written for the tests, not for a reader. A reviewer
+built one in scratch, an invented conference of ten object types and
+seven fact types, and measured it: it validates, splits into four valid
+domains, reaches all three branches, and draws the cross-context subset
+warning for both sides. What it must contain:
 
-The three checks, and who runs them.
+- an objectifying type that the config leaves out and that the first
+  inference pass cannot place either, which takes a value type only it
+  touches; leaving it out of the config is necessary and not sufficient;
+- a preferred identifier whose constraint stays in its own domain;
+- a fact type whose first role's context is outvoted by its others;
+- a subset constraint over a pair of roles whose two sides land in
+  different contexts.
 
-```
-check 1  word search          domain word, brand-like name, acronym as a word, the model file name
-check 2  vocabulary search    the retired model's compound object type names, fact type ids, role GUIDs
-check 3  images               every tracked image opened and looked at
-```
-
-The vocabulary for check 2 is extracted from the retired model before it
-is deleted and kept outside the repository, since a list of its names in
-the tree would be a description of it. None of the three is a committed
-gate, for the same reason. Each is run by the author before the pull
-request opens and again by an independent reviewer before a verdict, and
-the pull request reports the counts.
+The tests assert what each produces: where the outvoted fact type is
+homed, that the objectifying type is homed without a warning and is not
+among the inferred, that the identifier is kept, and the wording of the
+subset warning. Today's test asserts four domains and no errors, and
+three mutations of those branches pass it unnoticed.
 
 ## Alternatives considered
 
-- **Finish at the word search.** The first plan's finish line. Shown
-  insufficient by review, as above.
-- **Use an invented trial company as the split fixture.** Twelve are in
-  `trial/customers/`, about 60 object types each. A split of one would be
-  valid and would not be known to reach the three branches; that would be
-  found by measuring, and a kernel is generated, so it cannot be edited to
-  reach them. Open decision 1.
-- **Keep the guide's walkthrough by rewriting it around the fixture.** A
-  fixture built to reach branches does not read as a business, and a
-  walkthrough that teaches from it would teach the wrong thing. The owner
-  chose to cut the walkthrough back until the replacement lands.
-- **A committed check that the words stay out.** It would have to hold
-  the words, or their hashes, and the hashed form still tells a reader
-  what to look for. Open decision 2 proposes a convention instead.
+- **Finish at the word search**, or at the word search plus a list of
+  compound names. The first and second plans. Both shown insufficient by
+  review.
+- **A longer inventory.** The obvious response to the second review, and
+  the one this plan declines: an author who missed half the describing
+  lines twice will miss some a third time. The definition replaces the
+  list.
+- **Split an invented trial company for the tests.** Measured on all
+  twelve, with the contexts the trial already splits them by: none
+  reaches the unassigned-objectifying-type branch, three reach the
+  outvoted-first-role branch, one draws the cross-context subset warning.
+  A fixture written for the purpose reaches all of them by construction.
+- **Rewrite the guide's walkthrough around the fixture.** A model built
+  to reach branches does not read as a business. The owner chose to cut
+  the walkthrough back until the replacement lands.
+- **A committed check that the words stay out.** It would hold the words
+  or their hashes. A check that holds no words is possible, that every
+  example model declares its origin, and is Open decision 2's alternative.
 - **Edit the screenshots.** Cropping notes out of eight images leaves the
   model's shape in them. They are deleted.
 
-## Workstreams (each independently shippable)
+## Workstreams
 
-One pull request, four commits in this order, the suite green after each.
+One pull request of four commits, in this order. Each commit passes the
+suite and `ci:local`; they are not offered as four pull requests,
+because the third is only safe behind the first.
 
 ### 1. Fixtures, and the tests that read them
 
-Write the split fixture and its config. Extend the showcase fixture with
-an equality constraint, a disjunctive mandatory constraint and a
-hyphen-bound reading, and regenerate its five goldens with
-`UPDATE_GOLDEN=1`; the diff shall show those additions and nothing else.
-Repoint the two split tests and `cli-checks.sh` at the split fixture,
-making a missing input a failure. Add `test-plan/fixtures/` to the
-directories `hyphenBindingCorpus.test.ts` scans and move its premise to
-the showcase. Confirm by coverage that the three `splitModel.ts` branches
-are reached by the fixture alone. The retired files are still present,
-and nothing that executes reads them except the two corpus lists.
+Write the split fixture, its config and the GUID-role-name fixture.
+Extend the showcase with the three shapes and regenerate its five
+goldens with `UPDATE_GOLDEN=1`; a trial run changed exactly those five,
+39 lines added and two changed (a count in the validate header and a
+trailing comma), and the commit says so. Store ids in the fixtures, or
+each constraint draws a warning. Repoint the two split tests and
+`cli-checks.sh` at the split fixture, making a missing input a failure.
+Rewrite the core split test to assert the four outcomes, and run the
+three mutations. Add `test-plan/fixtures/` to the directories
+`hyphenBindingCorpus.test.ts` scans and move its premise to the
+showcase. Add fixtures to the round-trip test's list so its two UNIQUE
+shapes stay. The retired files are still present; `validate:examples`,
+the corpus scans and the round-trip list still read them.
 
 ### 2. Docs and tool help text
 
 Cut `ORM_PROJECT_GUIDE.md`'s walkthrough to the steps that hold for any
 model, with one line saying a worked example is on its way (barwise-zsd).
 Regenerate `MCP.md`'s sample output from a real run on the split fixture;
-the warning wording there is already stale. Rewrite the example in the
-split tool's `domains` description on `mcp` and in the `vscode` manifest.
-Update `CLI.md`, `examples/README.md` and the two test-plan documents,
-pointing the "large model" manual check at a trial kernel.
+the warning wording there is already stale against the code. Rewrite the
+example in the split tool's `domains` description on `mcp` and in the
+`vscode` manifest. Update `CLI.md`, `examples/README.md` and the two
+test-plan documents, pointing the "large model" manual check at a trial
+kernel. If Open decision 2 is taken as recommended, add its sentence to
+the root `CLAUDE.md` here.
 
 ### 3. Delete
 
-Remove the 28 files. Update the two corpus lists and the inline snapshot.
-Before this commit, compare what `dbtUniquenessRoundTrip.test.ts`'s three
-retiring models contribute with what the remaining ones do, as was done
-for PR #1028, and say in the pull request what, if anything, only they
-gave.
+Remove the 28 files. In the same commit: drop the retired project
+directory from the `Touches:` header of the one other spec that lists
+it, since marking it deleted would write the name back; update the
+round-trip list and the inline snapshot. `ci:local` on this commit is
+the check that the order holds.
 
-### 4. Reword, then run the three checks
+### 4. Reword, then run the checks
 
-Reword every place found by checks 1 and 2: the specs, the dated records
-and release notes, the deck, the skill, the source comments, the tracker
-entries, the corrections-baseline note, and the unit-test fixtures that
-borrow the model's names. Replace the acronym in the serializer test with
-a neutral project name and reword the lines that cite the model file
-built on it. Each reworded passage shall still say what it said. Then run
-the three checks and require the stated results.
+Run the five rules and the word search, read every candidate, and
+reword or rename each one that describes the retired model: specs,
+dated records and release notes, the deck, the skill, source comments,
+tracker entries, and the unit tests built from its fact types, whose
+nouns become neutral ones. Replace the acronym in the serializer test
+with a neutral project name and reword the lines that cite the model
+file built on it. Replace truncated GUIDs with made-up ones of the same
+form. Then rewrite `correction-baseline.json` with the writer and
+re-enter, by hand and in this commit, the verdict of each row the
+rewording re-keyed. Each reworded passage shall still say what it said.
+Then run all three checks.
 
 ## API and migration impact
 
@@ -249,8 +362,8 @@ the three checks and require the stated results.
   lands. The commands and their explanation stay.
 - `examples/dbt-import/` disappears. Nothing referenced it; `barwise
   import dbt` is without an example until the replacement adds one.
-- Four comments in `core/src` are reworded, so the pull request names
-  this spec for `check:spec-first`.
+- Comments in five `core/src` files are reworded, so the pull request
+  names this spec for `check:spec-first`.
 
 ## Open decisions (for review)
 
@@ -260,60 +373,71 @@ release notes included; scrub the team acronym everywhere; keep the
 invented marketplace company; cut the guide's walkthrough back meanwhile.
 
 1. **Where the split fixture comes from.** Recommended: a small model
-   written for the purpose, so that each branch it must reach is reached
-   by construction and a comment in the fixture says which part reaches
-   which. The alternative is a trial kernel with a split config: no new
-   model to write, realistic size, and no way to make it reach a branch
-   it happens to miss.
+   written for the purpose, as measured above. The alternative is a trial
+   kernel, which the measurement shows does not reach every branch.
 2. **Keeping it from coming back.** Recommended: one sentence in the root
-   `CLAUDE.md` conventions, "Every example model says where its domain
-   comes from: invented for this repository, or derived from a named
-   public schema", and a column saying so in `examples/README.md`. A
-   session that needs an example imitates the ones it finds; the sentence
-   covers the case where it invents a domain anyway. The alternative is
-   nothing written down.
-3. **Single-word names.** Fourteen of the retired model's distinctive
-   names are ordinary words, and 143 files use at least one of them, most
-   for unrelated reasons. Recommended: a hit is in scope when its
-   sentence is about the retired model, and the pull request reports how
-   many hits were read and how many were reworded. The alternative,
-   renaming every use, would touch unrelated examples and tests to no
-   purpose.
-4. **The quoted role GUID.** One source comment quotes a GUID from the
-   retired model as an example of an imported role name. Recommended:
-   replace it with a made-up GUID of the same form. The alternative
-   describes the form in words and drops the example.
+   `CLAUDE.md` conventions, "A new example model says, in its README
+   entry, where its domain comes from: invented for this repository, or
+   derived from a named public schema". It binds new examples only; the
+   origin of each existing one is the owner's knowledge and is not
+   asserted here. The alternative is a check that every example declares
+   an origin, which needs that knowledge first.
+3. **Four open tracker entries whose acceptance criteria name retired
+   files.** barwise-981, barwise-owi, barwise-gfz and barwise-e4k cannot
+   be reworded and still say what they said. Recommended: barwise-981's
+   criteria point at the GUID-role-name fixture; barwise-owi's drift test
+   moves under barwise-zsd, for the project that replaces its subject;
+   barwise-gfz and barwise-e4k point at the replacement example and say
+   they wait on it. The alternative closes them as overtaken.
+4. **The ninth image.** It is a frame from a third-party tool's tutorial
+   video, referenced only by an archived spec. Recommended: delete it
+   with the other eight, so the directory goes; it is someone else's
+   material and nothing needs it. The alternative keeps it.
+5. **`validate:examples` validates no project afterwards.** The retired
+   project is the only manifest its glob finds, and the gate passes on
+   none. Recommended: accept it until barwise-zsd, and say so in the
+   gate's script comment; the core split test validates the fixture's
+   project in process meanwhile. The alternative commits a small
+   generated project under `examples/` now, which would be a second thing
+   to retire when the replacement lands.
+6. **Personal traces a reviewer found that are not about the example.** A
+   tracked local settings file holds a personal home path and a former
+   project name, and the same path is in one document and eleven
+   recorded eval logs. Recommended: out of this change, and the owner's
+   call entirely; the file is settings, which this plan does not edit.
+   Listed here so it is decided and not lost.
 
 ## Risks and testing
 
 - **A check passes for the wrong reason.** A search matches nothing when
-  it is misspelled. Each of checks 1 and 2 is run first on `main`, where
-  it must match, and its count there is reported beside its count on the
-  branch.
+  it is misspelled. The word search and each of the five rules is run
+  first on `main`, where it must match, and its count there is reported
+  beside its count on the branch.
 - **The author's review is not a review.** On PR #1028 the author's own
   checks cleared work an independent reviewer then sent back
-  (barwise-dv5), and the first plan for this change repeated it: its
-  author counted one screenshot of nine. The plan and the pull request
-  each get an independent review, and checks 1 to 3 are re-run by that
-  reviewer, not read from the author's report.
-- **Coverage lost by deletion.** Core's line coverage is 97.21% with the
-  files absent against 97.22% present, so no threshold is at risk; the
-  loss is three branches of `splitModel.ts` and the shapes named under
-  Scope, each of which a requirement above pins. Whatever else only the
-  retired model reached is found by the same measurement in WS1 and
-  reported.
-- **Rewording changes meaning.** About sixty files are reworded. Each
+  (barwise-dv5), and two plans for this change repeated it: the author
+  counted one screenshot of nine, then three describing tests of six.
+  The pull request gets an independent review in which the checks are
+  re-run, not read from the author's report.
+- **Coverage lost by deletion.** Core's statement coverage is 97.21% with
+  the files absent against 97.22% present, and the whole difference is
+  the three branches of `splitModel.ts`. The shapes table is the rest of
+  what only the retired files gave, and each row names its new carrier.
+- **Rewording changes meaning.** About seventy files are reworded. Each
   passage is compared with `git diff -w` and read in context by the
   independent reviewer, as for PR #1028.
 - **Renamed test fixtures.** Changing the nouns in a unit test's inline
   model changes no assertion, but a test that matched on a name would now
   match on the new one; those tests are run before and after.
-- **Regenerated goldens.** Five change, by the regenerator, with the
-  reason in the commit.
+- **Dropped verdicts.** The corrections writer plants an unclassified row
+  for each re-keyed record. A row left unclassified fails
+  `audit:corrections`, so the gate catches a forgotten one; what it
+  cannot catch is a verdict re-entered wrongly, and the reviewer compares
+  each with the row it replaced.
 
 ## Non-goals
 
 - Changing what `project split` does or how the mapper maps.
 - The replacement example, its dbt twin, and the drift test for a
   generated project (barwise-zsd, barwise-owi).
-- Rewriting history or editing anything on GitHub.
+- Rewriting history, editing anything on GitHub, or changing settings.
