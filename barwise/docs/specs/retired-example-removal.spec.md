@@ -9,6 +9,7 @@ Touches: +barwise/test-plan/fixtures/split-fixture.orm.yaml,
 +barwise/scripts/removed-model-traces.mjs,
 +barwise/scripts/tests/removed-model-traces.test.mjs,
 barwise/scripts/tests/expected-counts.json,
+barwise/knip.json,
 -barwise/docs/screenshots/,
 barwise/packages/cli/tests/characterization/golden/,
 barwise/scripts/validate-examples.sh,
@@ -128,12 +129,15 @@ files is a candidate when it matches any of them.
    two or more distinct players, a line is a candidate when it holds one
    player's name and every other distinct player's name is on that line
    or within three lines either side; each as a whole word, case as
-   written. In a `.jsonl` file a line is a whole record and the window
-   is that line. This is what finds a sentence that describes a fact
-   without naming the model: a comment saying which entity plays which
-   value type twice, a unit test built from one of its ternaries. A fact
-   type whose roles are all played by one type is skipped here, since
-   its one name alone is an ordinary word; rules 5 and 6 find it.
+   written. A name may carry one trailing digit, which is how a sentence
+   numbers two roles. In a `.jsonl` file a line is a whole record and
+   the window is that line. This is what finds a sentence that describes
+   a fact without naming the model: a comment saying which entity plays
+   which value type twice, a unit test built from one of its ternaries.
+   A fact type whose roles are all played by one type has one name,
+   which alone is an ordinary word. For it, a line is a candidate when
+   it holds that name twice or more, a trailing digit allowed, and the
+   words of one of its readings between the placeholders.
 5. One of its readings with the players filled in, with and without the
    hyphen of a hyphen-bound reading. Any case, runs of whitespace as one
    space.
@@ -147,38 +151,57 @@ files is a candidate when it matches any of them.
    model can.
 
 Rules 6 and 7 were added after the plan's third review, which found
-lines of both kinds that the first five passed over.
+lines of both kinds that the first five passed over; the trailing digit
+and the one-player case of rule 4 after its fourth, which found a quoted
+constraint sentence that numbers its two players.
 
 **One script, so two people get one answer.**
 `scripts/removed-model-traces.mjs --from <rev> [--to <rev>] [--search <rev>]`
 takes "removed" to mean every path present at `--from` and absent at
 `--to`, derives the seven lists from those files as git holds them, and
 searches the tree of `--search` (by default `--to`) outside the removed
-paths. It prints each candidate as path, line and rule number, and a
-count per rule. It holds no word of the retired model: everything it
-searches for comes from the revision it is given, which is also why it
-can be committed. It exits 0 with no candidate, 1 with any, and 2 when
-it cannot answer: a revision that is not there, nothing removed between
-the two, a removed model that does not parse. It is a report, not a
-gate. Coincidences stay in the tree and keep it at 1, and nothing in CI
-runs it. Once the owner's history cleanup has removed the last commit
-that holds the files, it can no longer answer for this removal, and
-says so.
+paths. It prints the two revisions as full commit ids and the number of
+removed paths first, then each candidate as path, line and rule number,
+and a count per rule.
 
-Each candidate is read. It is either a description of the retired model,
-and is reworded or renamed, or a coincidence, and is left: an invented
-trial company that also has customers and listings, an importer test
-whose id happens to match. The pull request reports both counts for each
-of the seven. The verdicts are not kept in the tree.
+`--from` is given as a commit id, never a branch name: a branch moves,
+and a `main` that is behind in one clone would add an earlier removal's
+files to the lists. For this change it is the branch's merge base with
+`main`, the removed count is 29, and the pull request records both so a
+reviewer runs the same thing.
+
+The script holds no word of the retired model: everything it searches
+for comes from the revision it is given, which is also why it can be
+committed. It exits 0 with no candidate, 1 with any, and 2 when it
+cannot answer: a revision that is not there, nothing removed between the
+two, a removed model that does not parse. It is a report, not a gate.
+Coincidences stay in the tree and keep it at 1, and nothing in CI runs
+it. Once the owner's history cleanup has removed the last commit that
+holds the files, it can no longer answer for this removal, and says so.
+
+Each candidate is read. It is one of three things. A line of this spec:
+it is the record of the removal, it names two removed directories whose
+names say nothing about the model, and rule 7 will list those lines for
+as long as the script can run; they stay. Otherwise it is either a
+description of the retired model, and is reworded or renamed, or a
+coincidence, and is left: an invented trial company that also has
+customers and listings, an importer test whose id happens to match. The
+pull request reports both counts for each of the seven. The verdicts are
+not kept in the tree.
 
 Ordinary single words from the model (a dozen or so, each used in a
 hundred-odd unrelated files) are not searched for alone. Rule 4 is what
 catches them when they are used together to describe one of its facts.
 
 The word search of the Scope is separate and is run by hand with
-`git grep`: the domain word and the brand-like name in any case and as
-part of a longer word, the acronym as a whole word in exact case. Those
-three words are given to the reviewer outside the repository.
+`git grep`, as four patterns: the domain word, in any case and as part
+of a longer word; the brand-like name, the same way; the acronym as a
+whole word in exact case; and the lower-case model file name built on
+the acronym, which the third pattern does not match. The four are given
+to the reviewer outside the repository.
+
+So there are three checks, and "the three checks" below means these: the
+script, the word search, and opening every tracked image.
 
 **Tripwire.** If a reviewer finds a line that describes the retired
 model and none of the seven rules finds it, the definition is wrong, not
@@ -202,7 +225,7 @@ In scope:
   dbt example, for the owner's team acronym as an exact-case word, and
   for the model file name built on that acronym shall match nothing.
 - When the change has landed, the seven rules above shall return no line
-  that describes the retired model.
+  that describes the retired model, this spec's own lines aside.
 - When `removed-model-traces.mjs` is run twice with the same revisions,
   by anyone, it shall print the same candidates. When it cannot read
   what it was asked about, it shall exit 2 and not report "none".
@@ -254,7 +277,7 @@ What fails without them.
 | `mcp/tests/tools/split.test.ts`                        | the file, at import                                           | reads the new split fixture (WS1)                                       |
 | `core/tests/verbalization/hyphenBindingCorpus.test.ts` | its premise: the corpus is empty                              | scans `test-plan/fixtures/` too; the showcase carries the reading (WS1) |
 | `core/tests/mapping/referenceModePkType.test.ts`       | 1 inline snapshot, 2 of 3 rows                                | snapshot updated; the third row keeps the case covered (WS3)            |
-| `cli/tests/dbtUniquenessRoundTrip.test.ts`             | 9 cases                                                       | three models leave the list; two fixtures join it (WS1, WS3)            |
+| `cli/tests/dbtUniquenessRoundTrip.test.ts`             | 9 cases                                                       | three models leave the list; the split fixture joins it (WS1, WS3)      |
 | `check:spec-touches`, and one script test of it        | another spec's `Touches:` names the retired project directory | that entry is dropped in the deleting commit (WS3)                      |
 
 Those five test files are the only failures across the twelve packages.
@@ -388,29 +411,39 @@ listed model.
 
 ## Workstreams
 
-One pull request of four commits, in this order. Each commit passes the
-suite and `ci:local`; they are not offered as four pull requests,
-because the third is only safe behind the first.
+One pull request of four commits, in this order, on the branch that
+already holds this plan. Each commit passes the suite and `ci:local`;
+they are not offered as four pull requests, because the third is only
+safe behind the first. The spec's Status changes in the last of them, so
+it is never on `main` as a draft with a header this long: there the
+spec audit would read any later change to a listed file as this spec's
+subject having moved.
 
-### 1. Fixtures, and the tests that read them
+### 1. The script, the fixtures, and the tests that read them
 
-Write `removed-model-traces.mjs` and its tests first, register the test
-file in `expected-counts.json`, and run it once with
-`--from main --to HEAD --search main` once the deleting commit exists, so
-each rule's count on `main` is on record before anything is reworded.
-Write the split fixture and its config. Extend the showcase with the three shapes and regenerate its five
-goldens with `UPDATE_GOLDEN=1`; a trial run changed exactly those five,
-39 lines added and two changed (a count in the validate header and a
-trailing comma), and the commit says so. Store ids in the fixtures, or
-each constraint draws a warning. Repoint the two split tests and
-`cli-checks.sh` at the split fixture, making a missing input a failure.
-Rewrite the core split test to assert the four outcomes, and run the
-three mutations. Add `test-plan/fixtures/` to the directories
-`hyphenBindingCorpus.test.ts` scans and move its premise to the
-showcase. Add the split fixture to the round-trip test's list, with the
-assertion that both UNIQUE shapes are produced by some listed model, and
-mutate the fixture to see that assertion fail. The retired files are still present; `validate:examples`,
-the corpus scans and the round-trip list still read them.
+Write `removed-model-traces.mjs` and its tests. Register the test file
+in `expected-counts.json` and the script in `knip.json`'s entry list:
+nothing else reaches it, and `knip` fails on an unreached file.
+
+Write the split fixture and its config. Extend the showcase with the
+three shapes and regenerate its five goldens with `UPDATE_GOLDEN=1`; a
+trial run changed exactly those five. Store ids in the fixtures, or each
+constraint draws a warning; the showcase stays a clean model, and its
+validate golden still begins `0 error(s), 0 warning(s)`. The commit
+message gives the diff this run produced, golden by golden, and a
+changed golden that is not one of the showcase's stops the commit.
+
+Repoint the two split tests and `cli-checks.sh` at the split fixture,
+making a missing input a failure. Rewrite the core split test to assert
+the four outcomes, and run the three mutations. Add
+`test-plan/fixtures/` to the directories `hyphenBindingCorpus.test.ts`
+scans and move its premise to the showcase. Add the split fixture to the
+round-trip test's list, with the assertion that both UNIQUE shapes are
+produced by some listed model, and mutate the fixture to see that
+assertion fail.
+
+The retired files are still present; `validate:examples`, the corpus
+scans and the round-trip list still read them.
 
 ### 2. Docs and tool help text
 
@@ -424,24 +457,31 @@ test-plan documents, pointing the "large model" manual check at a trial
 kernel. The manual checklist's multi-file steps open a project the
 tester makes on the spot, with the same `project split` command
 `cli-checks.sh` runs on the split fixture, since no project is committed
-under `examples/` until barwise-zsd. Add decision 2's sentence to the root `CLAUDE.md`, and a comment
-in `scripts/validate-examples.sh` saying it validates no project until
-barwise-zsd (decision 5).
+under `examples/` until barwise-zsd. Add decision 2's sentence to the
+root `CLAUDE.md`.
 
 ### 3. Delete
 
 Remove the 29 files. In the same commit: drop the retired project
 directory from the `Touches:` header of the one other spec that lists
 it, since marking it deleted would write the name back; update the
-round-trip list and the inline snapshot. This spec's own header already
-marks the screenshots directory as deleted, so `check:spec-touches`
-passes with it gone. `ci:local` on this commit is
+round-trip list and the inline snapshot; and give
+`scripts/validate-examples.sh` its comment and its closing line of
+output, how many projects and how many models it validated (decision 5),
+which from this commit reads zero projects. This spec's own header
+already marks the screenshots directory as deleted, so
+`check:spec-touches` passes with it gone. `ci:local` on this commit is
 the check that the order holds.
+
+Then, before anything is reworded, run the script with
+`--from <base> --to HEAD --search <base>`, `<base>` being the merge
+base's full id. That is each rule's count before the change, and a rule
+that finds nothing there is broken.
 
 ### 4. Reword, then run the checks
 
-Run the script and the word search, read every candidate, and
-reword or rename each one that describes the retired model: specs,
+Run the script and the word search on the branch, read every candidate,
+and reword or rename each one that describes the retired model: specs,
 dated records and release notes, the deck, the skill, source comments,
 tracker entries, and the unit tests built from its fact types, whose
 nouns become neutral ones. Replace the acronym in the serializer test
@@ -453,10 +493,12 @@ no file name and none of the model's type names. Quoted reading
 templates become the showcase's invented hyphen-bound reading. Reword
 the tracker entries and repoint the three of decision 3; barwise-981
 gets a note that the deletion meets its criteria, and closes in the
-tracker follow-up after merge. Then rewrite `correction-baseline.json` with the writer and
-re-enter, by hand and in this commit, the verdict of each row the
-rewording re-keyed. Each reworded passage shall still say what it said.
-Then run all three checks.
+tracker follow-up after merge.
+
+Then rewrite `correction-baseline.json` with the writer and re-enter,
+by hand and in this commit, the verdict of each row the rewording
+re-keyed. Each reworded passage shall still say what it said. Then run
+the three checks.
 
 ## API and migration impact
 
@@ -466,7 +508,7 @@ Then run all three checks.
   lands. The commands and their explanation stay.
 - `examples/dbt-import/` disappears. Nothing referenced it; `barwise
   import dbt` is without an example until the replacement adds one.
-- Comments in five `core/src` files are reworded, so the pull request
+- Comments in seven `core/src` files are reworded, so the pull request
   names this spec for `check:spec-first`.
 - One script is added under `scripts/`. No npm script, hook or CI step
   runs it.
@@ -510,10 +552,12 @@ marketplace company; cut the guide's walkthrough back meanwhile.
    (owner, 2026-11-30): accepted until barwise-zsd**, with a comment in
    the gate's script saying so. The core split test validates the
    fixture's project in process meanwhile. A comment is a document too:
-   the gate stays green whether or not a project ever returns. What
-   holds it is barwise-zsd's acceptance criteria, which gain "its
-   project manifest is under `examples/` and `validate:examples`
-   validates it". Committing a small generated project under
+   the gate stays green whether or not a project ever returns. So the
+   script also prints how many projects and models it validated, and a
+   run that validated no project says so in its output where today it
+   says nothing. What holds it is barwise-zsd's acceptance criteria,
+   which gain "its project manifest is under `examples/` and
+   `validate:examples` validates it". Committing a small generated project under
    `examples/` now was the alternative.
 6. **Personal traces a reviewer found that are not about the example.**
    **Resolved (owner, 2026-11-30): a separate small change, after this
