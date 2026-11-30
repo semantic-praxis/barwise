@@ -3,6 +3,7 @@
 Status: Draft -- no workstream implemented
 Created: 2026-11-30
 Last-updated: 2026-11-30
+Plan-reviewed: 6ebbfb8a (code-review, pr-review; the eighth pass, whose nine findings are the amendments made with workstream 1)
 Tracking: barwise-yfl
 Touches: +barwise/test-plan/fixtures/split-fixture.orm.yaml,
 +barwise/test-plan/fixtures/split-fixture.split.yaml,
