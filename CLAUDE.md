@@ -456,6 +456,11 @@ skill (`.claude/skills/release/`).
   default path needs no key, nor does the MCP server's where the client
   advertises sampling; only `@barwise/llm` reads a model key, for the
   measurement lane (`docs/adr/keyless-model-access.md`).
+- A new example model says, in its README entry, where its domain comes
+  from: invented for this repository, or derived from a named public
+  schema (`barwise/examples/README.md`,
+  `docs/specs/retired-example-removal.spec.md`). Nothing checks it yet
+  (barwise-7qo).
 - ESLint config is shared at the repo root (`barwise/eslint.config.mjs`).
 - Turborepo (`barwise/turbo.json`) orchestrates build/test/lint with
   correct dependency ordering.

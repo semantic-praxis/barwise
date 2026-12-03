@@ -507,7 +507,7 @@ across a seam:
 ```sh
 # Generate a starter config listing every object type.
 barwise project split model.orm.yaml --scaffold-config \
-  --domains catalog,auctions,payments,parties > split.yaml
+  --domains sales,billing,shipping > split.yaml
 
 # Edit split.yaml, then run the split.
 barwise project split model.orm.yaml --config split.yaml --out ./project

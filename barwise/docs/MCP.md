@@ -611,41 +611,36 @@ per bounded context, and a `mappings/<owner>-<user>.map.yaml` for each
 pair of contexts that share object types. The same split as `barwise
 project split`; see [ORM_PROJECT_GUIDE.md](ORM_PROJECT_GUIDE.md).
 
-| Parameter     | Type             | Required | Description                                                                                                                                                                |
-| ------------- | ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `source`      | string \| object | yes      | File path to the `.orm.yaml` model, or inline YAML; or a `{ path, content }` object                                                                                        |
-| `projectName` | string           | yes      | Name written into the manifest                                                                                                                                             |
-| `domains`     | object           | yes      | Context name to the entity type names it owns, e.g. `{ "auctions": ["Auction"], "parties": ["Customer"] }`. At least two. Value types follow the fact types that use them. |
-| `outDir`      | string           | no       | Directory to write the project into (relative to the server's working directory). Omit to preview: nothing is written.                                                     |
-| `force`       | boolean          | no       | Overwrite target files that already exist (default false)                                                                                                                  |
+| Parameter     | Type             | Required | Description                                                                                                                                                          |
+| ------------- | ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `source`      | string \| object | yes      | File path to the `.orm.yaml` model, or inline YAML; or a `{ path, content }` object                                                                                  |
+| `projectName` | string           | yes      | Name written into the manifest                                                                                                                                       |
+| `domains`     | object           | yes      | Context name to the entity type names it owns, e.g. `{ "sales": ["Order"], "billing": ["Invoice"] }`. At least two. Value types follow the fact types that use them. |
+| `outDir`      | string           | no       | Directory to write the project into (relative to the server's working directory). Omit to preview: nothing is written.                                               |
+| `force`       | boolean          | no       | Overwrite target files that already exist (default false)                                                                                                            |
 
 **Returns** JSON. Without `outDir`, `written` is false and the result
-summarizes the split. Abridged, for `docs/auction.orm.yaml` split by
-`examples/auction-split.yaml`:
+summarizes the split. Its shape, with placeholders for the names:
 
 ```json
 {
   "written": false,
-  "projectName": "Auction Semantic Model",
+  "projectName": "<project name>",
   "manifest": "project.orm-project.yaml",
   "domains": [
     {
-      "context": "parties",
-      "file": "domains/parties.orm.yaml",
-      "entityTypes": ["Customer", "Organization", "Location", "..."],
+      "context": "<context>",
+      "file": "domains/<context>.orm.yaml",
+      "entityTypes": ["<entity type>", "..."],
       "valueTypeCount": 3,
       "sharedObjectTypes": [
-        { "name": "ARInvoice", "owner": "payments" },
-        { "name": "Agreement", "owner": "auctions" }
+        { "name": "<object type>", "owner": "<owning context>" }
       ],
       "factTypeCount": 13
     }
   ],
-  "mappings": ["mappings/auctions-catalog.map.yaml", "..."],
-  "warnings": [
-    "Inferred a domain for 50 object type(s) not listed in the config: Asset_id -> catalog, ...",
-    "Dropped a \"subset\" constraint on fact type \"ListingIsPartOfAuction\" in domain \"auctions\": it references roles owned by another domain."
-  ]
+  "mappings": ["mappings/<owner>-<user>.map.yaml", "..."],
+  "warnings": ["<one sentence for each thing the split decided>", "..."]
 }
 ```
 
