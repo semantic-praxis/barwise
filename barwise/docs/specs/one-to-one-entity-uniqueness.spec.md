@@ -161,7 +161,7 @@ model states. The corpus measurement below names how many clauses that
 is. Measured on a prototype over every tracked `.orm.yaml`: 36 new
 UNIQUE clauses in postgres DDL across 14 files, no clause removed
 (the other changed lines are earlier lines gaining a trailing comma);
-one sample is the one-to-one ring "Bid responds to Bid" in
-`docs/auction.orm.yaml`, whose associative table now has `UNIQUE
-(bid_id)` and `UNIQUE (..._bid_id)`. The OpenAPI, Avro and dbt reports
+one sample is a one-to-one ring, of the shape "Message replies to
+Message", in an example model since removed, whose associative table
+then had `UNIQUE (message_id)` and `UNIQUE (..._message_id)`. The OpenAPI, Avro and dbt reports
 grow by the same 36, from 366 to 402 specs.

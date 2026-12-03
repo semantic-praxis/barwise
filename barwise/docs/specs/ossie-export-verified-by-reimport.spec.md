@@ -26,7 +26,7 @@ two more on the first try, across the 84 tracked models that load:
 
 - 19 deontic mandatory constraints, in 12 models, come back alethic with no
   loss line.
-- In one model (two copies), object type `Model` comes back with a
+- In one model (two copies), one entity type comes back with a
   preferred identifier the source does not store, again with no loss line.
 
 ## Principle
@@ -99,8 +99,8 @@ Results:
 - Every difference the diff finds is on an element some loss line names,
   except:
   - the 19 deontic mandatories;
-  - the preferred identifier on `Model` in `docs/auction.orm.yaml` and
-    `examples/auction-project/domains/catalog.orm.yaml`.
+  - the preferred identifier on one entity, in an example model since
+    removed and in the domain split from it.
 
   The writer writes that identifier as `identify_by` on purpose
   (`external-preferred-identifier.spec.md`). The new line makes the
@@ -216,7 +216,7 @@ Measured and recorded here rather than pinned by a test:
   found an external uniqueness the import adds. The high plan review
   showed that was an artifact of role order: once roles are back in
   source order, the constraint pairs, and what remains is a preferred
-  identifier on `Model`. The draft also proposed ignoring readings,
+  identifier on one entity. The draft also proposed ignoring readings,
   which in fact compare equal once their placeholders are renumbered.
 - Each `lose` call takes a `LossKey`. An internal constraint's loss is
   keyed by its fact type, an external one's by its id, and a subtype's
@@ -224,8 +224,8 @@ Measured and recorded here rather than pinned by a test:
 - Measured over the 84 tracked models that load (82 export):
   - 23 new lines, each checked by hand as a real difference:
     - 19 deontic mandatories that come back alethic;
-    - 4 preferred identifiers stored on read-back: `Model` in the two
-      auction files, and `Room` in `test-plan/fixtures/external-uniqueness.orm.yaml`
+    - 4 preferred identifiers stored on read-back: one entity in two
+      example files since removed, and `Room` in `test-plan/fixtures/external-uniqueness.orm.yaml`
       and `external-uniqueness-violation.orm.yaml`. The prototype's
       looser name match had hidden the `Room` cases.
   - 2 exports of every model give identical text.

@@ -295,8 +295,9 @@ describe("splitModel", () => {
 
   // The fixture is the one tracked model that reaches three branches of
   // splitModel, and "four valid domains" is true with any of them broken:
-  // three mutations passed the test above unnoticed. Each expectation here
-  // is what one branch produces. It is a test of its own, selected by name
+  // three mutations passed the test above unnoticed. The first three
+  // expectations here are each what one branch produces, and the fourth
+  // pins the subset that crosses two domains. It is a test of its own, selected by name
   // when the branches are mutated, because the drift test below also fails
   // on any of the three and would hide an expectation here that asserted
   // nothing (retired-example-removal.spec.md).

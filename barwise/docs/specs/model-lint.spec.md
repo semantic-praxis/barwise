@@ -111,7 +111,7 @@ independently named).
 ### 3. `completeness/fact-type-without-uniqueness` (provisional: not yet grounded)
 
 Warning-severity. Ground before building: check the seed references
-and `docs/auction.orm.yaml` for legitimate uniqueness-free fact types
+and the largest model tracked at the time for legitimate uniqueness-free fact types
 (unaries, objectified fact types) and carve those out rather than
 special-casing after the fact.
 

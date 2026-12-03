@@ -163,7 +163,7 @@ project:
   describe("settings", () => {
     it("serializes settings", () => {
       const project = new OrmProject({
-        name: "EDPL",
+        name: "Warehouse",
         settings: {
           dbtProjectDir: "dbt",
           defaultExportFormat: "dbt",
@@ -187,7 +187,7 @@ project:
     it("deserializes settings", () => {
       const yaml = `
 project:
-  name: "EDPL"
+  name: "Warehouse"
   settings:
     dbt_project_dir: dbt
     default_export_format: dbt
@@ -202,7 +202,7 @@ project:
     it("deserializes partial settings", () => {
       const yaml = `
 project:
-  name: "EDPL"
+  name: "Warehouse"
   settings:
     dbt_project_dir: dbt
 `;
@@ -223,7 +223,7 @@ project:
 
     it("round-trips settings", () => {
       const original = new OrmProject({
-        name: "EDPL",
+        name: "Warehouse",
         settings: {
           dbtProjectDir: "dbt",
           defaultExportFormat: "avro",
@@ -274,7 +274,7 @@ project:
 
     it("serializes preferred_identifier_strategy", () => {
       const project = new OrmProject({
-        name: "EDPL",
+        name: "Warehouse",
         settings: {
           preferredIdentifierStrategy: "uuid",
         },
@@ -288,7 +288,7 @@ project:
     it("deserializes preferred_identifier_strategy", () => {
       const yaml = `
 project:
-  name: "EDPL"
+  name: "Warehouse"
   settings:
     preferred_identifier_strategy: integer
 `;
@@ -298,7 +298,7 @@ project:
 
     it("round-trips preferred_identifier_strategy", () => {
       const original = new OrmProject({
-        name: "EDPL",
+        name: "Warehouse",
         settings: {
           preferredIdentifierStrategy: "uuid",
         },
@@ -322,7 +322,7 @@ project:
 
     it("serializes default_llm_model", () => {
       const project = new OrmProject({
-        name: "EDPL",
+        name: "Warehouse",
         settings: {
           defaultLlmModel: "gpt-5-mini",
         },
@@ -336,7 +336,7 @@ project:
     it("deserializes default_llm_model", () => {
       const yaml = `
 project:
-  name: "EDPL"
+  name: "Warehouse"
   settings:
     default_llm_model: claude-sonnet-4-5-20250929
 `;
@@ -346,7 +346,7 @@ project:
 
     it("round-trips default_llm_model", () => {
       const original = new OrmProject({
-        name: "EDPL",
+        name: "Warehouse",
         settings: {
           defaultLlmModel: "gpt-5-mini",
         },

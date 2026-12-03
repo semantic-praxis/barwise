@@ -133,8 +133,8 @@ New follow-ups from this spec:
   emitted), and inference of an unhomed value type. Each output domain
   document round-trips through `OrmYamlSerializer.deserialize` and
   validates.
-- Core: `splitModel` on `docs/auction.orm.yaml` with a four-domain
-  config produces a project that loads and validates with no errors.
+- Core: `splitModel` on a larger worked model, since removed, with a
+  four-domain config produces a project that loads and validates with no errors.
 - CLI: `project init` creates the manifest; `project split` writes a
   project that `barwise validate` accepts; `diagram --domain` renders a
   single named domain and errors on an unknown context.

@@ -45,7 +45,7 @@ export interface SplitConfig {
 export interface SplitDomainFile {
   /** The bounded context name. */
   readonly context: string;
-  /** Path relative to the project root, e.g. `domains/catalog.orm.yaml`. */
+  /** Path relative to the project root, e.g. `domains/sales.orm.yaml`. */
   readonly fileName: string;
   /** The `.orm.yaml` content. */
   readonly yaml: string;

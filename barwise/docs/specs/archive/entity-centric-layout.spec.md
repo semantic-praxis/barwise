@@ -18,17 +18,9 @@ in 2D and position fact types _between_ their connected entities, on the
 edges. The layout uses space in both dimensions, producing compact,
 readable diagrams.
 
-Reference screenshots (in `barwise/docs/screenshots/`):
-
-- `ormsolutions-auction.png` -- NORMA binary fact types between entities
-- `ormsolutions-ternary.png` -- NORMA ternary fact type with edges fanning out
-- `boston-unary.png` -- Boston unary fact type as stub off entity
-- `binary-horiz-vert.png` -- horizontal and vertical role box orientations
-- `sub-super.png` -- subtype hierarchy with exclusion constraint
-- `type-hierarchies.png` -- wide subtype fan (6 subtypes in arc)
-- `consignment-asset.png` -- hub entity with many spokes, inter-spoke constraints
-- `intake.png` -- two fact types between same pair with exclusion; join subset across 3 entities
-- `presale.png` -- ternary fact type (vertical), hub entity (Deal), value constraints
+This spec was written against reference screenshots, which have
+since been removed from the repository. The layout patterns they showed
+are described below by their shape.
 
 ## Goals
 
@@ -93,7 +85,7 @@ y-coordinates (with padding). This preserves the horizontal spread from
 stress while enforcing the top-to-bottom hierarchy.
 
 **Subtype fan arrangement**: When a supertype has multiple subtypes (e.g.,
-Service with 6 subtypes in type-hierarchies.png), arrange the subtypes
+one supertype with six subtypes), arrange the subtypes
 in a single arc below the supertype, not in rows. The arc is centered
 horizontally under the supertype. For N subtypes, spread them evenly
 across an angular range (e.g., 120-180 degrees) at a fixed radius from
@@ -152,28 +144,28 @@ External constraint nodes (exclusion, subset, equality, etc.):
 
 - Position at centroid of connected role boxes
 - Offset ~30px perpendicular to the line connecting first two roles
-- Example: exclusion between "includes mandatory-" and "includes optional-"
-  between Service and Offering (intake.png)
+- Example: an exclusion between two fact types that connect the same pair
+  of entities
 
 **Subtype partition constraints:**
 
 - Centered in the arc/fan between subtype arrows
-- Example: exclusive-or at center of Service's 6-subtype fan (type-hierarchies.png)
-- Example: exclusive-or between GroupItem/SimpleItem arrows (sub-super.png)
+- Example: an exclusive-or at the center of a six-subtype fan
+- Example: an exclusive-or between the arrows of two subtypes
 
 **Join constraints (roles across 3+ fact types between different entity pairs):**
 
 - Position at centroid of the _entity types_ involved, not just the role boxes
-- Example: subset constraint between ConsignmentAsset/Auction/Channel
-  (intake.png) -- constraint sits in the triangle formed by the three entities
+- Example: a subset constraint across three entities -- the constraint
+  sits in the triangle they form
 - Dashed lines radiate from constraint node to roles on each connected fact type
 
 **Hub entity spoke constraints (constraints between fact types radiating from one entity):**
 
 - Position near the hub entity, between the connected spokes
-- Example: Classification with 4 fact types to Category/Industry/Make/Model
-  (consignment-asset.png) -- subset and exclusive-or constraints sit between
-  the vertical fact type strips below Classification
+- Example: a hub entity with four fact types to four other entities --
+  subset and exclusive-or constraints sit between the vertical fact type
+  strips below the hub
 
 ### Edge Routing
 
@@ -190,8 +182,7 @@ Computed after all nodes are positioned:
 
 ## Hub Entity Pattern
 
-When one entity type participates in many fact types (e.g., Deal in
-presale.png, Classification in consignment-asset.png), the connected
+When one entity type participates in many fact types (a hub), the connected
 entities radiate outward in multiple directions. The layout should:
 
 - Position the hub entity centrally
@@ -343,5 +334,5 @@ No changes needed.
 3. `npm run build` -- full monorepo build passes
 4. `npm run test` -- all 1,964 tests pass across all packages
 5. Visual verification: generate SVG for clinic-appointments model and
-   auction model, confirm 2D layout with fact types between entities
+   the largest example model, confirm 2D layout with fact types between entities
 6. VS Code extension: open .orm.yaml, run diagram command, verify webview

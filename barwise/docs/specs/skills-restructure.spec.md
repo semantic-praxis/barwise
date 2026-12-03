@@ -289,12 +289,12 @@ this repo. All three live in the user's `~/.claude/skills/`.
   say: for high-blast-radius investigations, run the frame competition as a
   dynamic workflow, one agent elaborating each frame from disjoint evidence,
   a refuter panel judging, and commit to the surviving frame.
-- **writing-conventions.** EDPL-team document conventions whose description
+- **writing-conventions.** One team's document conventions whose description
   fires for "any markdown document" -- over-broad in this workspace, where it
-  competes with the barwise house spec format. Scope its description to EDPL
+  competes with the barwise house spec format. Scope its description to that team's
   outputs (it is already `user-invocable: false`, the right pattern for a
   context-only skill). It also uses emoji, which the barwise repo bans;
-  irrelevant to EDPL outputs but worth knowing when it loads here.
+  irrelevant to that team's outputs but worth knowing when it loads here.
 - The repo's `spec-writer` bundles its own condensed `sensemaking.md` rather
   than depending on the account skill. That duplication is correct and stays:
   the repo cannot assume contributors have the account skill installed, and

@@ -223,8 +223,8 @@ because an amplifier produces regular mess and a real schema's mess is
 irregular.
 
 Three customers grow from what the repository already had: C01 from
-`examples/transcripts/clinic-appointments.md`, C04 from the auction
-marketplace domain, C10 from `university-enrollment`. C05, C09 and C10
+`examples/transcripts/clinic-appointments.md`, C04 from an example
+model since removed, C10 from `university-enrollment`. C05, C09 and C10
 are the manufacturing bill-of-materials, clinical-trial and
 curriculum-planning domains that `eval-difficulty-calibration.spec.md`
 scored and recommended, so that spec's workstream inherits three
@@ -337,7 +337,7 @@ today.
 | Area                                                                    | Current state                                                                                                | Verdict                                                                                                     |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `test-plan/` (`cli-checks.sh`, `mcp-checks.mjs`, `vscode-checklist.md`) | A shakedown of every command against the shipped examples; asserts exit codes and key output; three-way exit | Stays. The trial lane generalises its shape (a step with an oracle) and reuses its MCP client harness       |
-| `examples/` (9 transcripts, 3 modeled; `auction-project/`, 4 domains)   | Toy-scale domains, one real multi-domain project                                                             | Stays. Three kernels grow from it                                                                           |
+| `examples/` (9 transcripts, 3 modeled; one multi-domain project)        | Toy-scale domains, one real multi-domain project                                                             | Stays. Three kernels grow from it                                                                           |
 | `packages/promptlab/evals/` (10 cases, suite 2.12.0)                    | The optimizer's metric; 3 realistic transcripts; recorded payloads under `tests/fixtures/responses/`         | Untouched. The trial does not append cases                                                                  |
 | `packages/cli/tests/commands/promptEvalOffline.test.ts`                 | Drives `prompt eval` against a loopback Ollama server serving recorded fixtures                              | Untouched; its loopback-server pattern is what `trial:offline` replay reuses                                |
 | `packages/learn/exercises/` (1 exercise)                                | One novice-to-initiate gym exercise                                                                          | Untouched by the trial; C05, C09 and C10 kernels are candidates for later exercises                         |
