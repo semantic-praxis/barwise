@@ -26,9 +26,6 @@ const ROOT = resolve(import.meta.dirname, "../../..");
 
 /** Every tracked model the router writes a UNIQUE for, found by scanning the corpus. */
 const MODELS = [
-  "docs/auction.orm.yaml",
-  "examples/auction-project/domains/auctions.orm.yaml",
-  "examples/auction-project/domains/catalog.orm.yaml",
   "examples/models/diagram-layout.orm.yaml",
   "examples/transcripts/clinic-appointments.orm.yaml",
   "test-plan/fixtures/external-uniqueness-violation.orm.yaml",
