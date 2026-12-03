@@ -127,17 +127,17 @@ describe("referenceModePkType over this repository's models", () => {
   });
 
   it("types only the keys whose reference mode names a value type", () => {
-    // Measured at the commit that landed WS2: the old first-match rule
-    // typed 93 of these keys from a value type, and 90 of those were an
-    // unrelated attribute. The first three are the ones whose reference
-    // mode names the value type; the split fixture's Room, added since,
-    // is a fourth, in the fixture and in the domain generated from it.
-    // A new entry here is a key typed from a value type; check that it
-    // is the named one before updating the list.
+    // Measured at the commit that landed WS2, over the models tracked
+    // then: the old first-match rule typed 93 of these keys from a value
+    // type, and 90 of those were an unrelated attribute. The other three
+    // were the keys whose reference mode names the value type; two were
+    // in models removed since, and Reviewer is the third. The split
+    // fixture's Room, added since, is one more, in the fixture and in
+    // the domain generated from it. A new entry here is a key typed from
+    // a value type; check that it is the named one before updating the
+    // list.
     expect(typedFromValueType.sort()).toMatchInlineSnapshot(`
       [
-        "docs/auction.orm.yaml: Model(model_id) TEXT",
-        "examples/auction-project/domains/catalog.orm.yaml: Model(model_id) TEXT",
         "examples/transcripts/pii-redaction.orm.yaml: Reviewer(employee_id) VARCHAR(20)",
         "test-plan/fixtures/split-fixture.orm.yaml: Room(room_code) TEXT",
         "test-plan/fixtures/split-project/domains/venues.orm.yaml: Room(room_code) TEXT",

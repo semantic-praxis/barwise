@@ -1,9 +1,0 @@
-format_version: "1.0"
-mapping:
-  source_context: parties
-  target_context: payments
-  pattern: shared_kernel
-  entity_mappings:
-    - source_object_type: Organization
-      target_object_type: Organization
-      description: '"Organization" is owned by "parties" and referenced by "payments".'

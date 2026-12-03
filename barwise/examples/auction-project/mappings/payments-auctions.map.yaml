@@ -1,9 +1,0 @@
-format_version: "1.0"
-mapping:
-  source_context: payments
-  target_context: auctions
-  pattern: shared_kernel
-  entity_mappings:
-    - source_object_type: Amount
-      target_object_type: Amount
-      description: '"Amount" is owned by "payments" and referenced by "auctions".'

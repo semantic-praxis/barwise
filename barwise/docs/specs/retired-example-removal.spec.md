@@ -1,6 +1,6 @@
 # The retired worked example leaves the tree: its files, its pictures, and every description of it
 
-Status: Implemented -- WS1 and WS2 of 4 (the script, the fixtures and their tests; the docs and tool help text)
+Status: Implemented -- WS1 to WS3 of 4 (the script, fixtures and tests; the docs and help text; the deletion)
 Created: 2026-11-30
 Last-updated: 2026-11-30
 Plan-reviewed: 6ebbfb8a (code-review, pr-review; the eighth pass, whose nine findings are the amendments made with workstream 1)
