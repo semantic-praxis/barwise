@@ -59,14 +59,20 @@ const ACCEPTED = [
   {
     ghsa: "GHSA-5c6j-r48x-rmvq",
     package: "serialize-javascript",
-    expires: "2026-11-30",
+    // Re-argued 2026-12-03 (owner), when the first date passed. What
+    // changed: mocha 12 declares the fixed major. What did not:
+    // @vscode/test-cli 0.0.15 (latest) still requires mocha ^11.7.6.
+    expires: "2027-02-01",
     reason: "RCE via RegExp.flags. Reachable only through mocha, which only "
       + "@vscode/test-cli depends on, which only `npm run test:integration` "
       + "in packages/vscode runs -- a command CI does not run and that "
-      + "executes our own test files. No upstream fix: mocha 11.8.0 (latest) "
-      + "declares serialize-javascript ^6.0.2 and the fix is 7.1.0, so the "
-      + "only routes are downgrading mocha or forcing a major it has never "
-      + "been tested against. Revisit when mocha widens the range.",
+      + "executes our own test files. No fix in range: mocha 11.8.0, the "
+      + "latest that @vscode/test-cli 0.0.15 accepts (^11.7.6), declares "
+      + "serialize-javascript ^6.0.2 and the fix is 7.1.0. mocha 12 declares "
+      + "^7.1.1, so the route is @vscode/test-cli moving to mocha 12; "
+      + "forcing the major under mocha 11 was rejected in "
+      + "supply-chain-hardening.spec.md. Revisit when @vscode/test-cli "
+      + "widens its mocha range.",
   },
 ];
 
