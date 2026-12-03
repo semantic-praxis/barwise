@@ -39,6 +39,14 @@
       "name": "vin",
       "type": "string",
       "doc": "Primary key [TODO(barwise): No column description. Add a definition to the value type.] [TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.]"
+    },
+    {
+      "name": "depot_code",
+      "type": [
+        "null",
+        "string"
+      ],
+      "doc": "[TODO(barwise): No column description. Add a definition to the value type.] [TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.]"
     }
   ],
   "doc": "[TODO(barwise): No model description. Add a definition to the entity type.]"
@@ -76,6 +84,46 @@
       "name": "person_id",
       "type": "string",
       "doc": "[TODO(barwise): No column description. Add a definition to the value type.] [TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.]"
+    }
+  ],
+  "doc": "[TODO(barwise): No model description. Add a definition to the entity type.]"
+}
+
+---
+
+# Licence.avsc
+{
+  "type": "record",
+  "name": "Licence",
+  "fields": [
+    {
+      "name": "licence_nr",
+      "type": "string",
+      "doc": "Primary key [TODO(barwise): No column description. Add a definition to the value type.] [TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.]"
+    },
+    {
+      "name": "person_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "doc": "[TODO(barwise): No column description. Add a definition to the value type.] [TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.]"
+    }
+  ],
+  "doc": "[TODO(barwise): No model description. Add a definition to the entity type.]"
+}
+
+---
+
+# Depot.avsc
+{
+  "type": "record",
+  "name": "Depot",
+  "fields": [
+    {
+      "name": "depot_code",
+      "type": "string",
+      "doc": "Primary key [TODO(barwise): No column description. Add a definition to the value type.] [TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.]"
     }
   ],
   "doc": "[TODO(barwise): No model description. Add a definition to the entity type.]"

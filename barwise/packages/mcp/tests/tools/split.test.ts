@@ -1,7 +1,7 @@
 /**
- * Tests for the split_model tool, over the worked example in
- * docs/ORM_PROJECT_GUIDE.md: docs/auction.orm.yaml cut by
- * examples/auction-split.yaml into four domains.
+ * Tests for the split_model tool, over the fixture written for the split
+ * tests: test-plan/fixtures/split-fixture.orm.yaml cut by
+ * split-fixture.split.yaml into four domains.
  */
 import { parseSplitConfig } from "@barwise/core";
 import {
@@ -23,7 +23,7 @@ import { executeValidate } from "../../src/tools/validate.js";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "../../../..");
 const config = parseSplitConfig(
-  readFileSync(join(repoRoot, "examples/auction-split.yaml"), "utf-8"),
+  readFileSync(join(repoRoot, "test-plan/fixtures/split-fixture.split.yaml"), "utf-8"),
 );
 const domains = config.domains as Record<string, string[]>;
 
@@ -37,8 +37,8 @@ describe("split_model tool", () => {
 
   beforeEach(() => {
     tempDir = mkdtempSync(join(tmpdir(), "barwise-mcp-split-test-"));
-    source = join(tempDir, "auction.orm.yaml");
-    copyFileSync(join(repoRoot, "docs/auction.orm.yaml"), source);
+    source = join(tempDir, "split-fixture.orm.yaml");
+    copyFileSync(join(repoRoot, "test-plan/fixtures/split-fixture.orm.yaml"), source);
   });
 
   afterEach(() => {
@@ -51,13 +51,13 @@ describe("split_model tool", () => {
     expect(out.written).toBe(false);
     expect(out.manifest).toBe("project.orm-project.yaml");
     expect(out.domains.map((d: { context: string; }) => d.context))
-      .toEqual(["catalog", "auctions", "payments", "parties"]);
-    const parties = out.domains.find((d: { context: string; }) => d.context === "parties");
-    expect(parties.file).toBe("domains/parties.orm.yaml");
-    expect(parties.entityTypes).toContain("Customer");
+      .toEqual(["people", "programme", "venues", "billing"]);
+    const people = out.domains.find((d: { context: string; }) => d.context === "people");
+    expect(people.file).toBe("domains/people.orm.yaml");
+    expect(people.entityTypes).toContain("Attendee");
     expect(out.mappings.length).toBeGreaterThan(0);
     // Nothing beside the source, not even a spill directory.
-    expect(readdirSync(tempDir)).toEqual(["auction.orm.yaml"]);
+    expect(readdirSync(tempDir)).toEqual(["split-fixture.orm.yaml"]);
   });
 
   it("reports object types a domain shares from another, with the owner", () => {
@@ -96,7 +96,7 @@ describe("split_model tool", () => {
     const outDir = join(tempDir, "project");
     // A hand-written domain file and no manifest: still the user's work.
     executeSplit(source, config.projectName, domains, outDir);
-    const handWritten = join(outDir, "domains/parties.orm.yaml");
+    const handWritten = join(outDir, "domains/people.orm.yaml");
     writeFileSync(handWritten, "# hand-written\n", "utf-8");
     rmSync(join(outDir, "project.orm-project.yaml"));
 
@@ -111,17 +111,17 @@ describe("split_model tool", () => {
   it("overwrites existing targets when force is true", () => {
     const outDir = join(tempDir, "project");
     executeSplit(source, config.projectName, domains, outDir);
-    const handWritten = join(outDir, "domains/parties.orm.yaml");
+    const handWritten = join(outDir, "domains/people.orm.yaml");
     writeFileSync(handWritten, "# hand-written\n", "utf-8");
 
     const out = body(executeSplit(source, config.projectName, domains, outDir, true));
 
     expect(out.written).toBe(true);
-    expect(readFileSync(handWritten, "utf-8")).toContain("domain_context: parties");
+    expect(readFileSync(handWritten, "utf-8")).toContain("domain_context: people");
   });
 
   it("returns splitModel's refusal as an error rather than throwing", () => {
-    const out = body(executeSplit(source, "P", { only: ["Customer"] }));
+    const out = body(executeSplit(source, "P", { only: ["Attendee"] }));
     expect(out.error).toContain("at least two domains");
   });
 

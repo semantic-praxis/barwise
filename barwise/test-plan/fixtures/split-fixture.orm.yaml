@@ -1,0 +1,122 @@
+# A model written for the split tests, not for a reader: an invented
+# conference, here only because its shape reaches the branches of
+# splitModel that no other tracked model does. Split it with
+# split-fixture.split.yaml; split-project/ is what that produces, and
+# core's split test fails when the two disagree.
+#
+# What it is built to hold (retired-example-removal.spec.md):
+#   - Booking objectifies "Attendee books Session", is left out of the
+#     config, and touches a value type (SeatLabel) nothing else does, so
+#     neither the config nor the first inference pass can home it.
+#   - Attendee's preferred identifier stays in Attendee's own domain.
+#   - "Speaker presents Session in Track": the first role's context
+#     (people) is outvoted by the other two (programme).
+#   - The subset constraint's two sides land in different domains.
+#   - Two UNIQUE shapes the round-trip test asserts by name: a
+#     one-to-one to a text value (Track has TrackTitle), and a
+#     uniqueness over a key and a reference together (a RoomCode is
+#     unique within a Building).
+orm_version: "4.0"
+model:
+  name: split-fixture
+  object_types:
+    - { id: Attendee, name: Attendee, kind: entity, reference_mode: nr, preferred_identifier: uc_attendee_nr }
+    - { id: AttendeeNr, name: AttendeeNr, kind: value }
+    - { id: Speaker, name: Speaker, kind: entity, reference_mode: speaker_code }
+    - { id: Session, name: Session, kind: entity, reference_mode: session_code }
+    - { id: Track, name: Track, kind: entity, reference_mode: track_name }
+    - { id: Room, name: Room, kind: entity, reference_mode: room_code }
+    - { id: Building, name: Building, kind: entity, reference_mode: building_code }
+    - { id: Invoice, name: Invoice, kind: entity, reference_mode: invoice_nr }
+    - { id: Booking, name: Booking, kind: entity, reference_mode: booking_id, preferred_identifier: uc_booking }
+    - { id: SeatLabel, name: SeatLabel, kind: value }
+    - { id: TrackTitle, name: TrackTitle, kind: value, data_type: { name: text } }
+    - { id: RoomCode, name: RoomCode, kind: value, data_type: { name: text } }
+  fact_types:
+    - id: Attendee_has_AttendeeNr
+      name: Attendee has AttendeeNr
+      roles:
+        - { id: Attendee_has_AttendeeNr.has, player: Attendee, role_name: has }
+        - { id: Attendee_has_AttendeeNr.is_of, player: AttendeeNr, role_name: is of }
+      readings: ["{0} has {1}", "{1} is of {0}"]
+      constraints:
+        - { type: internal_uniqueness, roles: [Attendee_has_AttendeeNr.has], id: uc_attendee_has_one_nr }
+        - { type: internal_uniqueness, roles: [Attendee_has_AttendeeNr.is_of], id: uc_attendee_nr }
+        - { type: mandatory, role: Attendee_has_AttendeeNr.has, id: mc_attendee_nr }
+    - id: Attendee_books_Session
+      name: Attendee books Session
+      roles:
+        - { id: Attendee_books_Session.books, player: Attendee, role_name: books }
+        - { id: Attendee_books_Session.is_booked_by, player: Session, role_name: is booked by }
+      readings: ["{0} books {1}", "{1} is booked by {0}"]
+      constraints:
+        - { type: internal_uniqueness, roles: [Attendee_books_Session.books, Attendee_books_Session.is_booked_by], id: uc_booking }
+    - id: Booking_has_SeatLabel
+      name: Booking has SeatLabel
+      roles:
+        - { id: Booking_has_SeatLabel.has, player: Booking, role_name: has }
+        - { id: Booking_has_SeatLabel.is_of, player: SeatLabel, role_name: is of }
+      readings: ["{0} has {1}", "{1} is of {0}"]
+      constraints:
+        - { type: internal_uniqueness, roles: [Booking_has_SeatLabel.has], id: uc_booking_seat }
+    - id: Speaker_presents_Session_in_Track
+      name: Speaker presents Session in Track
+      roles:
+        - { id: Speaker_presents_Session_in_Track.presents, player: Speaker, role_name: presents }
+        - { id: Speaker_presents_Session_in_Track.is_presented_by, player: Session, role_name: is presented by }
+        - { id: Speaker_presents_Session_in_Track.carries, player: Track, role_name: carries }
+      readings: ["{0} presents {1} in {2}"]
+      constraints:
+        - { type: internal_uniqueness, roles: [Speaker_presents_Session_in_Track.presents, Speaker_presents_Session_in_Track.is_presented_by], id: uc_presents }
+    - id: Session_is_held_in_Room
+      name: Session is held in Room
+      roles:
+        - { id: Session_is_held_in_Room.is_held_in, player: Session, role_name: is held in }
+        - { id: Session_is_held_in_Room.hosts, player: Room, role_name: hosts }
+      readings: ["{0} is held in {1}", "{1} hosts {0}"]
+      constraints:
+        - { type: internal_uniqueness, roles: [Session_is_held_in_Room.is_held_in], id: uc_session_room }
+    - id: Room_is_in_Building
+      name: Room is in Building
+      roles:
+        - { id: Room_is_in_Building.is_in, player: Room, role_name: is in }
+        - { id: Room_is_in_Building.houses, player: Building, role_name: houses }
+      readings: ["{0} is in {1}", "{1} houses {0}"]
+      constraints:
+        - { type: internal_uniqueness, roles: [Room_is_in_Building.is_in], id: uc_room_building }
+    - id: Invoice_is_addressed_to_Attendee
+      name: Invoice is addressed to Attendee
+      roles:
+        - { id: Invoice_is_addressed_to_Attendee.is_addressed_to, player: Invoice, role_name: is addressed to }
+        - { id: Invoice_is_addressed_to_Attendee.is_billed_by, player: Attendee, role_name: is billed by }
+      readings: ["{0} is addressed to {1}", "{1} is billed by {0}"]
+      constraints:
+        - { type: internal_uniqueness, roles: [Invoice_is_addressed_to_Attendee.is_addressed_to], id: uc_invoice_attendee }
+    - id: Track_has_TrackTitle
+      name: Track has TrackTitle
+      roles:
+        - { id: Track_has_TrackTitle.has, player: Track, role_name: has }
+        - { id: Track_has_TrackTitle.is_of, player: TrackTitle, role_name: is of }
+      readings: ["{0} has {1}", "{1} is of {0}"]
+      constraints:
+        - { type: internal_uniqueness, roles: [Track_has_TrackTitle.has], id: uc_track_has_one_title }
+        - { type: internal_uniqueness, roles: [Track_has_TrackTitle.is_of], id: uc_track_title }
+    - id: Room_has_RoomCode
+      name: Room has RoomCode
+      roles:
+        - { id: Room_has_RoomCode.has, player: Room, role_name: has }
+        - { id: Room_has_RoomCode.is_of, player: RoomCode, role_name: is of }
+      readings: ["{0} has {1}", "{1} is of {0}"]
+      constraints:
+        - { type: internal_uniqueness, roles: [Room_has_RoomCode.has], id: uc_room_has_one_code }
+        - { type: mandatory, role: Room_has_RoomCode.has, id: mc_room_code }
+  constraints:
+    - type: external_uniqueness
+      roles: [Room_is_in_Building.houses, Room_has_RoomCode.is_of]
+      id: xuc_room_code_in_building
+    - type: subset
+      subset_roles: [Invoice_is_addressed_to_Attendee.is_billed_by]
+      superset_roles: [Attendee_books_Session.books]
+      id: sub_billed_attendee_books
+  objectified_fact_types:
+    - { id: Booking_objectifies_books, fact_type: Attendee_books_Session, object_type: Booking }

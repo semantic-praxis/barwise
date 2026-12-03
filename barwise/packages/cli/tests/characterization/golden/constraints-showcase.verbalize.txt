@@ -13,7 +13,15 @@ Person is child of Person
   Each combination of Person and Person is unique in Person is parent of Person.
   No Person is parent of that same Person.
   If Person1 is parent of Person2 then Person2 does not is parent of Person1.
+Person holds full Licence
+Licence is held by Person
+  Each Licence is held by at most one Person.
+Car is kept at Depot
+Depot keeps Car
+  Each Car is kept at at most one Depot.
 Constraints across fact types
+  Person in Person holds Licence if and only if Person in Person drives Car.
+  Each Car is driven by some Person or is kept at some Depot.
   Each Person either drives some Car or rides some Bus but not both.
   If Person in Person purchases Ticket then Person in Person rides Bus.
 == Open questions ==
@@ -23,10 +31,16 @@ Constraints across fact types
 [person.bus_number] Data type was not declared; exported as TEXT. Add a data type to the value type.
 [car] No model description. Add a definition to the entity type.
 [car.vin] Data type was not declared; exported as TEXT. Add a data type to the value type.
+[car.depot_code] Data type was not declared; exported as TEXT. Add a data type to the value type.
 [bus] No model description. Add a definition to the entity type.
 [bus.bus_number] Data type was not declared; exported as TEXT. Add a data type to the value type.
 [ticket] No model description. Add a definition to the entity type.
 [ticket.ticket_id] Data type was not declared; exported as TEXT. Add a data type to the value type.
 [ticket.person_id] Data type was not declared; exported as TEXT. Add a data type to the value type.
+[licence] No model description. Add a definition to the entity type.
+[licence.licence_nr] Data type was not declared; exported as TEXT. Add a data type to the value type.
+[licence.person_id] Data type was not declared; exported as TEXT. Add a data type to the value type.
+[depot] No model description. Add a definition to the entity type.
+[depot.depot_code] Data type was not declared; exported as TEXT. Add a data type to the value type.
 [person_is_parent_of_person.person_id] Data type was not declared; exported as TEXT. Add a data type to the value type.
 [person_is_parent_of_person.is_child_of_person_id] Data type was not declared; exported as TEXT. Add a data type to the value type.

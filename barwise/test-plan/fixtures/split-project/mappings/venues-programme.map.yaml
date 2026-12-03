@@ -1,0 +1,9 @@
+format_version: "1.0"
+mapping:
+  source_context: venues
+  target_context: programme
+  pattern: shared_kernel
+  entity_mappings:
+    - source_object_type: Room
+      target_object_type: Room
+      description: '"Room" is owned by "venues" and referenced by "programme".'

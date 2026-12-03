@@ -2,12 +2,18 @@
  * Tests for splitModel: cutting a monolithic .orm.yaml into a
  * multi-domain project with suggested context mappings.
  */
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { ModelSplitError, splitFiles, splitModel } from "../../src/project/splitModel.js";
+import { parseSplitConfig } from "../../src/project/splitConfig.js";
+import {
+  ModelSplitError,
+  splitFiles,
+  splitModel,
+  type SplitResult,
+} from "../../src/project/splitModel.js";
 import { OrmYamlSerializer } from "../../src/serialization/OrmYamlSerializer.js";
 import { assembleProject, type ProjectFiles } from "../../src/serialization/projectAssembly.js";
 import { ProjectSerializer } from "../../src/serialization/ProjectSerializer.js";
@@ -17,6 +23,28 @@ import { ValidationEngine } from "../../src/validation/ValidationEngine.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "../../../..");
+
+/**
+ * Each committed project that splitModel generated, with what it was
+ * generated from. Paths from the workspace root.
+ */
+const GENERATED_PROJECTS = [
+  {
+    model: "test-plan/fixtures/split-fixture.orm.yaml",
+    config: "test-plan/fixtures/split-fixture.split.yaml",
+    project: "test-plan/fixtures/split-project",
+  },
+] as const;
+
+/** As much of a domain file as these tests read. */
+interface RawDomain {
+  model: {
+    imports?: Record<string, string>;
+    object_types?: { id: string; preferred_identifier?: string; }[];
+    fact_types?: { id: string; }[];
+    constraints?: unknown[];
+  };
+}
 
 /** A two-domain shop model with one cross-domain fact type. */
 const SHOP_MODEL = `orm_version: "1.0"
@@ -246,19 +274,8 @@ describe("splitModel", () => {
     ).toEqual([]);
   });
 
-  it("splits the auction model into a valid four-domain project", () => {
-    const modelYaml = readFileSync(
-      join(repoRoot, "docs/auction.orm.yaml"),
-      "utf-8",
-    );
-    const configYaml = readFileSync(
-      join(repoRoot, "examples/auction-split.yaml"),
-      "utf-8",
-    );
-    // The config file is plain YAML; parse it the same way the CLI does.
-    const config = parseAuctionConfig(configYaml);
-
-    const result = splitModel(modelYaml, config);
+  it("splits the split fixture into a valid four-domain project", () => {
+    const result = splitFixture();
     expect(result.domains).toHaveLength(4);
 
     const { project, problems } = load(result);
@@ -274,6 +291,98 @@ describe("splitModel", () => {
     expect(
       projectRules(project).filter((d) => d.severity === "error"),
     ).toEqual([]);
+  });
+
+  // The fixture is the one tracked model that reaches three branches of
+  // splitModel, and "four valid domains" is true with any of them broken:
+  // three mutations passed the test above unnoticed. Each expectation here
+  // is what one branch produces. It is a test of its own, selected by name
+  // when the branches are mutated, because the drift test below also fails
+  // on any of the three and would hide an expectation here that asserted
+  // nothing (retired-example-removal.spec.md).
+  it("split fixture outcomes: the objectifying type, the identifier, the outvoted first role, the subset", () => {
+    const result = splitFixture();
+    const domain = (context: string) =>
+      (parse(result.domains.find((d) => d.context === context)!.yaml) as RawDomain).model;
+    const factTypeIds = (context: string) => (domain(context).fact_types ?? []).map((ft) => ft.id);
+    const objectType = (context: string, id: string) =>
+      (domain(context).object_types ?? []).find((ot) => ot.id === id);
+
+    // Booking objectifies a fact type homed in "people". The config does not
+    // list it, so it goes with its fact type and nobody is told the config
+    // was overruled; and it is not among the types a neighbour vote placed.
+    expect(objectType("people", "Booking")).toBeDefined();
+    expect(result.warnings.filter((w) => w.includes("objectifies"))).toEqual([]);
+    const inferred = result.warnings.find((w) => w.startsWith("Inferred a domain"));
+    expect(inferred).toContain("SeatLabel -> people");
+    expect(inferred).not.toContain("Booking");
+
+    // An identifier whose constraint is in the entity's own domain is kept.
+    expect(objectType("people", "Attendee")?.preferred_identifier).toBe("uc_attendee_nr");
+    expect(objectType("people", "Booking")?.preferred_identifier).toBe("uc_booking");
+    expect(result.warnings.filter((w) => w.includes("preferred identifier"))).toEqual([]);
+
+    // The ternary's first role is played from "people"; its other two from
+    // "programme", which outvotes it.
+    expect(factTypeIds("programme")).toContain("Speaker_presents_Session_in_Track");
+    expect(factTypeIds("people")).not.toContain("Speaker_presents_Session_in_Track");
+
+    // The subset's two sides are in different domains, so neither keeps it,
+    // and each side says so.
+    expect(result.warnings.filter((w) => w.startsWith("Dropped a"))).toEqual([
+      'Dropped a "subset" constraint from domain "people": it references '
+      + "roles or subtype facts owned by another domain.",
+      'Dropped a "subset" constraint from domain "billing": it references '
+      + "roles or subtype facts owned by another domain.",
+    ]);
+    for (const context of ["people", "billing"]) {
+      expect(domain(context).constraints ?? []).toEqual([]);
+    }
+  });
+
+  // test-plan/fixtures/split-project/ is a copy of what this function
+  // writes, committed because the model corpus sweeps need a tracked model
+  // with a cross-domain reference and no other has one. A copy that must
+  // agree carries a check: regenerate it with `barwise project split` when
+  // this fails for a reason you meant. A second generated project is one
+  // more entry in GENERATED_PROJECTS.
+  for (const generated of GENERATED_PROJECTS) {
+    it(`${generated.project} is what splitModel writes for its source`, () => {
+      const written = splitFiles(
+        splitModel(
+          readFileSync(join(repoRoot, generated.model), "utf-8"),
+          parseSplitConfig(readFileSync(join(repoRoot, generated.config), "utf-8")),
+        ),
+      );
+      const root = join(repoRoot, generated.project);
+      const committed = (readdirSync(root, { recursive: true, withFileTypes: true }))
+        .filter((entry) => entry.isFile())
+        .map((entry) => relative(root, join(entry.parentPath, entry.name)).split(sep).join("/"))
+        .sort();
+      expect(committed).toEqual(written.map((f) => f.path).sort());
+      for (const file of written) {
+        expect(readFileSync(join(root, file.path), "utf-8"), file.path).toBe(file.content);
+      }
+    });
+  }
+
+  it("the committed split project holds an import and a qualified id", () => {
+    // What the corpus sweeps read it for. Without this, a fixture edit that
+    // put every type in one domain would leave the drift test green and no
+    // tracked model with a cross-domain reference.
+    const domains = ["people", "programme", "venues", "billing"].map((context) =>
+      (parse(
+        readFileSync(
+          join(repoRoot, "test-plan/fixtures/split-project/domains", `${context}.orm.yaml`),
+          "utf-8",
+        ),
+      ) as RawDomain).model
+    );
+    const importing = domains.filter((m) => Object.keys(m.imports ?? {}).length > 0);
+    expect(importing.length).toBeGreaterThan(0);
+    expect(
+      importing.some((m) => (m.object_types ?? []).some((ot) => ot.id.includes(":"))),
+    ).toBe(true);
   });
 
   it("refuses a source without orm_version rather than inventing one (barwise-5t9.14)", () => {
@@ -528,13 +637,11 @@ model:
   });
 });
 
-/** Minimal parse of the auction-split.yaml config used by the test. */
-function parseAuctionConfig(yaml: string): {
-  projectName: string;
-  domains: Record<string, string[]>;
-} {
-  return parse(yaml) as {
-    projectName: string;
-    domains: Record<string, string[]>;
-  };
+/** The split fixture, split by its own config. */
+function splitFixture(): SplitResult {
+  const [generated] = GENERATED_PROJECTS;
+  return splitModel(
+    readFileSync(join(repoRoot, generated!.model), "utf-8"),
+    parseSplitConfig(readFileSync(join(repoRoot, generated!.config), "utf-8")),
+  );
 }

@@ -1,0 +1,6 @@
+projectName: "Split fixture"
+domains:
+  people: [Attendee, Speaker]
+  programme: [Session, Track]
+  venues: [Room, Building]
+  billing: [Invoice]

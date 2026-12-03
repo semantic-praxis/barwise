@@ -33,6 +33,9 @@ const MODELS = [
   "examples/transcripts/clinic-appointments.orm.yaml",
   "test-plan/fixtures/external-uniqueness-violation.orm.yaml",
   "test-plan/fixtures/external-uniqueness.orm.yaml",
+  "test-plan/fixtures/split-fixture.orm.yaml",
+  "test-plan/fixtures/split-project/domains/programme.orm.yaml",
+  "test-plan/fixtures/split-project/domains/venues.orm.yaml",
   "trial/customers/C01-hospital/kernel.orm.yaml",
   "trial/customers/C02-bank/kernel.orm.yaml",
   "trial/customers/C03-insurer/kernel.orm.yaml",
@@ -89,6 +92,9 @@ const ROUND_TRIPS: Record<string, (m: OrmModel) => OrmModel> = {
 const load = (file: string) =>
   new OrmYamlSerializer().deserialize(readFileSync(resolve(ROOT, file), "utf8"));
 
+/** A description with the referenced table left off, so it names a shape and not a model. */
+const shape = (description: string) => description.replace(/fk:[^,]+/g, "fk");
+
 describe("a round trip keeps every uniqueness the DDL export writes", () => {
   for (const file of MODELS) {
     for (const [way, trip] of Object.entries(ROUND_TRIPS)) {
@@ -101,4 +107,37 @@ describe("a round trip keeps every uniqueness the DDL export writes", () => {
       });
     }
   }
+});
+
+// Two shapes of UNIQUE were produced by one worked example alone, and the
+// loop above asks only that each listed model has some UNIQUE, so both
+// could have left the list with every case green. The split fixture is
+// written to produce them (retired-example-removal.spec.md), and this
+// asks it directly: asked of the list as a whole, another listed model
+// could supply a shape the fixture had lost.
+describe("the split fixture carries the UNIQUE shapes only it has", () => {
+  const shapes = uniques(load("test-plan/fixtures/split-fixture.orm.yaml")).map(shape);
+
+  it.each([
+    // An entity with a one-to-one to a text value besides its identifier.
+    "1-column key: value:TEXT",
+    // A uniqueness over a table's key and a reference together.
+    "1-column key: fk, key",
+  ])("%s", (wanted) => {
+    expect(shapes).toContain(wanted);
+  });
+
+  it("and one of its generated domains that imports another is listed, with a UNIQUE", () => {
+    // The domains generated from the fixture are the tracked models with a
+    // cross-domain reference. One of them has to be among the round trips
+    // above, or no UNIQUE is carried through a model with an import. Asked
+    // of the generated domains and not of the whole list, for the reason
+    // the shapes are asked of the fixture.
+    const importing = MODELS.filter((file) => {
+      if (!file.startsWith("test-plan/fixtures/split-project/")) return false;
+      const text = readFileSync(resolve(ROOT, file), "utf8");
+      return /^ {2}imports:\n {4}\S/m.test(text) && uniques(load(file)).length > 0;
+    });
+    expect(importing).not.toEqual([]);
+  });
 });

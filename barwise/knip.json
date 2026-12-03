@@ -12,6 +12,7 @@
         "scripts/hooks/*.mjs",
         "scripts/lib/module-count-hook.mjs",
         "scripts/lib/write-recorder.mjs",
+        "scripts/removed-model-traces.mjs",
         "scripts/tests/*.test.mjs"
       ]
     },

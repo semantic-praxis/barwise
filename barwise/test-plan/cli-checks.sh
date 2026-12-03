@@ -170,15 +170,15 @@ run "eu-ce" -- "${BARWISE_CMD[@]}" verbalize "${EU_OK}" --counterexamples
 assert_ok_contains "external-uniqueness counterexample present" "identifying combination"
 
 section "Project (split -> validate manifest)"
-if [[ -f "${ROOT}/docs/auction.orm.yaml" ]] && [[ -f "${EX}/auction-split.yaml" ]]; then
-  run "split" -- "${BARWISE_CMD[@]}" project split "${ROOT}/docs/auction.orm.yaml" \
-    --config "${EX}/auction-split.yaml" --out "${TMP}/proj"
-  assert_exit "project split" 0
-  run "split-validate" -- "${BARWISE_CMD[@]}" validate "${TMP}/proj/project.orm-project.yaml"
-  assert_ok_contains "split project validates (0 errors)" "0 error"
-else
-  skip "project split" "docs/auction.orm.yaml or examples/auction-split.yaml not found"
-fi
+# No "skip when the inputs are missing": the fixture is tracked beside this
+# script, so a missing one is a broken checkout, and a skip would report the
+# split as untested in a line nobody reads. The split fails on a missing
+# input and the assertion below says so.
+run "split" -- "${BARWISE_CMD[@]}" project split "${FIX}/split-fixture.orm.yaml" \
+  --config "${FIX}/split-fixture.split.yaml" --out "${TMP}/proj"
+assert_exit "project split" 0
+run "split-validate" -- "${BARWISE_CMD[@]}" validate "${TMP}/proj/project.orm-project.yaml"
+assert_ok_contains "split project validates (0 errors)" "0 error"
 
 section "Transcript import (LLM -- needs ANTHROPIC_API_KEY)"
 TRANSCRIPT="${EX}/transcripts/library-system.md"

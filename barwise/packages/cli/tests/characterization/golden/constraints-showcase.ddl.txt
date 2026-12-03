@@ -1,3 +1,5 @@
+-- Constraint (not expressible in SQL DDL): Person in Person holds Licence if and only if Person in Person drives Car.
+-- Constraint (not expressible in SQL DDL): Each Car is driven by some Person or is kept at some Depot.
 -- Constraint (not expressible in SQL DDL): Each Person either drives some Car or rides some Bus but not both.
 -- Constraint (not expressible in SQL DDL): If Person in Person purchases Ticket then Person in Person rides Bus.
 -- Table: person
@@ -29,7 +31,12 @@ CREATE TABLE car (
   -- TODO(barwise): No column description. Add a definition to the value type.
   -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
   vin TEXT NOT NULL,
-  PRIMARY KEY (vin)
+  -- TODO(barwise): No column description. Add a definition to the value type.
+  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
+  -- barwise:v1 {"kind":"column","table":"car","column":"depot_code","factType":"Car is kept at Depot","readings":["{0} is kept at {1}","{1} keeps {0}"],"roles":[{"name":"is kept at","player":"Car"},{"name":"keeps","player":"Depot"}],"rowRole":0}
+  depot_code TEXT,
+  PRIMARY KEY (vin),
+  FOREIGN KEY (depot_code) REFERENCES depot (depot_code)
 );
 
 -- Table: bus
@@ -57,6 +64,33 @@ CREATE TABLE ticket (
   person_id TEXT NOT NULL,
   PRIMARY KEY (ticket_id),
   FOREIGN KEY (person_id) REFERENCES person (person_id)
+);
+
+-- Table: licence
+-- Source: Licence (Licence)
+-- TODO(barwise): No model description. Add a definition to the entity type.
+-- barwise:v1 {"kind":"table","table":"licence","entity":"Licence","referenceMode":"licence_nr","supertypes":[]}
+CREATE TABLE licence (
+  -- TODO(barwise): No column description. Add a definition to the value type.
+  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
+  licence_nr TEXT NOT NULL,
+  -- TODO(barwise): No column description. Add a definition to the value type.
+  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
+  -- barwise:v1 {"kind":"column","table":"licence","column":"person_id","factType":"Person holds Licence","readings":["{0} holds full- {1}","{1} is held by {0}"],"roles":[{"name":"holds","player":"Person"},{"name":"is held by","player":"Licence"}],"rowRole":1}
+  person_id TEXT,
+  PRIMARY KEY (licence_nr),
+  FOREIGN KEY (person_id) REFERENCES person (person_id)
+);
+
+-- Table: depot
+-- Source: Depot (Depot)
+-- TODO(barwise): No model description. Add a definition to the entity type.
+-- barwise:v1 {"kind":"table","table":"depot","entity":"Depot","referenceMode":"depot_code","supertypes":[]}
+CREATE TABLE depot (
+  -- TODO(barwise): No column description. Add a definition to the value type.
+  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
+  depot_code TEXT NOT NULL,
+  PRIMARY KEY (depot_code)
 );
 
 -- Constraint (not expressible in SQL DDL): No Person is parent of that same Person.

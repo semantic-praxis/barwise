@@ -1,0 +1,33 @@
+orm_version: "4.0"
+model:
+  name: billing
+  domain_context: billing
+  imports:
+    people: people
+  object_types:
+    - id: Invoice
+      name: Invoice
+      kind: entity
+      reference_mode: invoice_nr
+    - id: people:Attendee
+      name: Attendee
+      kind: entity
+      reference_mode: nr
+  fact_types:
+    - id: Invoice_is_addressed_to_Attendee
+      name: Invoice is addressed to Attendee
+      roles:
+        - id: Invoice_is_addressed_to_Attendee.is_addressed_to
+          player: Invoice
+          role_name: is addressed to
+        - id: Invoice_is_addressed_to_Attendee.is_billed_by
+          player: people:Attendee
+          role_name: is billed by
+      readings:
+        - "{0} is addressed to {1}"
+        - "{1} is billed by {0}"
+      constraints:
+        - type: internal_uniqueness
+          roles:
+            - Invoice_is_addressed_to_Attendee.is_addressed_to
+          id: uc_invoice_attendee

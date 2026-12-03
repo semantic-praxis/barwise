@@ -5,7 +5,11 @@
   INFO    Object type "Car" has no definition.
   INFO    Object type "Bus" has no definition.
   INFO    Object type "Ticket" has no definition.
+  INFO    Object type "Licence" has no definition.
+  INFO    Object type "Depot" has no definition.
   INFO    Entity type "Person" has no preferred identifier. The relational mapper will use a heuristic to determine the primary key.
   INFO    Entity type "Car" has no preferred identifier. The relational mapper will use a heuristic to determine the primary key.
   INFO    Entity type "Bus" has no preferred identifier. The relational mapper will use a heuristic to determine the primary key.
   INFO    Entity type "Ticket" has no preferred identifier. The relational mapper will use a heuristic to determine the primary key.
+  INFO    Entity type "Licence" has no preferred identifier. The relational mapper will use a heuristic to determine the primary key.
+  INFO    Entity type "Depot" has no preferred identifier. The relational mapper will use a heuristic to determine the primary key.

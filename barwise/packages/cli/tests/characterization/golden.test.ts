@@ -8,6 +8,7 @@
  * Diagram output is layout-sensitive, so it is checked by structural
  * invariant (well-formed SVG) rather than a brittle golden.
  */
+import { OrmYamlSerializer } from "@barwise/core";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -132,4 +133,21 @@ describe("characterization: stable CLI output over example models", () => {
       expect(r.stdout.trimEnd().endsWith("</svg>")).toBe(true);
     });
   }
+});
+
+// The showcase is the one tracked model with an equality constraint and a
+// disjunctive mandatory constraint (retired-example-removal.spec.md). Its
+// goldens do not hold that: an edit that drops one regenerates them in the
+// same commit, and every test stays green with the shape gone from the
+// tree. Its hyphen-bound reading has the same kind of premise in core's
+// hyphenBindingCorpus test.
+describe("the constraints showcase still carries the shapes only it has", () => {
+  const showcase = new OrmYamlSerializer().deserialize(
+    readFileSync(MODELS.find((m) => m.id === "constraints-showcase")!.path, "utf-8"),
+  );
+  const kinds = showcase.constraints.map((c) => c.type);
+
+  it.each(["equality", "disjunctive_mandatory"] as const)("a %s constraint", (kind) => {
+    expect(kinds).toContain(kind);
+  });
 });
