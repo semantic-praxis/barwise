@@ -460,7 +460,7 @@ to point at history. There were four `MILESTONE3_*.md` files, not three.
 - `docs/Barwise.zip` (~2 MB binary)
 - `docs/semantic_modeling_guidance.docx`
 - `docs/MILESTONE3_*.md` (4 historical files)
-- `docs/auction.orm` (~863 KB NORMA artifact, next to the YAML
+- one NORMA `.orm` artifact under `docs/` (~863 KB, next to its YAML
   version)
 
 Archive or delete. They dilute the genuinely good docs --

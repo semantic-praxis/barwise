@@ -144,40 +144,40 @@ describe("preferredIdentifiers", () => {
   });
 
   describe("an objectified fact type", () => {
-    /** Customer signs Agreement for Organization, objectified as Signing. */
-    function signing(flagged: string[], ownReference = false): OrmModel {
-      const model = new OrmModel({ name: "Parties" });
+    /** Agent files Claim for Client, objectified as Filing. */
+    function filing(flagged: string[], ownReference = false): OrmModel {
+      const model = new OrmModel({ name: "Claims" });
       for (
-        const [id, name] of [["ot-c", "Customer"], ["ot-o", "Organization"], [
-          "ot-a",
-          "Agreement",
-        ], ["ot-s", "Signing"]] as const
+        const [id, name] of [["ot-agent", "Agent"], ["ot-client", "Client"], [
+          "ot-claim",
+          "Claim",
+        ], ["ot-filing", "Filing"]] as const
       ) {
         model.addObjectType({ id, name, kind: "entity", referenceMode: "id" });
       }
       model.addFactType({
-        id: "ft-sign",
-        name: "Customer signs Agreement for Organization",
+        id: "ft-file",
+        name: "Agent files Claim for Client",
         roles: [
-          { id: "r-c", name: "signs", playerId: "ot-c" },
-          { id: "r-a", name: "is signed", playerId: "ot-a" },
-          { id: "r-o", name: "for", playerId: "ot-o" },
+          { id: "r-agent", name: "files", playerId: "ot-agent" },
+          { id: "r-claim", name: "is filed", playerId: "ot-claim" },
+          { id: "r-client", name: "for", playerId: "ot-client" },
         ],
-        readings: ["{0} signs {1} for {2}"],
-        constraints: [uc("u-sign", flagged, true)],
+        readings: ["{0} files {1} for {2}"],
+        constraints: [uc("u-file", flagged, true)],
       });
-      model.addObjectifiedFactType({ id: "oft", factTypeId: "ft-sign", objectTypeId: "ot-s" });
+      model.addObjectifiedFactType({ id: "oft", factTypeId: "ft-file", objectTypeId: "ot-filing" });
       if (ownReference) {
-        model.addObjectType({ id: "ot-sid", name: "SigningId", kind: "value" });
+        model.addObjectType({ id: "ot-fid", name: "FilingId", kind: "value" });
         model.addFactType({
-          id: "ft-sid",
-          name: "Signing has SigningId",
+          id: "ft-fid",
+          name: "Filing has FilingId",
           roles: [
-            { id: "r-s", name: "has", playerId: "ot-s" },
-            { id: "r-sid", name: "is of", playerId: "ot-sid" },
+            { id: "r-filing", name: "has", playerId: "ot-filing" },
+            { id: "r-fid", name: "is of", playerId: "ot-fid" },
           ],
           readings: ["{0} has {1}"],
-          constraints: [uc("u-s", ["r-s"], true), uc("u-sid", ["r-sid"])],
+          constraints: [uc("u-filing", ["r-filing"], true), uc("u-fid", ["r-fid"])],
         });
       }
       return model;
@@ -187,53 +187,55 @@ describe("preferredIdentifiers", () => {
       // One role of three cannot identify a ternary's objectification; the
       // flag falls to the rule for the roles it leaves uncovered, which are
       // played by two entity types, so it names nobody.
-      expect(identifierOf(signing(["r-c"]), "ot-s")).toBeUndefined();
+      expect(identifierOf(filing(["r-agent"]), "ot-filing")).toBeUndefined();
     });
 
     it("is identified by its flagged spanning uniqueness", () => {
-      expect(identifierOf(signing(["r-c", "r-a", "r-o"]), "ot-s")).toBe("u-sign");
+      expect(identifierOf(filing(["r-agent", "r-claim", "r-client"]), "ot-filing")).toBe("u-file");
     });
 
     it("is identified by a flagged uniqueness over all but one role, as NORMA allows", () => {
-      // Read literally, decision 8 would hand this flag to Organization,
+      // Read literally, decision 8 would hand this flag to Client,
       // the uncovered role's player.
-      const model = signing(["r-c", "r-a"]);
-      expect(identifierOf(model, "ot-s")).toBe("u-sign");
-      expect(identifierOf(model, "ot-o")).toBeUndefined();
+      const model = filing(["r-agent", "r-claim"]);
+      expect(identifierOf(model, "ot-filing")).toBe("u-file");
+      expect(identifierOf(model, "ot-client")).toBeUndefined();
     });
 
     it("is identified by its objectification with no flag at all", () => {
       // The flag covers no role, so it names nobody; the objectification
-      // alone identifies Signing.
-      const unflagged = signing([]);
-      expect(isIdentified(unflagged, "ot-s")).toBe(true);
-      expect(isIdentified(unflagged, "ot-c")).toBe(false);
+      // alone identifies Filing.
+      const unflagged = filing([]);
+      expect(isIdentified(unflagged, "ot-filing")).toBe(true);
+      expect(isIdentified(unflagged, "ot-agent")).toBe(false);
     });
 
     it("does not count its identifier toward a role player's flags", () => {
-      // Customer plays a covered role of the flag that identifies Signing;
-      // that flag is Signing's, so Customer has one candidate, not two.
-      const model = signing(["r-c", "r-a"]);
-      model.addObjectType({ id: "ot-cid", name: "CustomerId", kind: "value" });
+      // Agent plays a covered role of the flag that identifies Filing;
+      // that flag is Filing's, so Agent has one candidate, not two.
+      const model = filing(["r-agent", "r-claim"]);
+      model.addObjectType({ id: "ot-aid", name: "AgentId", kind: "value" });
       model.addFactType({
-        id: "ft-cid",
-        name: "Customer has CustomerId",
+        id: "ft-aid",
+        name: "Agent has AgentId",
         roles: [
-          { id: "r-cc", name: "has", playerId: "ot-c" },
-          { id: "r-cid", name: "is of", playerId: "ot-cid" },
+          { id: "r-agent-has", name: "has", playerId: "ot-agent" },
+          { id: "r-aid", name: "is of", playerId: "ot-aid" },
         ],
         readings: ["{0} has {1}"],
-        constraints: [uc("u-cc", ["r-cc"], true), uc("u-cid", ["r-cid"])],
+        constraints: [uc("u-agent-has", ["r-agent-has"], true), uc("u-aid", ["r-aid"])],
       });
-      expect(candidatesOf(model, "ot-c")?.length).toBe(1);
-      expect(identifierOf(model, "ot-c")).toBe("u-cid");
-      expect(identifierOf(model, "ot-s")).toBe("u-sign");
+      expect(candidatesOf(model, "ot-agent")?.length).toBe(1);
+      expect(identifierOf(model, "ot-agent")).toBe("u-aid");
+      expect(identifierOf(model, "ot-filing")).toBe("u-file");
     });
 
     it("keeps its own reference binary when both are flagged (Open decision 11)", () => {
       // The fact type comes first in model order; the binary still wins,
-      // so the key the mapper gives Signing does not move.
-      expect(identifierOf(signing(["r-c", "r-a", "r-o"], true), "ot-s")).toBe("u-sid");
+      // so the key the mapper gives Filing does not move.
+      expect(identifierOf(filing(["r-agent", "r-claim", "r-client"], true), "ot-filing")).toBe(
+        "u-fid",
+      );
     });
   });
 

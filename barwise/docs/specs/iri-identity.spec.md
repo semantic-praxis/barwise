@@ -499,7 +499,7 @@ both are unreleased (owner decision, 2026-10-28):
   for a subproject), so the project's display `name` is not part of any
   IRI. Building the project segment from `localName(project.name)` was the
   first plan, and plan review rejected it: project names are labels
-  (`Auction Semantic Model`), nothing stored refers to them, so editing one
+  (`Order Handling`), nothing stored refers to them, so editing one
   would re-identify every element from WS6 on and no rename could repair
   it. Declaring the segment keeps the owner's order -- base, project, any
   subprojects, domain, most general first -- and leaves subprojects needing
@@ -1941,8 +1941,8 @@ about 250 plus tests. 6e: 350 to 500 across 12 files. 6f: under 100.
 `barwise migrate` over the 119 tracked `.orm.yaml` files (25 carry UUIDs,
 about 5,100 occurrences) and the fixtures with hand-written
 ids (`ot-customer`, `r-places-order`). Grounded counts (2026-10-29): 119
-tracked files, 118 with `id:` lines (6,371); 25 carry UUIDs (5,137, the
-largest `docs/auction.orm.yaml` with 1,562); 21 set `source_context`.
+tracked files, 118 with `id:` lines (6,371); 25 carry UUIDs (5,137); 21 set
+`source_context`.
 The goldens and eval references change in 6b, where the 3.x reader first
 rewrites ids. WS7 also migrates the tests holding UUID literals (`cli/tests/commands/exportLineage.test.ts`, `lineage.test.ts`,
 `mcp/tests/tools/impactAnalysis.test.ts`,
@@ -2001,7 +2001,7 @@ rewrites ids. WS7 also migrates the tests holding UUID literals (`cli/tests/comm
     `idFromPrior`: every snapshot is 4.0, so an id from before 4.0 is not
     found and the render says so.
   - `docs/ORM_PROJECT_GUIDE.md` already shows 4.0 shadows, and the migrated
-    auction project matches it, so it needs no change.
+    example project matches it, so it needs no change.
 
 ## API and migration impact
 
@@ -2051,8 +2051,7 @@ accepted. The options stay, so a later reader sees what was weighed.
    model's `setImport` refuses an alias not in NFC, and the 3.x replay
    reshapes a dangling reference that is not.
 4. **An objectified fact type named like its object type.** 22 fact types in
-   the corpus share their objectifying type's name (11 in
-   `docs/auction.orm.yaml`, 11 in `examples/auction-project/`), from NORMA's
+   the corpus then shared their objectifying type's name, from NORMA's
    convention. (a) the migration renames the fact type to its first reading,
    which is unique and readable. (b) the pair shares one id, since ORM treats
    them as one thing, at the cost of an exception to the cross-kind index.

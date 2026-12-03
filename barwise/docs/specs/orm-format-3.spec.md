@@ -747,8 +747,8 @@ model level, so this matches it.
 The draft put all of this in one PR. The split costs a little: until 3c,
 `OrmModel.constraints` walks the fact types on every read, so a rule that
 calls `constraintsTouching` once per fact type does work proportional to
-fact types times constraints. On the largest tracked model (121 fact types,
-258 constraints) that is about 31,000 steps, which is negligible. What it buys is a
+fact types times constraints. On a model of about 120 fact types and
+260 constraints that is about 31,000 steps, which is negligible. What it buys is a
 reviewable PR per package, against one PR touching 43 source files, tens
 of test files, and every output above. It costs no safety, because 3c's
 removal is the compile-time check the draft wanted.
@@ -1577,7 +1577,7 @@ Implementation notes (2026-10-21, WS4a):
   uniqueness listed before it on the same role.
 - **Decision 8, refined.** A flagged uniqueness on an objectified fact type
   identifies the objectifying type when it spans every role or all but
-  one. Decision 8 named only the spanning case. The auction models' four
+  one. Decision 8 named only the spanning case. One imported example's four
   objectified ternaries, each in two copies, are identified by a two-role
   uniqueness, as NORMA allows. Read literally, decision 8 handed those
   eight flags to the third role's player, an entity that has its own
@@ -1592,7 +1592,7 @@ Implementation notes (2026-10-21, WS4a):
   - validation, in 6 models: 27 `multiple-preferred-identifiers`
     warnings go, every one counting a flag that identifies another entity,
     and 9 `info` missing-identifier notes arrive. Two of the nine are
-    `order-management`'s Customer; seven are auction-domain entities
+    `order-management`'s Customer; seven are entities of the multi-domain example
     defined in another domain, whose only flag here sat on a neighbouring
     ternary and identified something else. No entity in the corpus now has
     two candidate identifiers: decision 8's four, to be fixed by hand in
@@ -1604,8 +1604,8 @@ Implementation notes (2026-10-21, WS4a):
     answer to "is this entity identified" (`isIdentified`): an identifying
     uniqueness, an objectification, or an identifying subtype. 155
     entities stop reading as unidentified -- objectified and subtype
-    entities, and those the importers' convention hid (`shop`, the
-    payments domain) -- and the nine above start;
+    entities, and those the importers' convention hid (`shop`, one
+    domain of the multi-domain example) -- and the nine above start;
   - diagram folding and `ModelContext`: the two `order-management` copies;
   - NORMA export: 31 models. 310 more `PreferredIdentifier` links, 30
     fewer synthesized reference-scheme expansions, because the real
@@ -1945,8 +1945,8 @@ listing what step 4 drops. It can share WS4's PR if the radius allows.
      4 such entities in the corpus are fixed by hand in WS5 before their
      files are migrated, and the release notes tell users to run
      `barwise validate` on 2.0 files first. On the corpus this rule places
-     372 of the 376 flags and drops 4: one ternary
-     (`WonItemHasSoldPriceAtTimestamp`, in two copies of the auction model)
+     372 of the 376 flags and drops 4: one objectified ternary
+     (in two copies of one example model)
      and 2 entity-value binaries with no uniqueness on the value's role.
    - **(b)** Use `collectPreferredIdentifiers`'s rule alone. Matches NORMA
      export today, and drops 286 flags the mapper currently honours.

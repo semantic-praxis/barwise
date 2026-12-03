@@ -74,7 +74,7 @@ export function validateReadingTemplate(
  * @param template - The reading template (e.g. "{0} places {1}").
  * @param roleNames - Array of names to substitute, indexed by position.
  * @returns The expanded reading (e.g. "Customer places Order"), with any
- *   hyphen-bound words before their player ("Listing has sale Currency").
+ *   hyphen-bound words before their player ("Employee has home Office").
  */
 export function expandReading(
   template: string,
@@ -138,7 +138,7 @@ export function containsBindingHyphen(text: string): boolean {
  * Split a reading template into text and role parts, applying ORM's hyphen
  * binding: in the text before a placeholder, the first word ending in a
  * binding hyphen and every word after it up to the placeholder qualify that
- * role's player ("{0} has sale- {1}" reads "Listing has sale Currency").
+ * role's player ("{0} has home- {1}" reads "Employee has home Office").
  * Every reader that renders a reading goes through this, so the notation
  * is applied in one place (reading-hyphen-binding.spec.md).
  */

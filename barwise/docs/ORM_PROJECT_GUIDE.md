@@ -12,7 +12,7 @@ multi-domain project. The metamodel behind it is described in
 [ARCHITECTURE.md](ARCHITECTURE.md) section 3.1.4; here the focus is the
 workflow. The steps hold for any model. The names below (`sales`,
 `billing`, `shipping`, `Customer`, `Order`) are illustrations and not
-files in this repository; a worked example with its project committed
+an example in this repository; a worked example with its project committed
 under `examples/` is planned (barwise-zsd).
 
 ## When to split
@@ -22,7 +22,7 @@ A single file is fine until it is not. Signs you have outgrown one:
 - **The file is too big to hold in your head.** You scroll to find an
   object type instead of remembering where it is.
 - **Different teams own different parts.** The billing team and the
-  catalog team both edit the same file and collide in every merge.
+  shipping team both edit the same file and collide in every merge.
 - **The same word means different things.** "Customer" to the sales
   team is any lead; "Customer" to billing is someone with an invoice.
   A single namespace cannot hold both.
@@ -42,7 +42,7 @@ convenient. A business that takes orders might split into three:
 | Context    | Owns                                    |
 | ---------- | --------------------------------------- |
 | `sales`    | Customers, orders, order lines          |
-| `billing`  | Invoices, payments, refunds             |
+| `billing`  | Invoices, credit notes, reminders       |
 | `shipping` | Shipments, carriers, delivery addresses |
 
 Where two contexts both touch a concept -- an invoice referring to the
@@ -81,7 +81,7 @@ domains:
     # ...
   billing:
     - Invoice
-    - Payment
+    - CreditNote
     # ...
   shipping:
     - Shipment

@@ -81,7 +81,7 @@ barwise/test-plan/
     constraints-showcase.orm.yaml           one of every constraint type
     broken.orm.yaml                         dangling reference (load error)
 
-corpus reused: ../examples/** (clean models, auction-project, transcripts)
+corpus reused: ../examples/** (clean models, transcripts, and a multi-domain project since removed)
 ```
 
 ## Alternatives considered

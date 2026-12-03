@@ -21,8 +21,8 @@ because the resolver just skips a name it cannot find
 
 Yes. The maintainer decided this on barwise-1063. Ids are what the rest
 of the file uses, and ids are stable across renames by construction. The
-cost is legibility: `positions: { ot-asset: ... }` reads worse than
-`positions: { Asset: ... }`, and a model whose ids are UUIDs reads worse
+cost is legibility: `positions: { ot-order: ... }` reads worse than
+`positions: { Order: ... }`, and a model whose ids are UUIDs reads worse
 still. That cost is accepted. The diagram section is written by tools
 (the VS Code panel, the NORMA importer), not by hand, and ADR `metamodel-evolution-policy`'s
 legibility argument is about the constructs a human or an LLM authors.

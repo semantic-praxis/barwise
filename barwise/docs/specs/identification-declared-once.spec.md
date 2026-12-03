@@ -139,7 +139,8 @@ treats zero as "the relational mapper must guess", with one escape for
 a subtype that inherits identification. Objectification is not an
 escape, so an objectified entity with no preferred uniqueness reports
 as unidentified. Measured across the 59 models that parse: 25 entity
-types, including every objectified type in the auction project.
+types, including every objectified type in a multi-domain example since
+removed.
 
 Fixing it means `identificationSources` answering the zero case as well
 as the many case, which changes diagnostics on four shipped

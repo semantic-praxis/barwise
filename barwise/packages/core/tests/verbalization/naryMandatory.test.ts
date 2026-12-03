@@ -8,23 +8,23 @@ import { describe, expect, it } from "vitest";
 import { OrmModel } from "../../src/model/OrmModel.js";
 import { ConstraintVerbalizer } from "../../src/verbalization/ConstraintVerbalizer.js";
 
-/** Customer on behalf of Organization signs Agreement, with the given readings. */
-function signs(readings: string[], mandatoryRole: "rc" | "ro" | "ra") {
-  return signsVerbalized(readings, mandatoryRole).map((v) => v.text);
+/** Agent acting for Client files Claim, with the given readings. */
+function files(readings: string[], mandatoryRole: "r-agent" | "r-client" | "r-claim") {
+  return filesVerbalized(readings, mandatoryRole).map((v) => v.text);
 }
 
-function signsVerbalized(readings: string[], mandatoryRole: "rc" | "ro" | "ra") {
+function filesVerbalized(readings: string[], mandatoryRole: "r-agent" | "r-client" | "r-claim") {
   const model = new OrmModel({ name: "Test" });
-  model.addObjectType({ id: "c", name: "Customer", kind: "entity", referenceMode: "id" });
-  model.addObjectType({ id: "o", name: "Organization", kind: "entity", referenceMode: "id" });
-  model.addObjectType({ id: "a", name: "Agreement", kind: "entity", referenceMode: "nr" });
+  model.addObjectType({ id: "agent", name: "Agent", kind: "entity", referenceMode: "id" });
+  model.addObjectType({ id: "client", name: "Client", kind: "entity", referenceMode: "id" });
+  model.addObjectType({ id: "claim", name: "Claim", kind: "entity", referenceMode: "nr" });
   const ft = model.addFactType({
     id: "ft",
-    name: "Customer on behalf of Organization signs Agreement",
+    name: "Agent acting for Client files Claim",
     roles: [
-      { id: "rc", name: "signs", playerId: "c" },
-      { id: "ro", name: "is represented in", playerId: "o" },
-      { id: "ra", name: "is signed in", playerId: "a" },
+      { id: "r-agent", name: "files", playerId: "agent" },
+      { id: "r-client", name: "is represented in", playerId: "client" },
+      { id: "r-claim", name: "is filed in", playerId: "claim" },
     ],
     readings,
     constraints: [{ type: "mandatory", roleId: mandatoryRole }],
@@ -34,83 +34,83 @@ function signsVerbalized(readings: string[], mandatoryRole: "rc" | "ro" | "ra") 
 
 describe("mandatory on a non-binary fact type", () => {
   it("reads from a reading that opens with the constrained role", () => {
-    expect(signs(["{0} on behalf of {1} signs {2}"], "rc")).toEqual([
-      "Each Customer on behalf of some Organization signs some Agreement.",
+    expect(files(["{0} acting for {1} files {2}"], "r-agent")).toEqual([
+      "Each Agent acting for some Client files some Claim.",
     ]);
   });
 
   it("prefers a later reading that opens with the role over the first", () => {
-    expect(signs(["{0} on behalf of {1} signs {2}", "{2} is signed by {0} for {1}"], "ra"))
-      .toEqual(["Each Agreement is signed by some Customer for some Organization."]);
+    expect(files(["{0} acting for {1} files {2}", "{2} is filed by {0} for {1}"], "r-claim"))
+      .toEqual(["Each Claim is filed by some Agent for some Client."]);
   });
 
   it("names a placeholder the reading repeats with 'that' after its first mention", () => {
     // binary-reverse-reading-verbalization.spec.md: a second "some" would
-    // introduce a second Organization.
-    expect(signs(["{0} on behalf of {1} signs {2} for {1}"], "ra")).toEqual([
-      "For each Agreement, some Customer on behalf of some Organization signs that Agreement for that Organization.",
+    // introduce a second Client.
+    expect(files(["{0} acting for {1} files {2} for {1}"], "r-claim")).toEqual([
+      "For each Claim, some Agent acting for some Client files that Claim for that Client.",
     ]);
   });
 
   it("frames the first reading with 'For each' when no reading opens with the role", () => {
-    expect(signs(["{0} on behalf of {1} signs {2}"], "ra")).toEqual([
-      "For each Agreement, some Customer on behalf of some Organization signs that Agreement.",
+    expect(files(["{0} acting for {1} files {2}"], "r-claim")).toEqual([
+      "For each Claim, some Agent acting for some Client files that Claim.",
     ]);
-    expect(signs(["{0} on behalf of {1} signs {2}"], "ro")).toEqual([
-      "For each Organization, some Customer on behalf of that Organization signs some Agreement.",
+    expect(files(["{0} acting for {1} files {2}"], "r-client")).toEqual([
+      "For each Client, some Agent acting for that Client files some Claim.",
     ]);
   });
 
   it("places a hyphen-bound lead after the quantifier, on either kind of role", () => {
-    expect(signs(["new- {0} on behalf of {1} signs draft- {2}"], "rc")).toEqual([
-      "Each new Customer on behalf of some Organization signs some draft Agreement.",
+    expect(files(["new- {0} acting for {1} files draft- {2}"], "r-agent")).toEqual([
+      "Each new Agent acting for some Client files some draft Claim.",
     ]);
-    expect(signs(["{0} on behalf of {1} signs draft- {2}"], "ra")).toEqual([
-      "For each draft Agreement, some Customer on behalf of some Organization signs that draft Agreement.",
+    expect(files(["{0} acting for {1} files draft- {2}"], "r-claim")).toEqual([
+      "For each draft Claim, some Agent acting for some Client files that draft Claim.",
     ]);
   });
 
   it("supplies the space a flush placeholder leaves out, before a word in any script", () => {
-    expect(signs(["{0} on behalf of{1}signs {2}"], "rc")).toEqual([
-      "Each Customer on behalf of some Organization signs some Agreement.",
+    expect(files(["{0} acting for{1}files {2}"], "r-agent")).toEqual([
+      "Each Agent acting for some Client files some Claim.",
     ]);
-    expect(signs(["{0} handelt für{1}über {2}"], "rc")).toEqual([
-      "Each Customer handelt für some Organization über some Agreement.",
+    expect(files(["{0} handelt für{1}über {2}"], "r-agent")).toEqual([
+      "Each Agent handelt für some Client über some Claim.",
     ]);
-    expect(signs(["{0} signs {2}{1}"], "rc")).toEqual([
-      "Each Customer signs some Agreement some Organization.",
+    expect(files(["{0} files {2}{1}"], "r-agent")).toEqual([
+      "Each Agent files some Claim some Client.",
     ]);
   });
 
   it("drops whitespace at the end of the reading before the period", () => {
-    expect(signs(["{0} on behalf of {1} signs {2} "], "ra")).toEqual([
-      "For each Agreement, some Customer on behalf of some Organization signs that Agreement.",
+    expect(files(["{0} acting for {1} files {2} "], "r-claim")).toEqual([
+      "For each Claim, some Agent acting for some Client files that Claim.",
     ]);
-    expect(signs(["{0} on behalf of {1} signs {2} for good "], "rc")).toEqual([
-      "Each Customer on behalf of some Organization signs some Agreement for good.",
+    expect(files(["{0} acting for {1} files {2} for good "], "r-agent")).toEqual([
+      "Each Agent acting for some Client files some Claim for good.",
     ]);
   });
 
   it("refers back to the subject with 'that' where its placeholder recurs", () => {
-    expect(signs(["{0} on behalf of {1} signs {2} for {0}"], "rc")).toEqual([
-      "Each Customer on behalf of some Organization signs some Agreement for that Customer.",
+    expect(files(["{0} acting for {1} files {2} for {0}"], "r-agent")).toEqual([
+      "Each Agent acting for some Client files some Claim for that Agent.",
     ]);
   });
 
   it("marks the quantifiers as keywords and points each reference at its own player", () => {
-    const [v] = signsVerbalized(["{0} on behalf of {1} signs {2}"], "ra");
+    const [v] = filesVerbalized(["{0} acting for {1} files {2}"], "r-claim");
     expect(v?.segments.map((seg) => [seg.kind, seg.text, seg.elementId])).toEqual([
       ["keyword", "For each ", undefined],
-      ["object_type_ref", "Agreement", "a"],
+      ["object_type_ref", "Claim", "claim"],
       ["text", ", ", undefined],
       ["keyword", "some ", undefined],
-      ["object_type_ref", "Customer", "c"],
-      ["text", " on behalf of ", undefined],
+      ["object_type_ref", "Agent", "agent"],
+      ["text", " acting for ", undefined],
       ["keyword", "some ", undefined],
-      ["object_type_ref", "Organization", "o"],
-      ["text", " signs ", undefined],
+      ["object_type_ref", "Client", "client"],
+      ["text", " files ", undefined],
       ["keyword", "that ", undefined],
-      ["object_type_ref", "Agreement", "a"],
+      ["object_type_ref", "Claim", "claim"],
       ["text", ".", undefined],
     ]);
   });

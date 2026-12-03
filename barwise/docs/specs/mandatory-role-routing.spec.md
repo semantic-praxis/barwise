@@ -17,8 +17,8 @@ When the relational mapping does not enforce a mandatory role, the
 constraint router shall spill it, with a reason naming the shape and at
 the table that holds the role's fact, so DDL comments it and every
 export report names it. Today the router treats every mandatory as
-realized (`case "mandatory": break`), so "each Deal has some Term" or
-"each Deal governs some ConsignmentAsset" vanishes from DDL, OpenAPI,
+realized (`case "mandatory": break`), so "each Project has some Phase" or
+"each Project funds some WorkPackage" vanishes from DDL, OpenAPI,
 Avro and dbt without a word.
 
 ## Principle

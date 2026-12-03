@@ -1,10 +1,10 @@
 /**
  * ORM hyphen binding in readings (reading-hyphen-binding.spec.md): a word
  * ending in a hyphen before a placeholder, and every word after it up to
- * the placeholder, qualify that role's player. "{0} has sale- {1}" reads
- * "Listing has sale Currency", and with a quantifier "Each Listing has at
- * most one sale Currency" -- not "Each Listing has sale- at most one
- * Currency", which every reader printed before.
+ * the placeholder, qualify that role's player. "{0} has home- {1}" reads
+ * "Employee has home Office", and with a quantifier "Each Employee has at
+ * most one home Office" -- not "Each Employee has home- at most one
+ * Office", which every reader printed before.
  */
 import { describe, expect, it } from "vitest";
 import type { Constraint, InternalConstraint } from "../../src/model/Constraint.js";
@@ -20,11 +20,11 @@ const leads = (template: string) =>
 
 describe("splitReading", () => {
   it("binds the hyphenated word to the player that follows", () => {
-    const { parts, unbound } = splitReading("{0} has sale- {1}");
+    const { parts, unbound } = splitReading("{0} has home- {1}");
     expect(parts).toEqual([
       { kind: "role", index: 0, lead: "" },
       { kind: "text", text: " has " },
-      { kind: "role", index: 1, lead: "sale" },
+      { kind: "role", index: 1, lead: "home" },
     ]);
     expect(unbound).toBe(false);
   });
@@ -57,7 +57,7 @@ describe("splitReading", () => {
     expect(splitReading("{0} smiles-").unbound).toBe(true);
     // The trailing form, which barwise does not bind, also inside a lead.
     expect(splitReading("{0} -word {1}").unbound).toBe(true);
-    expect(splitReading("{0} has sale- -x {1}").unbound).toBe(true);
+    expect(splitReading("{0} has home- -x {1}").unbound).toBe(true);
   });
 
   it("reads a minus sign as text, not as the trailing form", () => {
@@ -65,17 +65,17 @@ describe("splitReading", () => {
   });
 
   it("binds each placeholder's own stretch only", () => {
-    expect(leads("{0} has sold- {1} at {2}")).toEqual([[0, ""], [1, "sold"], [2, ""]]);
+    expect(leads("{0} has quoted- {1} at {2}")).toEqual([[0, ""], [1, "quoted"], [2, ""]]);
   });
 });
 
 describe("expandReading", () => {
   it("prints the lead before its player and drops the hyphen", () => {
-    expect(expandReading("{0} has sale- {1}", ["Listing", "Currency"])).toBe(
-      "Listing has sale Currency",
+    expect(expandReading("{0} has home- {1}", ["Employee", "Office"])).toBe(
+      "Employee has home Office",
     );
-    expect(expandReading("{0} has sold- {1} at {2}", ["Item", "Price", "Time"])).toBe(
-      "Item has sold Price at Time",
+    expect(expandReading("{0} has quoted- {1} at {2}", ["Supplier", "Rate", "Date"])).toBe(
+      "Supplier has quoted Rate at Date",
     );
   });
 
@@ -89,15 +89,15 @@ describe("expandReading", () => {
 describe("constraint sentences place a lead after the quantifier", () => {
   const verbalizer = new ConstraintVerbalizer();
 
-  /** Listing has sale- Currency, with the given constraints. */
-  function listing(readings: readonly string[], constraints: InternalConstraint[]) {
+  /** Employee has home- Office, with the given constraints. */
+  function homeOffice(readings: readonly string[], constraints: InternalConstraint[]) {
     const model = new OrmModel({ name: "Test" });
-    model.addObjectType({ id: "l", name: "Listing", kind: "entity", referenceMode: "id" });
-    model.addObjectType({ id: "c", name: "Currency", kind: "entity", referenceMode: "code" });
+    model.addObjectType({ id: "e", name: "Employee", kind: "entity", referenceMode: "id" });
+    model.addObjectType({ id: "o", name: "Office", kind: "entity", referenceMode: "code" });
     const ft = model.addFactType({
       id: "ft",
-      name: "Listing has sale Currency",
-      roles: [{ id: "rl", name: "has", playerId: "l" }, { id: "rc", name: "is of", playerId: "c" }],
+      name: "Employee has home Office",
+      roles: [{ id: "re", name: "has", playerId: "e" }, { id: "ro", name: "is of", playerId: "o" }],
       readings: [...readings],
       constraints,
     });
@@ -107,36 +107,36 @@ describe("constraint sentences place a lead after the quantifier", () => {
     verbalizer.verbalizeAll(ft.id, model).map((v) => v.text);
 
   it("uniqueness and mandatory", () => {
-    const { model, ft } = listing(["{0} has sale- {1}"], [
-      { type: "internal_uniqueness", roleIds: ["rl"] },
-      { type: "mandatory", roleId: "rl" },
+    const { model, ft } = homeOffice(["{0} has home- {1}"], [
+      { type: "internal_uniqueness", roleIds: ["re"] },
+      { type: "mandatory", roleId: "re" },
     ]);
     expect(texts(model, ft)).toEqual([
-      "Each Listing has at most one sale Currency.",
-      "Each Listing has at least one sale Currency.",
+      "Each Employee has at most one home Office.",
+      "Each Employee has at least one home Office.",
     ]);
   });
 
   it("frequency", () => {
-    const { model, ft } = listing(["{0} has sale- {1}"], [
-      { type: "frequency", roleIds: ["rl"], min: 2, max: 2 },
+    const { model, ft } = homeOffice(["{0} has home- {1}"], [
+      { type: "frequency", roleIds: ["re"], min: 2, max: 2 },
     ]);
     expect(texts(model, ft)).toEqual([
-      "Each Listing that has some sale Currency has exactly 2 instances of sale Currency.",
+      "Each Employee that has some home Office has exactly 2 instances of home Office.",
     ]);
   });
 
   it("keeps every lead on its own noun when no reading has the needed order", () => {
-    // Only "{1} is sale- price of {0}" exists, and the uniqueness is on
+    // Only "{1} is home- base of {0}" exists, and the uniqueness is on
     // role 0: the sentence is written from that reading as given
-    // (binary-reverse-reading-verbalization.spec.md), and "sale price of"
-    // stays bound to Listing, in the head and after "that", by the same
+    // (binary-reverse-reading-verbalization.spec.md), and "home base of"
+    // stays bound to Employee, in the head and after "that", by the same
     // rule as every other lead.
-    const { model, ft } = listing(["{1} is sale- price of {0}"], [
-      { type: "internal_uniqueness", roleIds: ["rl"] },
+    const { model, ft } = homeOffice(["{1} is home- base of {0}"], [
+      { type: "internal_uniqueness", roleIds: ["re"] },
     ]);
     expect(texts(model, ft)).toEqual([
-      "For each sale price of Listing, at most one Currency is that sale price of Listing.",
+      "For each home base of Employee, at most one Office is that home base of Employee.",
     ]);
   });
 
@@ -145,9 +145,9 @@ describe("constraint sentences place a lead after the quantifier", () => {
     model.addObjectType({ id: "i", name: "Item", kind: "entity", referenceMode: "id" });
     const ring = (ringType: "irreflexive" | "asymmetric") => {
       const ft = model.addFactType({
-        name: `Item has child Item (${ringType})`,
-        roles: [{ name: "has", playerId: "i" }, { name: "is child of", playerId: "i" }],
-        readings: ["{0} has child- {1}"],
+        name: `Item has spare Item (${ringType})`,
+        roles: [{ name: "has", playerId: "i" }, { name: "is spare of", playerId: "i" }],
+        readings: ["{0} has spare- {1}"],
       });
       ft.addConstraint({
         type: "ring",
@@ -157,9 +157,9 @@ describe("constraint sentences place a lead after the quantifier", () => {
       });
       return texts(model, ft);
     };
-    expect(ring("irreflexive")).toEqual(["No Item has that same child Item."]);
+    expect(ring("irreflexive")).toEqual(["No Item has that same spare Item."]);
     expect(ring("asymmetric")[0]).toContain(
-      "If Item1 has child Item2 then Item2 does not has child Item1",
+      "If Item1 has spare Item2 then Item2 does not has spare Item1",
     );
   });
 
@@ -213,16 +213,16 @@ describe("constraint sentences place a lead after the quantifier", () => {
 describe("query output", () => {
   it("prints a hyphen-bound reading with its lead before the player", () => {
     const model = new OrmModel({ name: "Test" });
-    model.addObjectType({ id: "l", name: "Listing", kind: "entity", referenceMode: "id" });
-    model.addObjectType({ id: "c", name: "Currency", kind: "entity", referenceMode: "code" });
+    model.addObjectType({ id: "e", name: "Employee", kind: "entity", referenceMode: "id" });
+    model.addObjectType({ id: "o", name: "Office", kind: "entity", referenceMode: "code" });
     model.addFactType({
-      name: "Listing has sale Currency",
-      roles: [{ name: "has", playerId: "l" }, { name: "is of", playerId: "c" }],
-      readings: ["{0} has sale- {1}"],
+      name: "Employee has home Office",
+      roles: [{ name: "has", playerId: "e" }, { name: "is of", playerId: "o" }],
+      readings: ["{0} has home- {1}"],
     });
-    const result = runQuery(model, 'fact-type "Listing has sale Currency"');
+    const result = runQuery(model, 'fact-type "Employee has home Office"');
     expect(result.kind === "fact-type-detail" && result.detail.readings).toEqual([
-      "Listing has sale Currency",
+      "Employee has home Office",
     ]);
   });
 });
@@ -230,16 +230,16 @@ describe("query output", () => {
 describe("fact type verbalization", () => {
   it("keeps the bound word, before its player, as text", () => {
     const model = new OrmModel({ name: "Test" });
-    model.addObjectType({ id: "l", name: "Listing", kind: "entity", referenceMode: "id" });
-    model.addObjectType({ id: "c", name: "Currency", kind: "entity", referenceMode: "code" });
+    model.addObjectType({ id: "e", name: "Employee", kind: "entity", referenceMode: "id" });
+    model.addObjectType({ id: "o", name: "Office", kind: "entity", referenceMode: "code" });
     const ft = model.addFactType({
-      name: "Listing has sale Currency",
-      roles: [{ name: "has", playerId: "l" }, { name: "is of", playerId: "c" }],
-      readings: ["{0} has sale- {1}"],
+      name: "Employee has home Office",
+      roles: [{ name: "has", playerId: "e" }, { name: "is of", playerId: "o" }],
+      readings: ["{0} has home- {1}"],
     });
     const [v] = new FactTypeVerbalizer().verbalizeAll(ft, model);
-    expect(v?.text).toBe("Listing has sale Currency");
+    expect(v?.text).toBe("Employee has home Office");
     // The lead is text, not part of the player reference.
-    expect(v?.segments.map((s) => s.text)).toEqual(["Listing", " has ", "sale ", "Currency"]);
+    expect(v?.segments.map((s) => s.text)).toEqual(["Employee", " has ", "home ", "Office"]);
   });
 });

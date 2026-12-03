@@ -503,7 +503,8 @@ function columnForRole(
  * over part of a composite key, which rejects valid rows. A value player
  * is one column, the first carrying the role, as it always was: a model
  * that maps one binary twice puts the role on two columns, and only the
- * first is the value (auction `catalog.orm.yaml`, Model has ModelId).
+ * first is the value (an imported model whose identifying binary was
+ * mapped twice showed it).
  */
 function columnsForJoinedRole(
   roleId: string,

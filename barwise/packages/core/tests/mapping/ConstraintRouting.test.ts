@@ -514,10 +514,10 @@ describe("uniqueness on a binary between two entities", () => {
 
   it("treats a one-to-one ring as the two-entity case", () => {
     const model = new ModelBuilder("Test")
-      .withEntityType("Bid", { referenceMode: "bid_id" })
-      .withBinaryFactType("Bid responds to Bid", {
-        role1: { player: "Bid", name: "responds to" },
-        role2: { player: "Bid", name: "is responded to by" },
+      .withEntityType("Message", { referenceMode: "message_id" })
+      .withBinaryFactType("Message replies to Message", {
+        role1: { player: "Message", name: "replies to" },
+        role2: { player: "Message", name: "is replied to by" },
         uniqueness: "both",
       })
       .build();
@@ -613,19 +613,19 @@ describe("mandatory roles", () => {
 
   it("places the spill at the table holding the role's columns, an objectifying entity's included", () => {
     const model = new ModelBuilder("Test")
-      .withEntityType("Deal", { referenceMode: "deal_id" })
-      .withEntityType("Term", { referenceMode: "term_code" })
-      .withEntityType("Clause", { referenceMode: "clause_id" })
-      .withBinaryFactType("Deal has Term", {
-        role1: { player: "Deal", name: "has" },
-        role2: { player: "Term", name: "is of" },
+      .withEntityType("Project", { referenceMode: "project_id" })
+      .withEntityType("Phase", { referenceMode: "phase_code" })
+      .withEntityType("Stage", { referenceMode: "stage_id" })
+      .withBinaryFactType("Project has Phase", {
+        role1: { player: "Project", name: "has" },
+        role2: { player: "Phase", name: "is of" },
         uniqueness: "spanning",
         mandatory: "role1",
       })
-      .withObjectifiedFactType("Deal has Term", "Clause")
+      .withObjectifiedFactType("Project has Phase", "Stage")
       .build();
     expect(spilledIn(model).map((s) => [s.tableName, s.reason])).toEqual([
-      ["clause", "each instance must appear in another table, which no column can require"],
+      ["stage", "each instance must appear in another table, which no column can require"],
     ]);
   });
 
@@ -665,20 +665,32 @@ describe("mandatory roles", () => {
 
   it("spills a role of an n-ary fact type", () => {
     const model = new OrmModel({ name: "Test" });
-    const deal = model.addObjectType({ name: "Deal", kind: "entity", referenceMode: "deal_id" });
-    const term = model.addObjectType({ name: "Term", kind: "entity", referenceMode: "term_code" });
-    const party = model.addObjectType({ name: "Party", kind: "entity", referenceMode: "party_id" });
+    const project = model.addObjectType({
+      name: "Project",
+      kind: "entity",
+      referenceMode: "project_id",
+    });
+    const phase = model.addObjectType({
+      name: "Phase",
+      kind: "entity",
+      referenceMode: "phase_code",
+    });
+    const sponsor = model.addObjectType({
+      name: "Sponsor",
+      kind: "entity",
+      referenceMode: "sponsor_id",
+    });
     model.addFactType({
-      name: "Deal has Term for Party",
+      name: "Project has Phase for Sponsor",
       roles: [
-        { id: "d", name: "has", playerId: deal.id },
-        { id: "t", name: "is had by", playerId: term.id },
-        { id: "p", name: "for", playerId: party.id },
+        { id: "pr", name: "has", playerId: project.id },
+        { id: "ph", name: "is had by", playerId: phase.id },
+        { id: "sp", name: "for", playerId: sponsor.id },
       ],
       readings: ["{0} has {1} for {2}"],
       constraints: [
-        { type: "internal_uniqueness", roleIds: ["d", "t"] },
-        { type: "mandatory", roleId: "d" },
+        { type: "internal_uniqueness", roleIds: ["pr", "ph"] },
+        { type: "mandatory", roleId: "pr" },
       ],
     });
     expect(spilledIn(model).map((s) => s.reason)).toEqual([

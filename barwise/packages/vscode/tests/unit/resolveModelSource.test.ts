@@ -84,8 +84,8 @@ describe("resolveWriteDir", () => {
   // The extension host's cwd is not the workspace: a relative outDir
   // resolved against it writes the project somewhere nobody chose.
   it("resolves a relative directory against the workspace folder", () => {
-    expect(resolveWriteDir("models/auction-project", "/work/repo"))
-      .toBe(join("/work/repo", "models/auction-project"));
+    expect(resolveWriteDir("models/shop-project", "/work/repo"))
+      .toBe(join("/work/repo", "models/shop-project"));
   });
 
   it("keeps an absolute directory as given", () => {

@@ -1,8 +1,8 @@
 # The retired worked example leaves the tree: its files, its pictures, and every description of it
 
-Status: Implemented -- WS1 to WS3 of 4 (the script, fixtures and tests; the docs and help text; the deletion)
+Status: Implemented
 Created: 2026-11-30
-Last-updated: 2026-11-30
+Last-updated: 2026-12-03
 Plan-reviewed: 6ebbfb8a (code-review, pr-review; the eighth pass, whose nine findings are the amendments made with workstream 1)
 Tracking: barwise-yfl
 Touches: +barwise/test-plan/fixtures/split-fixture.orm.yaml,
@@ -31,7 +31,6 @@ barwise/docs/specs/archive/entity-centric-layout.spec.md,
 barwise/docs/specs/archive/manual-test-plan.spec.md,
 barwise/docs/specs/archive/orm-project-tooling.spec.md,
 barwise/docs/specs/binary-reverse-reading-verbalization.spec.md,
-barwise/docs/specs/dbt-alternate-uniqueness.spec.md,
 barwise/docs/specs/ddl-round-trip-fixed-point.spec.md,
 barwise/docs/specs/diagram-references-by-id.spec.md,
 barwise/docs/specs/diagram-view-reload-scope.spec.md,
@@ -43,7 +42,6 @@ barwise/docs/specs/mandatory-role-routing.spec.md,
 barwise/docs/specs/model-lint.spec.md,
 barwise/docs/specs/nary-mandatory-verbalization.spec.md,
 barwise/docs/specs/objectification-absorption.spec.md,
-barwise/docs/specs/objectified-key-identifier.spec.md,
 barwise/docs/specs/one-to-one-entity-uniqueness.spec.md,
 barwise/docs/specs/orm-format-3.spec.md,
 barwise/docs/specs/ossie-export-verified-by-reimport.spec.md,
@@ -58,6 +56,7 @@ barwise/packages/core/src/mapping/constraintRouting.ts,
 barwise/packages/core/src/model/ReadingOrder.ts,
 barwise/packages/core/src/model/identification.ts,
 barwise/packages/core/src/model/valueDomain.ts,
+barwise/packages/core/src/project/splitModel.ts,
 barwise/packages/core/src/verbalization/constraints/phase1.ts,
 barwise/packages/core/src/verbalization/constraints/sentence.ts,
 barwise/packages/core/tests/mapping/ConstraintRouting.test.ts,
@@ -70,6 +69,7 @@ barwise/packages/core/tests/serialization/ProjectSerializer.test.ts,
 barwise/packages/core/tests/verbalization/hyphenBindingCorpus.test.ts,
 barwise/packages/core/tests/verbalization/naryMandatory.test.ts,
 barwise/packages/diagram/tests/session/modelSummary.test.ts,
+barwise/packages/formats/tests/BarwiseAnnotation.test.ts,
 barwise/packages/mcp/src/tools/split.ts,
 barwise/packages/mcp/tests/tools/split.test.ts,
 barwise/packages/vscode/package.json,
@@ -258,8 +258,8 @@ it is the record of the removal, it names two removed directories whose
 names say nothing about the model, and rule 7 will list those lines for
 as long as the script can run; they stay. Otherwise it is either a
 description of the retired model, and is reworded or renamed, or a
-coincidence, and is left: an invented trial company that also has
-customers and listings, an importer test whose id happens to match. The
+coincidence, and is left: an invented trial company whose vocabulary
+overlaps, an importer test whose id happens to match. The
 pull request reports both counts for each of the seven. The verdicts are
 not kept in the tree.
 
@@ -348,7 +348,7 @@ What is removed: 29 files.
 
 | Location               | What                                                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| `docs/`                | one model: 106 object types, 121 fact types                                                             |
+| `docs/`                | one model, the largest then tracked                                                                     |
 | `examples/`            | one split config and the project generated from it: 1 manifest, 4 domains, 10 mappings                  |
 | `examples/dbt-import/` | the whole directory: a dbt staging project of 2 files that nothing references, and a stale `.gitignore` |
 | `docs/screenshots/`    | all nine images: eight show the model, and the ninth is third-party material (decision 4)               |
@@ -407,8 +407,8 @@ and the manual checklist.
 GUID role names get no carrier. The importer that wrote them was fixed
 and is pinned by its own test with its own input, no test reads the
 retired files for them, and a fixture written to hold them would hold a
-defect on purpose. Deleting the files is the second arm of barwise-981's
-acceptance criteria (decision 7).
+defect on purpose. Deleting the files leaves nothing for barwise-981's
+acceptance criteria to correct (decision 7).
 
 What names or describes it elsewhere.
 
@@ -829,6 +829,31 @@ Found while building workstream 1:
   lines added and one removed. The plan's trial run, with different
   additions, had given other numbers, which is why the plan left them to
   this run.
+
+Found while rewording, in workstream 4.
+
+- The files read whole were the 88 this header lists or that held a
+  candidate judged a description, and the tracker by record: by the
+  author while rewording, and then by six readers who had not written
+  the change, each given the retired model from the base commit. Two
+  specs the header named were read whole and needed no change
+  (`dbt-alternate-uniqueness`, `objectified-key-identifier`), and left
+  the header; two files that did change joined it.
+- The readers found some thirty lines the rewording had missed or left
+  half done, and no rule of the script can express most of them without
+  matching hundreds of unrelated lines: one of the project's domain
+  names used alone as an example flag value, a count that was only the
+  model's (its fact types and constraints, its objectified fact types),
+  two ordinary words of one of its readings beside a value type's name,
+  a single entity name in backticks, and a snake_case example in the
+  skill built from its vocabulary. Each was reworded where it stood.
+- Renaming a test's nouns left its ids as the old names' initials in six
+  test files. The ids were renamed to match; no expectation changed
+  except the ids it quotes.
+- Rewording a paragraph that holds a correction record re-keyed four
+  rows of `correction-baseline.json`, two of them twice. Each verdict
+  and note was carried to the new key by hand, and the writer's longer
+  excerpts for rows this change does not touch were put back.
 
 ## Risks and testing
 

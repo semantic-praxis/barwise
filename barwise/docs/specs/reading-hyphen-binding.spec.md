@@ -21,11 +21,11 @@ barwise/packages/formats/tests/OssieImportFormat.test.ts,
 barwise/docs/specs/ossie-ontology-format.spec.md
 
 When a reading writes a word with a trailing hyphen before a role
-placeholder -- `"{0} has sale- {1}"`, `"{0} has average- departure {1}"` --
+placeholder -- `"{0} has home- {1}"`, `"{0} has average- departure {1}"` --
 the verbalizer shall treat the words from that one up to the placeholder as
-part of the role player's phrase, without the hyphen: "Listing has sale
-Currency", and with a quantifier, "Each Listing has at most one sale
-Currency", instead of today's "Each Listing has sale- at most one Currency".
+part of the role player's phrase, without the hyphen: "Employee has home
+Office", and with a quantifier, "Each Employee has at most one home
+Office", instead of today's "Each Employee has home- at most one Office".
 
 ## Principle
 
@@ -36,14 +36,14 @@ the reading templates in about a dozen places, each slicing the text around
 `{n}` itself, and none knows the convention, so the hyphen is printed and a
 quantifier lands between the bound words and their player.
 
-It is not hypothetical. The tracked models use it -- the auction example
-alone has `has child- {1}`, `includes mandatory- {1}`, `has sale- {1}`,
-`has sold- {1} at {2}`, `has starting- {1}` -- and `barwise verbalize
-docs/auction.orm.yaml` prints, among others:
+It is not hypothetical. The tracked models used it -- one example model,
+since removed, alone had several such readings, of the shapes
+`has home- {1}` and `has quoted- {1} at {2}` -- and `barwise verbalize`
+printed lines of this kind for it:
 
 ```
-Listing has sale- Currency
-  Each Listing has sale- at most one Currency.
+Employee has home- Office
+  Each Employee has home- at most one Office.
 ```
 
 The Ossie importer keeps such readings and warns that barwise does not apply
@@ -62,8 +62,8 @@ them (`ossie-ontology-format.spec.md`, Open decision 4).
   sentence (a raw `replace`), and the diagram's `renderReading` (a private
   copy of `expandReading`).
 - phase1's non-binary mandatory sentence writes the constrained player into
-  every slot ("Each Agreement must: Agreement on behalf of Agreement signs
-  Agreement."). That is its own defect, barwise-ygy; a golden and a core
+  every slot ("Each Claim must: Claim acting for Claim files
+  Claim."). That is its own defect, barwise-ygy; a golden and a core
   test pin it, and this spec leaves the substitution as it is.
 - The template is stored and serialized as written; NORMA and Ossie export
   write it verbatim, which is what both formats expect.
@@ -79,7 +79,7 @@ In scope:
   the template was left unbound.
 - **The binding rule.** A _binding hyphen_ is a hyphen that directly
   follows a letter or digit (in any script) and is followed by whitespace
-  (`sale- {1}`). A hyphen flush against a placeholder (`non-{1}`) is a
+  (`home- {1}`). A hyphen flush against a placeholder (`non-{1}`) is a
   prefix compound and stays as written; one at the end of the template
   (`smiles-`) is reported as unbound. In the text between the previous
   placeholder (or the start) and placeholder `{n}`, the first token ending in
@@ -95,11 +95,11 @@ In scope:
   is ordinary text, neither bound nor reported.
 - **The placement rule**, for every constraint shape: a lead goes
   immediately before the name in its own role slot, after any quantifier or
-  determiner in front of that name ("at most one sale Currency", "exactly 2
-  sale Currency", "some sale Currency"). In a ring sentence each clause
+  determiner in front of that name ("at most one home Office", "exactly 2
+  home Office", "some home Office"). In a ring sentence each clause
   places the leads by role slot, whichever instance name fills the slot
-  ("No Item has that same child Item"; "If Item1 has child Item2 then Item2
-  does not have child Item1"). A lead on the subject's slot goes before the
+  ("No Item has that same spare Item"; "If Item1 has spare Item2 then Item2
+  does not have spare Item1"). A lead on the subject's slot goes before the
   subject's name.
 - **When no reading has the needed direction**, `extractPredicate` already
   slices the first reading as written; it then returns that text with its
@@ -155,7 +155,7 @@ Out of scope:
 One PR. Acceptance:
 
 - `splitReading` unit tests:
-  - `"{0} has sale- {1}"`: text `" has "`, lead `"sale"` on `{1}`;
+  - `"{0} has home- {1}"`: text `" has "`, lead `"home"` on `{1}`;
   - `"{0} has average-  departure {1}"`: lead `"average departure"`;
   - `"{0} has big- red- {1}"`: lead `"big red"`;
   - `"{0} is a non-{1}"`: no lead, nothing unbound ("non-Smoker");
@@ -164,23 +164,24 @@ One PR. Acceptance:
   - `"{0} is co-owner of {1}"`, `"{0} reports to - {1}"`: no lead, nothing
     unbound;
   - `"{0} smiles- "`, `"{0} -word {1}"`: no lead, an unbound hyphen;
-  - `"{0} has sold- {1} at {2}"`: a lead on `{1}` only.
-- Sentence tests on a fact type `"{0} has sale- {1}"`: binary uniqueness,
+  - `"{0} has quoted- {1} at {2}"`: a lead on `{1}` only.
+- Sentence tests on a fact type `"{0} has home- {1}"`: binary uniqueness,
   mandatory and frequency print the lead after the quantifier; rings on
-  `"{0} has child- {1}"` print "that same child Item" (irreflexive) and
-  "has child Item2 then Item2 does not have child Item1" (asymmetric); an
-  exclusion arm prints "some sale Currency"; a reading `"sale- {0} is priced
+  `"{0} has spare- {1}"` print "that same spare Item" (irreflexive) and
+  "has spare Item2 then Item2 does not have spare Item1" (asymmetric); an
+  exclusion arm prints "some home Office"; a reading `"home- {0} is based
   in {1}"` is chosen for its arm with the lead omitted, and `"the {0} drives
-  {1}"` is still not chosen; a binary with only `"{1} is sale- price of {0}"`
+  {1}"` is still not chosen; a binary with only `"{1} is home- base of {0}"`
   verbalizes a uniqueness on role 0 as today minus the hyphen; a unary
   `"active- {0}"` cardinality names neither `active-` nor an empty role.
-- Query: `describe` of a hyphen-bound fact type prints "has sale Currency".
+- Query: `describe` of a hyphen-bound fact type prints "has home Office".
 - A standing corpus test, `hyphenBindingCorpus.test.ts`: every tracked model
-  under `docs/`, `examples/` and `packages/promptlab/evals/` that uses the
-  notation verbalizes with no binding hyphen left in any line (the binding
+  under `docs/`, `examples/`, `packages/promptlab/evals/` and, since the
+  example models that used the notation were removed, `test-plan/fixtures/`
+  that uses the notation verbalizes with no binding hyphen left in any line (the binding
   rule's own definition, applied to the output), and every reading in those
   models has nothing unbound. It fails if any reader reintroduces the raw hyphen.
-- The diagram summary of a hyphen-bound fact type reads "has sale Currency".
+- The diagram summary of a hyphen-bound fact type reads "has home Office".
 - The Ossie flights import warns about no hyphen; a reading with an unbound
   hyphen still warns.
 
@@ -190,15 +191,16 @@ Each behavioural test is watched red with its change reverted.
 
 - **Acceptance measured.** `tests/model/readingHyphenBinding.test.ts` (the
   parser, every sentence shape, query and fact-type verbalization),
-  `tests/verbalization/hyphenBindingCorpus.test.ts` (five tracked models),
+  `tests/verbalization/hyphenBindingCorpus.test.ts` (the tracked models that
+  then used the notation, all since removed),
   the diagram summary test and the Ossie import tests. Watched red, one
   mutation each: `expandReading` without leads; the uniqueness, frequency,
   ring, arm, unary and fact-type parser leads dropped; the fallback given
   leads; the diagram's raw substitution; the Ossie importer's old regex.
-  Each failed its own test. The corpus test failed on all five models with
+  Each failed its own test. The corpus test failed on every one of those models with
   main's `FactTypeVerbalizer` restored.
 - **Corpus diff.** `barwise verbalize` over every tracked model, before and
-  after: five files change, every changed line contained a binding hyphen,
+  after: only those files change, every changed line contained a binding hyphen,
   and no line of the new output contains one.
 - **Lead text rather than a new segment kind.** The lead is a text segment
   before the player reference, so the structured verbalization (and every
@@ -213,7 +215,7 @@ Each behavioural test is watched red with its change reverted.
   own leads (`subject`, `object`), so a new sentence builder cannot drop
   one by writing only the predicate text.
 - **The fallback** joins its text and the second placeholder's lead with
-  single spaces ("has child at most one GroupItem"), since the text between
+  single spaces ("has spare at most one Item"), since the text between
   two placeholders ends in whitespace.
 
 ## Open decisions

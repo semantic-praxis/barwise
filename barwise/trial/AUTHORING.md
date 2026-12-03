@@ -18,7 +18,7 @@ trial/customers/C01-hospital/
 
 An ordinary `.orm.yaml` (schema:
 `packages/core/schemas/orm-model.schema.json`; worked examples:
-`docs/auction.orm.yaml`, `test-plan/fixtures/constraints-showcase.orm.yaml`,
+`test-plan/fixtures/constraints-showcase.orm.yaml`,
 `examples/transcripts/pii-redaction.orm.yaml`). Rules:
 
 - Ids are stable readable strings (`ot-patient`, `ft-patient-has-mrn`,

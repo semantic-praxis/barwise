@@ -343,8 +343,8 @@ identifiers are kept unnamed is updated in the same PR.
   corrected). The router's external branch read only the first column of
   a composite foreign key, so a Desk identified through Room got `UNIQUE
   (building_code, desk_nr)` over part of its key; it now reads every
-  column for an entity player and keeps one for a value player, since the
-  auction catalog maps one binary twice and only the first column is the
+  column for an entity player and keeps one for a value player, since one
+  imported model mapped one binary twice and only the first column is the
   value. A deontic near-role uniqueness no longer satisfies rule 3.
 - **Acceptance measured.** `barwise validate` and `barwise export --format
   ddl` over all 117 tracked `.orm.yaml` files, before (the change stashed)

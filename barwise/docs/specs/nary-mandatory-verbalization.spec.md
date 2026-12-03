@@ -17,8 +17,8 @@ barwise/correction-baseline.json
 The mandatory sentence for a unary, ternary or wider fact type shall read
 as FORML: "Each Appointment is for some Patient with some Doctor on some
 AppointmentDate at some TimeSlot." when a reading starts with the
-constrained role, and "For each Agreement, some Customer on behalf of
-some Organization signs that Agreement." when none does. Today it writes the
+constrained role, and "For each Claim, some Agent acting for
+some Client files that Claim." when none does. Today it writes the
 constrained role's player into every slot: "Each Appointment must:
 Appointment is for Appointment with Appointment on Appointment at
 Appointment."
@@ -32,7 +32,7 @@ rest of that reading, its other players quantified by "some". The two
 shall find that reading and render it with one pair of helpers, so they
 cannot drift. They still differ in two places, both deliberate. The
 mandatory sentence prints the opening placeholder's hyphen-bound lead
-before its subject ("Each sale Listing ..."), where a disjunctive
+before its subject ("Each home Employee ..."), where a disjunctive
 mandatory prints one shared subject for several arms and so omits each
 arm's lead. And when no reading opens with the role, the mandatory
 sentence takes a new form built from the reading ("For each X, ... that
@@ -46,19 +46,16 @@ and frames it as "Each X must: ...". Over every tracked `.orm.yaml`, 17
 lines in 11 files take this path, every one of them wrong in the same
 way:
 
-| File                                                 | Lines |
-| ---------------------------------------------------- | ----- |
-| `docs/auction.orm.yaml`                              | 5     |
-| `examples/auction-project/domains/parties.orm.yaml`  | 3     |
-| `examples/auction-project/domains/auctions.orm.yaml` | 1     |
-| `examples/auction-project/domains/catalog.orm.yaml`  | 1     |
-| `examples/models/learning-design.orm.yaml`           | 1     |
-| `examples/transcripts/clinic-appointments.orm.yaml`  | 1     |
-| `trial/customers/C02-bank/kernel.orm.yaml`           | 1     |
-| `trial/customers/C05-manufacturer/kernel.orm.yaml`   | 1     |
-| `trial/customers/C06-logistics/kernel.orm.yaml`      | 1     |
-| `trial/findings/barwise-nqd/base.orm.yaml`           | 1     |
-| `trial/findings/barwise-nqd/incoming.orm.yaml`       | 1     |
+| File                                                            | Lines |
+| --------------------------------------------------------------- | ----- |
+| an example model and three domains split from it, since removed | 10    |
+| `examples/models/learning-design.orm.yaml`                      | 1     |
+| `examples/transcripts/clinic-appointments.orm.yaml`             | 1     |
+| `trial/customers/C02-bank/kernel.orm.yaml`                      | 1     |
+| `trial/customers/C05-manufacturer/kernel.orm.yaml`              | 1     |
+| `trial/customers/C06-logistics/kernel.orm.yaml`                 | 1     |
+| `trial/findings/barwise-nqd/base.orm.yaml`                      | 1     |
+| `trial/findings/barwise-nqd/incoming.orm.yaml`                  | 1     |
 
 Two tests pin the current text: `ConstraintVerbalizer.test.ts` ("Each
 Employee must: Employee works on Employee in Employee.") and the CLI
@@ -66,10 +63,10 @@ golden `clinic-appointments.verbalize.txt`, line 27.
 
 `spanningArm`'s fallback, used when no reading opens with the role,
 prints the role's name as the predicate, then "some Y" for each other
-role. The auction models' role names are NORMA GUIDs (`_5593C6C5-...`,
-barwise-981), so that fallback is not fit to reuse: it would print "Each
-Agreement _5593C6C5-... some Customer some Organization". The new "For
-each" form replaces it for the mandatory sentence only.
+role. The role names of the models imported from NORMA were GUIDs
+(`_1A2B3C4D-...`, barwise-981), so that fallback is not fit to reuse: it
+would print "Each Claim _1A2B3C4D-... some Agent some Client". The new
+"For each" form replaces it for the mandatory sentence only.
 
 Two cases need no handling, because the `FactType` constructor rules
 them out: a fact type with no reading (it throws "must have at least one
@@ -125,7 +122,7 @@ evidence the extraction kept `spanningArm`'s output.
 name, all in the shared renderer, so the fixes reach `spanningArm` too:
 
 - A reading that opens with the role and names it again later ("{0}
-  signs {2} for {0}") wrote the later slot as "some Customer", a
+  files {2} for {0}") wrote the later slot as "some Agent", a
   different claim. The renderer now writes every occurrence of the
   sentence's own role as "that X", in both forms.
 - Whitespace at the end of a reading printed before the period ("Each
@@ -176,10 +173,10 @@ worse failure than repeating it.
 Measured on a prototype of the change: over every tracked `.orm.yaml`,
 the verbalize output differs in exactly the 17 lines above and nowhere
 else. They hold 10 distinct sentences. Three take the "For each" form,
-because the reading opens with another role ("{0} on behalf of {1} signs
-{2}" for "Customer on behalf of Organization signs Agreement"): Agreement,
-ConsignmentAsset, BidSubmission. Seven open with the constrained role:
-WonItem, Payment, LearningModule, Appointment, Transaction, WorkOrder,
+because the reading opens with another role (the shape of "{0} acting for
+{1} files {2}"); all three were in the example model since removed. Seven
+open with the constrained role: two more of that model's, and
+LearningModule, Appointment, Transaction, WorkOrder and
 CustomsDeclaration.
 
 The extraction from `spanningArm` is the regression risk: the

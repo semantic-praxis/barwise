@@ -104,36 +104,36 @@ describe("queryModel: anchors", () => {
   });
 
   it("names only the covered roles' players for an objectified type", () => {
-    // Signing objectifies a ternary and is identified by the uniqueness
+    // Filing objectifies a ternary and is identified by the uniqueness
     // over two of its roles; the third role's player identifies nothing.
     const model = new OrmModel({ name: "M" });
     for (
-      const [id, name] of [["ot-c", "Customer"], ["ot-o", "Organization"], [
-        "ot-a",
-        "Agreement",
-      ], ["ot-s", "Signing"]] as const
+      const [id, name] of [["ot-agent", "Agent"], ["ot-client", "Client"], [
+        "ot-claim",
+        "Claim",
+      ], ["ot-filing", "Filing"]] as const
     ) {
       model.addObjectType({ id, name, kind: "entity", referenceMode: "id" });
     }
     model.addFactType({
-      id: "ft-sign",
-      name: "Customer signs Agreement for Organization",
+      id: "ft-file",
+      name: "Agent files Claim for Client",
       roles: [
-        { id: "r-c", name: "signs", playerId: "ot-c" },
-        { id: "r-a", name: "is signed", playerId: "ot-a" },
-        { id: "r-o", name: "for", playerId: "ot-o" },
+        { id: "r-agent", name: "files", playerId: "ot-agent" },
+        { id: "r-claim", name: "is filed", playerId: "ot-claim" },
+        { id: "r-client", name: "for", playerId: "ot-client" },
       ],
-      readings: ["{0} signs {1} for {2}"],
+      readings: ["{0} files {1} for {2}"],
       constraints: [{
         id: "u",
         type: "internal_uniqueness",
-        roleIds: ["r-c", "r-a"],
+        roleIds: ["r-agent", "r-claim"],
         isPreferred: true,
       }],
     });
-    model.addObjectifiedFactType({ id: "oft", factTypeId: "ft-sign", objectTypeId: "ot-s" });
-    const [a] = anchorsOf(runQuery(placeFlags(model), "anchors Signing"));
-    expect(a!.preferredIdentifier?.identifierTypes).toEqual(["Customer", "Agreement"]);
+    model.addObjectifiedFactType({ id: "oft", factTypeId: "ft-file", objectTypeId: "ot-filing" });
+    const [a] = anchorsOf(runQuery(placeFlags(model), "anchors Filing"));
+    expect(a!.preferredIdentifier?.identifierTypes).toEqual(["Agent", "Claim"]);
   });
 
   it("lists every entity type (and only entity types) for the bare query", () => {

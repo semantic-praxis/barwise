@@ -201,7 +201,7 @@ export function verbalizeMandatory(
  * A mandatory role of a unary, ternary or wider fact type
  * (nary-mandatory-verbalization.spec.md): "Each Appointment is for some
  * Patient with some Doctor ..." from a reading that opens with the role,
- * else "For each Agreement, some Party ... signs that Agreement." from the
+ * else "For each Claim, some Agent ... files that Claim." from the
  * first reading. Every other placeholder names its own player.
  */
 function verbalizeNaryMandatory(

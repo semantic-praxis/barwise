@@ -3,8 +3,8 @@
 Status: Implemented 2026-09-24 (single workstream)
 Created: 2026-09-24
 Last-updated: 2026-09-24
-Tracking: barwise-1064 (bug report: Asset view in `edpl-domain.orm.yaml`
-shows financing, customer and listing clusters)
+Tracking: barwise-1064 (bug report: a saved view of one entity in a large
+model shows unrelated clusters)
 
 ## Principle
 

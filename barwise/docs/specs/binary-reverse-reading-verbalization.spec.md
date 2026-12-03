@@ -30,8 +30,8 @@ deterministic output says. A verbalization is the model's own statement
 in its own words, and the readings are the only words the modeller gave
 for the fact type. A sentence that turns a reading round asserts a fact
 the model does not contain. The fix composes from pieces that exist: the
-n-ary mandatory already writes "For each Agreement, some Party ... signs
-that Agreement." through `quantifiedReading`
+n-ary mandatory already writes "For each Claim, some Agent ... files
+that Claim." through `quantifiedReading`
 (`nary-mandatory-verbalization.spec.md`), and the binary sentences share
 that frame, one helper for both, for the same situation.
 
@@ -50,14 +50,14 @@ edge, so it keeps the fallback.
 
 `quantifiedReading` writes "some Y" for every placeholder other than the
 constrained role's, and `validateReadingTemplate` accepts a placeholder
-repeated in one reading, so "{1} owns {0} via {1}" gives "some Currency
-owns that Listing via some Currency": two Currencies where the reading
+repeated in one reading, so "{1} owns {0} via {1}" gives "some Office
+owns that Employee via some Office": two Offices where the reading
 has one.
 
 Over every tracked `.orm.yaml` (6,088 verbalization rows), 125
 constraint sentences in 6 files take the fallback: 108 uniqueness and 17
 mandatory, no frequency. Most are reference-mode uniqueness written from
-"{0} has {1}" only: "Each Asset_id has at most one Asset."
+"{0} has {1}" only, of the shape "Each X_id has at most one X."
 
 ## Scope
 
@@ -110,19 +110,19 @@ the monorepo passes; the corpus effect is recorded here.
 - Implementation review changed three things the plan did not name:
   - When two roles of the fact type have the same player, the "For each"
     frame numbers them by role position, as the ring sentence does:
-    "For each Bid2, at most one Bid1 responds to that Bid2." Without the
-    numbers, "that Bid" reads as the Bid just named, which is a different,
-    reflexive fact.
+    "For each Message2, at most one Message1 replies to that Message2."
+    Without the numbers, "that Message" reads as the Message just named,
+    which is a different, reflexive fact.
   - The constrained role's hyphen-bound lead also goes in the head ("For
-    each draft Agreement, ... that draft Agreement"), as the opening form
-    writes "Each new Customer". This applies to the n-ary sentence too,
+    each draft Claim, ... that draft Claim"), as the opening form
+    writes "Each new Agent". This applies to the n-ary sentence too,
     and one n-ary expectation changes with it.
   - The binary uniqueness and mandatory builders are now one function,
     differing only in their two quantifiers.
 - The corpus effect is unchanged at 125 sentences in 6 files. Four of them
-  read differently from the plan: the two "Bid responds to Bid" rows now
-  carry the numbers, and the two "has child SimpleItem" rows carry the lead
-  in the head. Every suite passes, barwise-vscode included (133 tests).
+  read differently from the plan: the two rows of a one-to-one ring now
+  carry the numbers, and the two rows of a hyphen-bound reading carry the
+  lead in the head. Every suite passes, barwise-vscode included (133 tests).
 - Declined: a reading that opens with text before its first placeholder
   ("the {0} is placed by {1}") gives "the some Order". The n-ary sentence
   has always done this, and an article belongs in a hyphen-bound lead.
@@ -133,8 +133,8 @@ the monorepo passes; the corpus effect is recorded here.
 ## Open decisions
 
 1. **The quantifier for a mandatory.** (a) "some" (recommended): the
-   n-ary mandatory writes "For each Agreement, some Customer ... signs
-   that Agreement.", and the two frames should read alike. (b) "at least
+   n-ary mandatory writes "For each Claim, some Agent ... files
+   that Claim.", and the two frames should read alike. (b) "at least
    one", as the forward binary sentence says: matches the sentence a
    reader sees for the other direction, and makes the n-ary and binary
    "For each" sentences differ. Recommend (a).
@@ -149,10 +149,10 @@ Measured on a prototype over every tracked `.orm.yaml`: the 125
 sentences above change and no other row does; every test in core,
 formats, cli, mcp, learn, llm, promptlab, diagram, dbt and code-analysis
 passes, with one expectation changed: `readingHyphenBinding.test.ts`
-pinned the backwards sentence ("Each Listing is sale price of at most one
-Currency.") as the fallback's behaviour, and now pins "For each Listing,
-at most one Currency is that sale price of Listing." over the same
-reading, whose lead "sale price of" stays bound to Listing by the
+pinned the backwards sentence ("Each Employee is home base of at most one
+Office.") as the fallback's behaviour, and now pins "For each Employee,
+at most one Office is that home base of Employee." over the same
+reading, whose lead "home base of" stays bound to Employee by the
 binding rule. A surface that compares
 verbalization text across versions (a diff of `barwise verbalize`
 output) sees these sentences change once.

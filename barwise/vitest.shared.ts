@@ -147,7 +147,7 @@ export function barwiseVitestConfig(pkg: string, shape: PackageTestShape) {
       include: [...(shape.testInclude ?? ["tests/**/*.test.ts"])],
       ...testReport(pkg),
       // Twelve packages ran under a 5s default and several of them could
-      // not: real ELK layout, a full validate of the auction model, and
+      // not: real ELK layout, a full validate of a large model, and
       // loading the packaged seed suite all take seconds under coverage
       // instrumentation with twelve packages in parallel on a loaded CI
       // runner. One number for all of them, because the reason is the

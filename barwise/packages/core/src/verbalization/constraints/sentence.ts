@@ -224,8 +224,8 @@ export function rolePlayer(
  * Reading parts as segments, with role `own`'s placeholder written "that
  * X" -- the sentence has already named X -- and every other placeholder
  * "some Y" (or `others`, as "at most one Y"), each after its hyphen-bound
- * lead: "works on some Project in some Department", "some Customer ...
- * signs that Agreement". A placeholder a reading repeats is "that Y" after
+ * lead: "works on some Project in some Department", "some Agent ...
+ * files that Claim". A placeholder a reading repeats is "that Y" after
  * its first mention, since `validateReadingTemplate` accepts a repeat and
  * a second quantifier would introduce a second Y.
  *

@@ -386,9 +386,9 @@ declaring the loss, and the value role as canonical (barwise-fly).
   objectification (declared loss), and entities whose key is composite.
   The trial gate is unchanged: 1074 steps, 0 new, 0 stale, 172 open.
   - **An entity may play one value type twice.** The corpus test found
-    Listing's opening and closing `Timestamp` coming back as
-    `ListingTimestamp`: core's `claimValueTypeName` refuses a second role
-    for one entity, because a second guessed "<Entity> has <Name>" would
+    one entity that plays the same value type in two roles, and both
+    came back as a single value type named after the entity: core's
+    `claimValueTypeName` refuses a second role for one entity, because a second guessed "<Entity> has <Name>" would
     collide with the first. An annotated fact type has its own name, so
     the importer passes `namedFactType` and the refusal is lifted for it
     only; the dbt importer is unchanged.

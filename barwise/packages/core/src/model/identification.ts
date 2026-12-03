@@ -370,8 +370,8 @@ export function externalIdentifies(
  *
  * - a flagged uniqueness on an objectified fact type that spans every
  *   role, or, as NORMA allows, all but one, identifies the objectifying
- *   type (decision 8 named only the spanning case; the auction models'
- *   objectified ternaries are identified by a two-role uniqueness);
+ *   type (decision 8 named only the spanning case; an imported model's
+ *   objectified ternaries were identified by a two-role uniqueness);
  * - a flagged uniqueness on either role of a binary between one entity
  *   and one value type identifies the entity, by the uniqueness on the
  *   value's role (and is dropped when there is none);

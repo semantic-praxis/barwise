@@ -67,7 +67,7 @@ and populations, as a summary or in full detail.
 barwise describe university.orm.yaml
 barwise describe university.orm.yaml --verbose
 barwise describe university.orm.yaml --focus Student
-barwise describe project.orm-project.yaml --domain catalog --json
+barwise describe project.orm-project.yaml --domain sales --json
 ```
 
 Options:
@@ -168,7 +168,7 @@ Generate an SVG diagram from the model.
 barwise diagram university.orm.yaml
 barwise diagram university.orm.yaml --output university.svg
 barwise diagram project.orm-project.yaml --output diagrams/
-barwise diagram project.orm-project.yaml --domain catalog --output catalog.svg
+barwise diagram project.orm-project.yaml --domain sales --output sales.svg
 ```
 
 Options:

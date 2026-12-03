@@ -632,15 +632,18 @@ summarizes the split. Its shape, with placeholders for the names:
       "context": "<context>",
       "file": "domains/<context>.orm.yaml",
       "entityTypes": ["<entity type>", "..."],
-      "valueTypeCount": 3,
+      "valueTypeCount": 0,
       "sharedObjectTypes": [
         { "name": "<object type>", "owner": "<owning context>" }
       ],
-      "factTypeCount": 13
+      "factTypeCount": 0
     }
   ],
   "mappings": ["mappings/<owner>-<user>.map.yaml", "..."],
-  "warnings": ["<one sentence for each thing the split decided>", "..."]
+  "warnings": [
+    "<one sentence per inferred home, generated mapping or dropped constraint>",
+    "..."
+  ]
 }
 ```
 

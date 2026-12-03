@@ -17,7 +17,7 @@ Two gaps let the suite rot silently between merges:
    are dead config. `cli`, `mcp`, and `code-analysis` have no coverage
    configuration at all.
 2. **`examples/` is never validated (finding T3).** The example models
-   and the auction project under `barwise/examples/` are not exercised
+   and the multi-domain project under `barwise/examples/` are not exercised
    by any test or CI step, so an API change can break them without any
    signal. Running the real CLI over them also doubles as a binary
    smoke test (finding T2), which the in-process `runCli()` helper does

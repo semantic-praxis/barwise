@@ -487,7 +487,7 @@ describe("over the trial kernels and the examples", () => {
 
   it("every external uniqueness reads back over the same roles", () => {
     // Keyed by role position among the fact type's players: the import
-    // mints new role ids, a fact type's name and a value type's spelling ("Model_id")
+    // mints new role ids, a fact type's name and a value type's spelling (such as an "X_id")
     // can be its own, and the fact type that hosts the constraint is arbitrary.
     const keys = (m: OrmModel) => {
       const players = (f: OrmModel["factTypes"][number]) =>

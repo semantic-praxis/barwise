@@ -2,7 +2,7 @@
  * The tracked models that use ORM hyphen binding verbalize without the
  * hyphen (reading-hyphen-binding.spec.md). A standing check, not a one-off
  * diff: every reader that renders a reading goes through `splitReading`,
- * and a reader that slices the template itself again prints "has sale-",
+ * and a reader that slices the template itself again prints "holds full-",
  * which fails here on real models rather than only on a fixture.
  *
  * "Binding hyphen" is the parser's own definition, imported from it
