@@ -1,6 +1,6 @@
 # The retired worked example leaves the tree: its files, its pictures, and every description of it
 
-Status: Draft -- no workstream implemented
+Status: Implemented -- WS1 of 4 (the script, the fixtures, and the tests that read them)
 Created: 2026-11-30
 Last-updated: 2026-11-30
 Plan-reviewed: 6ebbfb8a (code-review, pr-review; the eighth pass, whose nine findings are the amendments made with workstream 1)
@@ -139,7 +139,12 @@ tracked line outside the retired files is a candidate when it matches
 any of them.
 
 1. One of the model's compound object type names: a name with an inner
-   capital or an underscore. Whole word, case as written.
+   capital or an underscore. Whole word, case as written. When the name has an
+   inner capital, also its snake_case form, as a whole word or the start
+   of a longer snake_case one, which is how a table or key column the
+   mapper derives from the name is written. A name that is compound only
+   by an underscore gives no such form: lower-cased it is an ordinary
+   column name, and one of them alone matched 782 lines of unrelated SQL.
 2. One of its fact type ids. Whole word, case as written.
 3. The first eight hexadecimal characters of one of its role GUIDs, in
    either case. The tree quotes them truncated, so a search for whole
@@ -149,7 +154,8 @@ any of them.
    fact type is named on that line or within three lines either side;
    each as a whole word, case as written. For a fact type of two roles
    that is both players. For a longer one any two are enough, since
-   prose quotes a long fact with a player left out. A name may carry one
+   prose quotes a long fact with a player left out. A subtype and its supertype
+   count as two players of one fact. A name may carry one
    trailing digit, which is how a sentence numbers two roles. In a
    `.jsonl` file a line is a whole record and the window is that line.
    A fact type whose roles are all played by one type has one name,
@@ -161,7 +167,12 @@ any of them.
    space.
 6. One of its reading templates as written, placeholders included, when
    no model that stays uses the same template. Tests and specs quote a
-   reading this way with no player nearby.
+   reading this way with no player nearby. Also such a template with its
+   first or its last placeholder left off, and its words between the
+   placeholders when there are two or more. A model stays when it is at
+   both revisions: a fixture this change adds does not excuse a template,
+   and neither the showcase's new reading nor the split fixture takes a
+   reading from the retired model.
 7. The base name of a removed file, when no file that stays has the same
    one, and the last two components of a removed directory's path. This
    finds prose about the deleted pictures, which nothing taken from the
@@ -171,12 +182,16 @@ Ordinary single words from the model (a dozen or so, each used in a
 hundred-odd unrelated files) are not searched for alone. Rule 4 is what
 catches them when they are used together to describe one of its facts.
 
-**Whole files.** Every file in which the script or the word search
-finds a candidate at the base commit, and every file in this plan's
-header, is read from top to bottom against the model: by the author
-when rewording it, and again by the reviewer. Every line that a review
-of this plan found and the rules of the day had missed was in such a
-file.
+**Whole files.** Every file in this plan's header, and every other file
+in which a candidate at the base commit is judged a description, is read
+from top to bottom against the model: by the author when rewording it,
+and again by the reviewer. A file whose candidates are all coincidences
+is not: the rules name the tracker, generated JSON and a dozen unrelated
+tests that way, and a claim that two readers read those whole would be
+one nobody could keep. In a `.jsonl` file or a JSON file of one line,
+the unit read whole is the record. Every line that a review of this plan
+found and the rules of the day had missed was in a file the header
+lists. The pull request gives the number of files read whole.
 
 **A reader who did not write the change.** The independent reviewer is
 given the retired model's path at the base commit and asked for anything
@@ -187,7 +202,8 @@ stands. If a rule can express it, the script and its tests gain the
 case, and the script is run again; if none can, the pull request says
 so. The plan is not reopened for it. Rules 6 and 7, the trailing digit,
 the one-player case and the any-two-players case of rule 4 each came
-from a review of this plan in that way.
+from a review of this plan in that way, as did the snake_case form in
+rule 1, subtype pairs in rule 4 and the fragments in rule 6.
 
 ### The script
 
@@ -232,7 +248,7 @@ for comes from the revision it is given, which is also why it can be
 committed. It exits 0 with no candidate, 1 with any, and 2 when it
 cannot answer. There are four such refusals: a revision that is not
 there, nothing removed between the two, a removed model that is not
-YAML, and a removed model without the keys below. It is a report, not a gate.
+YAML, and a removed model without the keys named above. It is a report, not a gate.
 Coincidences stay in the tree and keep it at 1, and nothing in CI runs
 it. Once the owner's history cleanup has removed the last commit that
 holds the files, it can no longer answer for this removal, and says so.
@@ -278,10 +294,10 @@ In scope:
   for the model file name built on that acronym shall match nothing.
 - When the change has landed, the seven rules above shall return no line
   that describes the retired model, this spec's own lines aside.
-- When the change has landed, every file in which the script or the word
-  search found a candidate at the base, and every file in this plan's
-  header, shall have been read whole against the retired model, by the
-  author and by an independent reviewer.
+- When the change has landed, every file in this plan's header, and every
+  other file in which a candidate at the base was judged a description,
+  shall have been read whole against the retired model, by the author
+  and by an independent reviewer.
 - When `removed-model-traces.mjs` is run twice with the same revisions,
   by anyone, it shall print the same candidates. When it cannot read
   what it was asked about, it shall exit 2 and not report "none".
@@ -384,7 +400,9 @@ other tracked model. Eleven core test files sweep every tracked model
 replay), and after the deletion none of them would see an import or a
 qualified id again, with every one green. So the project that
 `splitModel` makes from the split fixture is committed beside it: nine
-small files that those sweeps then read.
+small files, measured in workstream 1. The sweeps read its four domain
+files; the manifest and the four mappings are there for the drift test
+and the manual checklist.
 
 GUID role names get no carrier. The importer that wrote them was fixed
 and is pinned by its own test with its own input, no test reads the
@@ -478,7 +496,9 @@ What the tests assert:
   off. Asserted on the fixture and not on the list as a whole, because
   until workstream 3 the retired models are still in the list and would
   supply both. The generated domains that the router writes a UNIQUE for
-  join the list as well. Two of the three models leaving it are domain
+  join the list as well, and the test asserts that one of them imports
+  another domain: without that, a later edit could leave every UNIQUE in
+  the one domain that imports nothing. Two of the three models leaving it are domain
   files with imports, and the list's own heading says it holds every
   tracked model with a UNIQUE.
 - **The showcase's shapes**, beside its goldens in
@@ -745,8 +765,70 @@ marketplace company; cut the guide's walkthrough back meanwhile.
    coincidence by location, and it stops answering the day the owner's
    history cleanup removes the pinned commit, which is the next step
    after this change. Recommend: **no gate; the sweep before merge and
-   barwise-m1j cover the weeks between.** Default if the owner does not
-   say otherwise before the pull request opens: the recommendation.
+   barwise-m1j cover the weeks between.** It is put to the owner before the pull request
+   opens, since it sets aside a rule of the repository. Default if no
+   answer comes: the recommendation.
+
+## Amendments after the plan review
+
+The review recorded in the header read this plan at `6ebbfb8a` and left
+nine points. They were made with workstream 1 and not in a ninth round,
+and they are listed so a reader can tell the reviewed plan from what
+followed it.
+
+- Rule 6 also matches a retired-only template with a placeholder left
+  off, and its words between placeholders. A quoted fragment matched no
+  rule.
+- "A model that stays" is one at both revisions.
+- Rule 1 also matches snake_case forms, and rule 4 subtype pairs.
+- The round-trip test asserts that a listed generated domain both
+  imports another and has a UNIQUE.
+- Whole-file reading is for the header's files and for files with a
+  candidate judged a description, not for every file with a coincidence.
+- The non-goal about a drift test names the replacement example's.
+- "The keys below" pointed at nothing; it says "named above".
+- The sweeps read the four generated domains, not all nine files.
+- Decision 9 is put to the owner before the pull request opens.
+
+Found while building workstream 1:
+
+- The assertion that a listed domain imports another had the fault the
+  plan had already fixed for the UNIQUE shapes: asked of the whole list,
+  the retired domains satisfied it, and removing the fixture's domain
+  from the list left it green. It is asked of the fixture's generated
+  domains.
+- Rule 1's snake_case form is taken only from a name with an inner
+  capital. Taken from every compound name, the rule matched 909 lines at
+  the base where it now matches 54, nearly all of the difference in SQL
+  that has nothing to do with the model.
+- Rule 6's words between placeholders are searched as written, with no
+  exemption for words a model that stays also uses. About 155 of the
+  rule's 201 lines at the base are ordinary two- and three-word phrases.
+  They are left in because some of those lines are tests built from the
+  retired fact types, and a reader can pass over a coincidence faster
+  than find a line a narrower rule would have hidden.
+- Rule 7 applies "stays" the same way as rule 6, and takes nested removed
+  directories as well as the top one. One nested pair is a path every
+  dbt project has, and gives 42 of the rule's 149 lines.
+- The script refuses in more cases than the four the plan names: a
+  missing or unknown argument, both search options at once, git failing,
+  an empty tree, and no text file to search. A removal with no model in
+  it is answered, with a line saying rules 1 to 6 had nothing to look for.
+- Run against the base with the 29 files taken out of a throwaway commit,
+  the script gave 514 candidate lines in 166 files, no rule finding
+  nothing: 54, 2, 4, 156, 27, 201 and 149 lines for rules 1 to 7. Each
+  line a review of this plan had found by hand is among them. Workstream
+  3 repeats the run on the real commit.
+- The corpus test that lists the keys typed from a value type
+  (`referenceModePkType.test.ts`) gained two rows: the fixture's Room,
+  whose reference mode names its text value type, and the same entity in
+  the generated domain. The full suite run before the first commit did
+  not show it, because that test lists models with `git ls-files` and
+  the fixture was not yet tracked; the run on the next commit did.
+- Extending the showcase changed its five goldens and no other: 459
+  lines added and one removed. The plan's trial run, with different
+  additions, had given other numbers, which is why the plan left them to
+  this run.
 
 ## Risks and testing
 
@@ -796,6 +878,7 @@ marketplace company; cut the guide's walkthrough back meanwhile.
 ## Non-goals
 
 - Changing what `project split` does or how the mapper maps.
-- The replacement example, its dbt twin, and the drift test for a
-  generated project (barwise-zsd, barwise-owi).
+- The replacement example, its dbt twin, and the drift test for the
+  replacement example's project (barwise-zsd, barwise-owi). The drift
+  test for the fixture's project is in scope, above.
 - Rewriting history, editing anything on GitHub, or changing settings.

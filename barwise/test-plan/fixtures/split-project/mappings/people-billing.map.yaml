@@ -1,0 +1,9 @@
+format_version: "1.0"
+mapping:
+  source_context: people
+  target_context: billing
+  pattern: shared_kernel
+  entity_mappings:
+    - source_object_type: Attendee
+      target_object_type: Attendee
+      description: '"Attendee" is owned by "people" and referenced by "billing".'

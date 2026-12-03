@@ -35,6 +35,13 @@ Both scripts exit non-zero if any check fails, so they can also gate CI.
 - `constraints-showcase.orm.yaml` -- one of every constraint type; the
   counterexample workhorse.
 - `broken.orm.yaml` -- a dangling object-type reference, for the error path.
+- `split-fixture.orm.yaml` and `split-fixture.split.yaml` -- an invented
+  conference, written to reach the branches of `project split` that no
+  other model does; its header says which. `split-project/` is the
+  project that split writes, committed so the tests have a tracked model
+  with cross-domain references, and core's split test fails when the two
+  disagree. Regenerate it with
+  `barwise project split test-plan/fixtures/split-fixture.orm.yaml --config test-plan/fixtures/split-fixture.split.yaml --out test-plan/fixtures/split-project`.
 
 The rest of the corpus is the repo's own `examples/` (clean models, a
 multi-domain `auction-project`, transcripts) so the checks double as a

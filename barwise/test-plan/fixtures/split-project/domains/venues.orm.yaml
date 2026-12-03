@@ -1,0 +1,62 @@
+orm_version: "4.0"
+model:
+  name: venues
+  domain_context: venues
+  object_types:
+    - id: Room
+      name: Room
+      kind: entity
+      reference_mode: room_code
+    - id: Building
+      name: Building
+      kind: entity
+      reference_mode: building_code
+    - id: RoomCode
+      name: RoomCode
+      kind: value
+      data_type:
+        name: text
+  fact_types:
+    - id: Room_is_in_Building
+      name: Room is in Building
+      roles:
+        - id: Room_is_in_Building.is_in
+          player: Room
+          role_name: is in
+        - id: Room_is_in_Building.houses
+          player: Building
+          role_name: houses
+      readings:
+        - "{0} is in {1}"
+        - "{1} houses {0}"
+      constraints:
+        - type: internal_uniqueness
+          roles:
+            - Room_is_in_Building.is_in
+          id: uc_room_building
+    - id: Room_has_RoomCode
+      name: Room has RoomCode
+      roles:
+        - id: Room_has_RoomCode.has
+          player: Room
+          role_name: has
+        - id: Room_has_RoomCode.is_of
+          player: RoomCode
+          role_name: is of
+      readings:
+        - "{0} has {1}"
+        - "{1} is of {0}"
+      constraints:
+        - type: internal_uniqueness
+          roles:
+            - Room_has_RoomCode.has
+          id: uc_room_has_one_code
+        - type: mandatory
+          role: Room_has_RoomCode.has
+          id: mc_room_code
+  constraints:
+    - type: external_uniqueness
+      roles:
+        - Room_is_in_Building.houses
+        - Room_has_RoomCode.is_of
+      id: xuc_room_code_in_building

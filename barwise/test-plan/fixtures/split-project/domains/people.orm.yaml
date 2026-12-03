@@ -1,0 +1,95 @@
+orm_version: "4.0"
+model:
+  name: people
+  domain_context: people
+  imports:
+    programme: programme
+  object_types:
+    - id: Attendee
+      name: Attendee
+      kind: entity
+      reference_mode: nr
+      preferred_identifier: uc_attendee_nr
+    - id: AttendeeNr
+      name: AttendeeNr
+      kind: value
+    - id: Speaker
+      name: Speaker
+      kind: entity
+      reference_mode: speaker_code
+    - id: Booking
+      name: Booking
+      kind: entity
+      reference_mode: booking_id
+      preferred_identifier: uc_booking
+    - id: SeatLabel
+      name: SeatLabel
+      kind: value
+    - id: programme:Session
+      name: Session
+      kind: entity
+      reference_mode: session_code
+  fact_types:
+    - id: Attendee_has_AttendeeNr
+      name: Attendee has AttendeeNr
+      roles:
+        - id: Attendee_has_AttendeeNr.has
+          player: Attendee
+          role_name: has
+        - id: Attendee_has_AttendeeNr.is_of
+          player: AttendeeNr
+          role_name: is of
+      readings:
+        - "{0} has {1}"
+        - "{1} is of {0}"
+      constraints:
+        - type: internal_uniqueness
+          roles:
+            - Attendee_has_AttendeeNr.has
+          id: uc_attendee_has_one_nr
+        - type: internal_uniqueness
+          roles:
+            - Attendee_has_AttendeeNr.is_of
+          id: uc_attendee_nr
+        - type: mandatory
+          role: Attendee_has_AttendeeNr.has
+          id: mc_attendee_nr
+    - id: Attendee_books_Session
+      name: Attendee books Session
+      roles:
+        - id: Attendee_books_Session.books
+          player: Attendee
+          role_name: books
+        - id: Attendee_books_Session.is_booked_by
+          player: programme:Session
+          role_name: is booked by
+      readings:
+        - "{0} books {1}"
+        - "{1} is booked by {0}"
+      constraints:
+        - type: internal_uniqueness
+          roles:
+            - Attendee_books_Session.books
+            - Attendee_books_Session.is_booked_by
+          id: uc_booking
+    - id: Booking_has_SeatLabel
+      name: Booking has SeatLabel
+      roles:
+        - id: Booking_has_SeatLabel.has
+          player: Booking
+          role_name: has
+        - id: Booking_has_SeatLabel.is_of
+          player: SeatLabel
+          role_name: is of
+      readings:
+        - "{0} has {1}"
+        - "{1} is of {0}"
+      constraints:
+        - type: internal_uniqueness
+          roles:
+            - Booking_has_SeatLabel.has
+          id: uc_booking_seat
+  objectified_fact_types:
+    - id: Booking_objectifies_books
+      fact_type: Attendee_books_Session
+      object_type: Booking

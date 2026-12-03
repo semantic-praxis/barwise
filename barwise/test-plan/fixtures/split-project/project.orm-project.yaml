@@ -1,0 +1,17 @@
+format_version: "1.0"
+project:
+  name: Split fixture
+  domains:
+    - path: domains/people.orm.yaml
+      context: people
+    - path: domains/programme.orm.yaml
+      context: programme
+    - path: domains/venues.orm.yaml
+      context: venues
+    - path: domains/billing.orm.yaml
+      context: billing
+  mappings:
+    - path: mappings/programme-people.map.yaml
+    - path: mappings/people-programme.map.yaml
+    - path: mappings/people-billing.map.yaml
+    - path: mappings/venues-programme.map.yaml

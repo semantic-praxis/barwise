@@ -1,0 +1,9 @@
+format_version: "1.0"
+mapping:
+  source_context: programme
+  target_context: people
+  pattern: shared_kernel
+  entity_mappings:
+    - source_object_type: Session
+      target_object_type: Session
+      description: '"Session" is owned by "programme" and referenced by "people".'

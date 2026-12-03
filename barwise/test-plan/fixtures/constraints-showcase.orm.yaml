@@ -18,6 +18,14 @@ model:
       name: Ticket
       kind: entity
       reference_mode: ticket_id
+    - id: Licence
+      name: Licence
+      kind: entity
+      reference_mode: licence_nr
+    - id: Depot
+      name: Depot
+      kind: entity
+      reference_mode: depot_code
   fact_types:
     # Exclusive-or: each Person either drives a Car or rides a Bus but not both
     - id: Person_drives_Car
@@ -112,7 +120,61 @@ model:
           ring_type: asymmetric
           id: If_Person1_is_parent_of_Person2_then_Person2_does_not_is_parent_of_Person1
           minted_from: '{"type":"ring","role_1":[0,"is parent of",{"name":"Person is parent of Person","readings":["{0} is parent of {1}","{1} is child of {0}"],"players":["Person","Person"]}],"role_2":[1,"is child of",{"name":"Person is parent of Person","readings":["{0} is parent of {1}","{1} is child of {0}"],"players":["Person","Person"]}],"ring_type":"asymmetric","fact_type":{"name":"Person is parent of Person","readings":["{0} is parent of {1}","{1} is child of {0}"],"players":["Person","Person"]}}'
+    # Hyphen binding: "full-" binds to the Licence, so the reading
+    # verbalizes as "Person holds full Licence". Equality (below): a Person
+    # holds a Licence exactly when that Person drives a Car.
+    - id: Person_holds_Licence
+      name: Person holds Licence
+      roles:
+        - id: Person_holds_Licence.holds
+          player: Person
+          role_name: holds
+        - id: Person_holds_Licence.is_held_by
+          player: Licence
+          role_name: is held by
+      readings:
+        - "{0} holds full- {1}"
+        - "{1} is held by {0}"
+      constraints:
+        - type: internal_uniqueness
+          roles:
+            - Person_holds_Licence.is_held_by
+          id: Each_Licence_is_held_by_at_most_one_Person
+          minted_from: '{"type":"internal_uniqueness","roles":[[1,"is held by",{"name":"Person holds Licence","readings":["{0} holds full- {1}","{1} is held by {0}"],"players":["Person","Licence"]}]],"fact_type":{"name":"Person holds Licence","readings":["{0} holds full- {1}","{1} is held by {0}"],"players":["Person","Licence"]}}'
+    # Disjunctive mandatory (below): each Car is driven by some Person or is
+    # kept at some Depot, and may be both.
+    - id: Car_is_kept_at_Depot
+      name: Car is kept at Depot
+      roles:
+        - id: Car_is_kept_at_Depot.is_kept_at
+          player: Car
+          role_name: is kept at
+        - id: Car_is_kept_at_Depot.keeps
+          player: Depot
+          role_name: keeps
+      readings:
+        - "{0} is kept at {1}"
+        - "{1} keeps {0}"
+      constraints:
+        - type: internal_uniqueness
+          roles:
+            - Car_is_kept_at_Depot.is_kept_at
+          id: Each_Car_is_kept_at_at_most_one_Depot
+          minted_from: '{"type":"internal_uniqueness","roles":[[0,"is kept at",{"name":"Car is kept at Depot","readings":["{0} is kept at {1}","{1} keeps {0}"],"players":["Car","Depot"]}]],"fact_type":{"name":"Car is kept at Depot","readings":["{0} is kept at {1}","{1} keeps {0}"],"players":["Car","Depot"]}}'
   constraints:
+    - type: equality
+      roles_1:
+        - Person_holds_Licence.holds
+      roles_2:
+        - Person_drives_Car.drives
+      id: Person_in_Person_holds_Licence_if_and_only_if_Person_in_Person_drives_Car
+      minted_from: '{"type":"equality","roles_1":[[0,"holds",{"name":"Person holds Licence","readings":["{0} holds full- {1}","{1} is held by {0}"],"players":["Person","Licence"]}]],"roles_2":[[0,"drives",{"name":"Person drives Car","readings":["{0} drives {1}","{1} is driven by {0}"],"players":["Person","Car"]}]]}'
+    - type: disjunctive_mandatory
+      roles:
+        - Person_drives_Car.is_driven_by
+        - Car_is_kept_at_Depot.is_kept_at
+      id: Each_Car_is_driven_by_some_Person_or_is_kept_at_some_Depot
+      minted_from: '{"type":"disjunctive_mandatory","roles":[[1,"is driven by",{"name":"Person drives Car","readings":["{0} drives {1}","{1} is driven by {0}"],"players":["Person","Car"]}],[0,"is kept at",{"name":"Car is kept at Depot","readings":["{0} is kept at {1}","{1} keeps {0}"],"players":["Car","Depot"]}]]}'
     - type: exclusive_or
       roles:
         - Person_drives_Car.drives

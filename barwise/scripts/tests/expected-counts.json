@@ -40,6 +40,7 @@
     "pr-open-guard.test.mjs": 29,
     "pushed-tree.test.mjs": 13,
     "python-uv-guard.test.mjs": 33,
+    "removed-model-traces.test.mjs": 26,
     "review-workflows.test.mjs": 27,
     "self-wait-guard.test.mjs": 72,
     "session-start.test.mjs": 9,
