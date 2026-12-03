@@ -43,8 +43,8 @@ Both scripts exit non-zero if any check fails, so they can also gate CI.
   disagree. Regenerate it with
   `barwise project split test-plan/fixtures/split-fixture.orm.yaml --config test-plan/fixtures/split-fixture.split.yaml --out test-plan/fixtures/split-project`.
 
-The rest of the corpus is the repo's own `examples/` (clean models, a
-multi-domain `auction-project`, transcripts) so the checks double as a
+The rest of the corpus is the repo's own `examples/` (clean models and
+transcripts) so the checks double as a
 regression test on the shipped examples.
 
 ## LLM-gated checks

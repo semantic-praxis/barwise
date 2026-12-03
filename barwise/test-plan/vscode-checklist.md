@@ -60,7 +60,7 @@ anything that misbehaves, capture it with the bug template at the bottom.
 
 ## Multi-file project
 
-- [ ] Open `examples/auction-project/` -- the project manifest and its domain
+- [ ] Open `test-plan/fixtures/split-project/` -- the project manifest and its domain
       `.orm.yaml` files load.
 - [ ] Cross-domain references resolve (no false "missing" diagnostics for
       types defined in sibling domains via the `.map.yaml`).
@@ -81,7 +81,7 @@ anything that misbehaves, capture it with the bug template at the bottom.
 - [ ] Open a malformed YAML file -- a parse error, not an extension crash.
 - [ ] Run a command with no `.orm.yaml` active -- sensible "no model" message.
 - [ ] Rapidly edit and undo a model -- diagnostics keep up, no stuck squiggles.
-- [ ] Large model (split the auction monolith and open a domain) -- diagram and
+- [ ] Large model (open `trial/customers/C04-marketplace/kernel.orm.yaml`) -- diagram and
       diagnostics remain responsive.
 
 ## NORMA interchange (norma-export spec, one-time per release)
