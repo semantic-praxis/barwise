@@ -502,6 +502,36 @@ test("--worktree reads the tracked files as they are on disk", () => {
   );
 });
 
+test("--worktree does not count a staged deletion as a file to add", () => {
+  const repo = bakeryRepo({ traces: false });
+  repo.g("rm", "-q", "docs/README.md");
+  const disk = repo.run(["--from", repo.from, "--worktree"]);
+  assert.equal(disk.status, 0, disk.stderr);
+  // The line names untracked files only when there are some.
+  assert.match(
+    disk.stdout,
+    /^removed-model-traces: searched the tracked files as they are on disk/m,
+  );
+  assert.doesNotMatch(disk.stdout, /untracked file\(s\)/);
+});
+
+test("rule 7 finds a path under a removed directory that sat at the root", () => {
+  const repo = bakeryRepo({ traces: false });
+  repo.put("attic/plan.md", "# A plan\n");
+  repo.g("add", "-A");
+  repo.g("commit", "-q", "-m", "an attic");
+  const from = repo.g("rev-parse", "HEAD");
+  rmSync(join(repo.dir, "attic"), { recursive: true });
+  // The slash is followed by the rest of a path, which is the common
+  // case; a longer word that ends the same way is not the directory.
+  repo.put("docs/ref.md", "See attic/sketch.png for it.\nNot the mattic/sketch.png one.\n");
+  repo.g("add", "-A");
+  repo.g("commit", "-q", "-m", "without it");
+  const out = repo.run(["--from", from]);
+  assert.equal(out.status, 1, out.stderr);
+  assert.deepEqual(candidates(out.stdout), ["docs/ref.md:1: rule 7"]);
+});
+
 /** A refusal: exit 2, the reason on stderr, and no result at all on stdout. */
 function refuses(out, reason) {
   assert.equal(out.status, 2, out.stdout + out.stderr);
@@ -601,6 +631,10 @@ test("the binding hyphen is the one core's reading parser defines", () => {
 test("refuses arguments it cannot act on", () => {
   const repo = bakeryRepo({ traces: false });
   refuses(repo.run([]), /--from <commit id> is required/);
+  // A branch resolves to a commit, and to another one in another clone.
+  refuses(repo.run(["--from", "main~1"]), /--from main~1 is not a commit id/);
+  repo.g("branch", "beef", repo.from);
+  refuses(repo.run(["--from", "beef"]), /--from beef is not a commit id/);
   refuses(repo.run(["--from"]), /--from needs a value/);
   refuses(repo.run(["--from", repo.from, "--search", repo.from, "--worktree"]), /alternatives/);
   // A misspelt flag must not fall back to searching another tree.
