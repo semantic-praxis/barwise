@@ -344,7 +344,7 @@ describe("splitModel", () => {
   // test-plan/fixtures/split-project/ is a copy of what this function
   // writes, committed because the model corpus sweeps need a tracked model
   // with a cross-domain reference and no other has one. A copy that must
-  // agree carries a check: regenerate it with `barwise project split` when
+  // agree carries a check: delete it and regenerate it with `barwise project split` when
   // this fails for a reason you meant. A second generated project is one
   // more entry in GENERATED_PROJECTS.
   for (const generated of GENERATED_PROJECTS) {

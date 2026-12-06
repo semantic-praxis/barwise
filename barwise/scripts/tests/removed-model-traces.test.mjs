@@ -14,7 +14,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -493,7 +493,7 @@ test("--worktree reads the tracked files as they are on disk", () => {
   assert.deepEqual(candidates(disk.stdout), ["docs/base.md:2: rule 1"]);
   assert.match(
     disk.stdout,
-    /searched the tracked files as they are on disk: .*; 1 tracked file\(s\) absent on disk$/m,
+    /searched the tracked files as they are on disk: .*; 1 tracked file\(s\) absent on disk; 1 untracked file\(s\) not searched until they are added$/m,
   );
   // `git ls-files` answers relative to where it is run.
   assert.equal(
@@ -545,7 +545,10 @@ test("refuses a removed model that is not valid YAML", () => {
 test("refuses a removed model without a key the rules read, and names the key", () => {
   const cases = [
     ["name: no model here\n", /without a key this reads: `model`, a mapping/],
-    [BAKERY.replace(/ {2}fact_types:[\s\S]*$/, ""), /`model\.fact_types`, a list/],
+    [
+      BAKERY.replace(/ {2}fact_types:[\s\S]*$/, "  fact_types: none\n"),
+      /`model\.fact_types`, a list/,
+    ],
     [
       BAKERY.replace('      readings:\n        - "{0} mentors {1}"\n', ""),
       /model\.fact_types\[2\]\.readings, a list/,
@@ -562,6 +565,37 @@ test("refuses a removed model without a key the rules read, and names the key", 
     const repo = bakeryRepo({ model, traces: false });
     refuses(repo.run(["--from", repo.from]), reason);
   }
+});
+
+test("a removed model with no fact types is answered, since the serializer leaves an empty list out", () => {
+  // Refused, one such model stopped the report for every other removed file.
+  const repo = bakeryRepo({ model: BAKERY.replace(/ {2}fact_types:[\s\S]*$/, ""), traces: false });
+  repo.put("docs/base.md", "Reworded since.\nThe OvenSlot is back.\n");
+  repo.g("commit", "-q", "-am", "a trace");
+  const out = repo.run(["--from", repo.from]);
+  assert.equal(out.status, 1, out.stderr);
+  assert.deepEqual(candidates(out.stdout), ["docs/base.md:2: rule 1"]);
+});
+
+test("the binding hyphen is the one core's reading parser defines", () => {
+  // The script restates the pattern because it may not import core's build
+  // (must-agree-copies): this fails when either side changes alone.
+  const core = readFileSync(
+    join(dirname(SCRIPT), "..", "packages", "core", "src", "model", "ReadingOrder.ts"),
+    "utf8",
+  );
+  const wordEnd = core.match(/^const WORD_END = String\.raw`(.+)`;$/m);
+  const template = core.match(
+    /^const BINDING_HYPHEN = new RegExp\(String\.raw`(.+)`, "(\w+)"\);$/m,
+  );
+  assert.ok(
+    wordEnd && template,
+    "core's WORD_END or BINDING_HYPHEN is no longer written as this reads it",
+  );
+  const mine = readFileSync(SCRIPT, "utf8").match(/^const BINDING_HYPHEN = \/(.+)\/(\w+);$/m);
+  assert.ok(mine, "the script's BINDING_HYPHEN is no longer written as this reads it");
+  assert.equal(mine[1], template[1].replace("${WORD_END}", wordEnd[1]));
+  assert.equal(mine[2], template[2]);
 });
 
 test("refuses arguments it cannot act on", () => {

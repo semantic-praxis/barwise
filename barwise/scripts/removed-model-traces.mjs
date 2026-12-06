@@ -101,6 +101,7 @@ import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { join, posix } from "node:path";
 import { parse } from "yaml";
 import { opt } from "./lib/args.mjs";
+import { uncommittedPaths } from "./lib/changed-class.mjs";
 import { gitAt } from "./lib/git-run.mjs";
 
 const ME = "removed-model-traces";
@@ -227,12 +228,15 @@ function removedModel(path, doc) {
   const list = (v, key) => (Array.isArray(v) ? v : without(key));
   if (!isMap(doc) || !isMap(doc.model)) without("`model`, a mapping");
   const model = doc.model;
-  const objectTypes = list(model.object_types, "`model.object_types`, a list").map((o, i) => {
+  // A list the serializer leaves out when it is empty is an empty list.
+  // Present, each is read strictly.
+  const optional = (v, key) => (v === undefined ? [] : list(v, key));
+  const objectTypes = optional(model.object_types, "`model.object_types`, a list").map((o, i) => {
     const at = `model.object_types[${i}]`;
     if (!isMap(o)) without(`${at}, a mapping`);
     return { id: str(o.id, `${at}.id`), name: str(o.name, `${at}.name`) };
   });
-  const factTypes = list(model.fact_types, "`model.fact_types`, a list").map((f, i) => {
+  const factTypes = optional(model.fact_types, "`model.fact_types`, a list").map((f, i) => {
     const at = `model.fact_types[${i}]`;
     if (!isMap(f)) without(`${at}, a mapping`);
     return {
@@ -249,17 +253,14 @@ function removedModel(path, doc) {
       ),
     };
   });
-  // Optional: most models have no subtypes. Present, it is read strictly.
-  const subtypes = model.subtype_facts === undefined
-    ? []
-    : list(model.subtype_facts, "`model.subtype_facts`, a list").map((s, i) => {
-      const at = `model.subtype_facts[${i}]`;
-      if (!isMap(s)) without(`${at}, a mapping`);
-      return {
-        subtype: str(s.subtype, `${at}.subtype`),
-        supertype: str(s.supertype, `${at}.supertype`),
-      };
-    });
+  const subtypes = optional(model.subtype_facts, "`model.subtype_facts`, a list").map((s, i) => {
+    const at = `model.subtype_facts[${i}]`;
+    if (!isMap(s)) without(`${at}, a mapping`);
+    return {
+      subtype: str(s.subtype, `${at}.subtype`),
+      supertype: str(s.supertype, `${at}.supertype`),
+    };
+  });
   return { objectTypes, factTypes, subtypes };
 }
 
@@ -427,10 +428,11 @@ function listsFrom({ models, removed, stays, left, stayingTemplates }) {
       1: names.size + snakes.size,
       2: factIds.size,
       3: hex.size,
-      4: partners.size + rings.size,
+      // Counted as searched: a name once, however many lists hold it.
+      4: new Set([...partners.keys(), ...rings.keys()]).size,
       5: filled.size,
-      6: quoted.length + predicates.length,
-      7: fileNames.length + dirs.size,
+      6: new Set(quoted).size + new Set(predicates).size,
+      7: new Set(fileNames).size + dirs.size,
     },
     names: anyOf(names),
     // An underscore may follow: foo_bar_id starts with foo_bar.
@@ -599,13 +601,15 @@ function main() {
   const texts = [];
   let binary = 0;
   let absent = 0;
+  let untracked = 0;
   const take = (path, bytes) => {
     // git's own test for a binary file: a NUL in the first 8000 bytes.
     if (bytes.subarray(0, 8000).includes(0)) binary += 1;
     else texts.push([path, bytes.toString("utf8")]);
   };
   if (search === null) {
-    for (const path of new Set(git.run(["ls-files", "-z"]).split("\0").filter(Boolean))) {
+    const tracked = new Set(git.run(["ls-files", "-z"]).split("\0").filter(Boolean));
+    for (const path of tracked) {
       if (gone.has(path)) continue;
       let stat;
       try {
@@ -620,6 +624,11 @@ function main() {
       if (stat.isSymbolicLink()) take(path, Buffer.from(readlinkSync(join(root, path))));
       else if (stat.isFile()) take(path, readFileSync(join(root, path)));
     }
+    // A file not yet added is not searched, and a fixture written to
+    // replace a removed model starts out as one: say how many there are.
+    // Through the shared listing, which names untracked files whatever
+    // the working directory (check:git-listing).
+    untracked = uncommittedPaths(root).filter((p) => !tracked.has(p)).length;
   } else {
     const tree = search === to ? atTo : search === from ? atFrom : treeOf(git, search);
     const paths = [...tree.keys()].filter((p) => !gone.has(p));
@@ -653,7 +662,9 @@ function main() {
       search === null ? "the tracked files as they are on disk" : `the tree of ${search}`
     }: ${texts.length} text file(s) outside the removed paths${
       binary ? `; ${binary} binary file(s) not read` : ""
-    }${absent ? `; ${absent} tracked file(s) absent on disk` : ""}`,
+    }${absent ? `; ${absent} tracked file(s) absent on disk` : ""}${
+      untracked ? `; ${untracked} untracked file(s) not searched until they are added` : ""
+    }`,
   ];
   if (models.length === 0) {
     out.push(`${ME}: no removed file is a model (*.orm.yaml), so rules 1 to 6 search for nothing`);
