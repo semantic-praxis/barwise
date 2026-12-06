@@ -2,7 +2,7 @@
 
 Status: Implemented
 Created: 2026-11-30
-Last-updated: 2026-12-03
+Last-updated: 2026-12-05
 Plan-reviewed: 6ebbfb8a (code-review, pr-review; the eighth pass, whose nine findings are the amendments made with workstream 1)
 Tracking: barwise-yfl
 Touches: +barwise/test-plan/fixtures/split-fixture.orm.yaml,
@@ -739,23 +739,21 @@ marketplace company; cut the guide's walkthrough back meanwhile.
    pinned; what keeps it open is that the retired files still carry GUID
    role names, and its criteria accept "the affected fixtures are
    corrected". Repointing it at a new fixture built to carry such names
-   gives it a criterion met only by undoing that fixture. Recommend:
-   **no such fixture; the issue's text is reworded, gets a note that the
+   gives it a criterion met only by undoing that fixture. **Resolved
+   (owner, 2026-12-05): no such fixture; the issue's text is reworded, gets a note that the
    deletion meets its criteria, and closes in the tracker follow-up
    after merge.** The alternative is a new decision that verbalization
    should hide id-shaped role names, which is a feature and not this
-   plan's. Default if the owner does not say otherwise before the
-   tracker follow-up: the recommendation.
+   plan's.
 8. **The fixture's generated project is committed.** Decision 5 turned
    down a generated project under `examples/`. This one is a test
    input under `test-plan/fixtures/`: the tests read it and the manual
    test plan opens it, no user-facing document shows it, and
    `validate:examples` still validates no project, as decided. It
    is here because the plan's fifth review found that no tracked model
-   would otherwise hold a cross-domain reference. Recommend: **commit
-   it, with the drift test.** The alternative is to record the lost
-   coverage as accepted until barwise-zsd. Default if the owner does not
-   say otherwise before workstream 1 is pushed: the recommendation.
+   would otherwise hold a cross-domain reference. **Resolved (owner,
+   2026-12-05): commit it, with the drift test.** The alternative is to record the lost
+   coverage as accepted until barwise-zsd.
 9. **No gate goes red if the example comes back.** The script is a
    report, the word search is run by hand, and
    `docs/adr/findings-close-by-mechanism.md` asks for a check wired
@@ -764,10 +762,10 @@ marketplace company; cut the guide's walkthrough back meanwhile.
    would need full history in CI's checkout and a list of every
    coincidence by location, and it stops answering the day the owner's
    history cleanup removes the pinned commit, which is the next step
-   after this change. Recommend: **no gate; the sweep before merge and
-   barwise-m1j cover the weeks between.** It is put to the owner before the pull request
-   opens, since it sets aside a rule of the repository. Default if no
-   answer comes: the recommendation.
+   after this change. **Resolved (owner, 2026-12-05): no gate; the
+   sweep before merge and barwise-m1j cover the weeks between.** It was
+   put to the owner before the pull request opened, since it sets aside
+   a rule of the repository.
 
 ## Amendments after the plan review
 
