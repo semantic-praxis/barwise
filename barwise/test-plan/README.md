@@ -40,7 +40,8 @@ Both scripts exit non-zero if any check fails, so they can also gate CI.
   other model does; its header says which. `split-project/` is the
   project that split writes, committed so the tests have a tracked model
   with cross-domain references, and core's split test fails when the two
-  disagree. Regenerate it with
+  disagree. To regenerate it, delete the directory first (`--force`
+  overwrites but does not remove a file the split no longer writes) and run
   `barwise project split test-plan/fixtures/split-fixture.orm.yaml --config test-plan/fixtures/split-fixture.split.yaml --out test-plan/fixtures/split-project`.
 
 The rest of the corpus is the repo's own `examples/` (clean models and

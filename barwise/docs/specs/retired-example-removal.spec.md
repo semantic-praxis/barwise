@@ -671,17 +671,17 @@ comment, so the head that was checked is the head that merges.
   lands. The commands and their explanation stay.
 - `examples/dbt-import/` disappears. Nothing referenced it; `barwise
   import dbt` is without an example until the replacement adds one.
-- Comments in seven `core/src` files are reworded, so the pull request
+- Comments in eight `core/src` files are reworded, so the pull request
   names this spec for `check:spec-first`.
 - One script is added under `scripts/`. No npm script, hook or CI step
   runs it.
 
 ## Open decisions (for review)
 
-Three are open, the seventh to the ninth, and work proceeds on their
-defaults. The owner
-resolved the first six on 2026-11-30, in two rounds: before the plan was
-written, and after its second review.
+All nine are resolved. The owner resolved the first six on 2026-11-30,
+in two rounds: before the plan was written, and after its second
+review; and the last three on 2026-12-05, before the pull request
+opened.
 
 Before the plan: remove first and replace second; reword everything that
 names or describes the example, dated records and release notes
@@ -852,6 +852,22 @@ Found while rewording, in workstream 4.
   rows of `correction-baseline.json`, two of them twice. Each verdict
   and note was carried to the new key by hand, and the writer's longer
   excerpts for rows this change does not touch were put back.
+
+Found by the review of the finished change.
+
+- The script refused a whole removal when one removed model had no
+  `fact_types` key, which core's serializer leaves out when the list is
+  empty. An absent list is now an empty one; a present key of the wrong
+  type is still a refusal.
+- `--worktree` does not search a file that is not yet added, and a
+  fixture written to replace a removed model starts as one. The output
+  now says how many such files there are.
+- The script's copy of core's binding-hyphen pattern had a comment and
+  no check. Its test now compares the two.
+- The count of terms a rule searched for counted a repeated term twice.
+- The command given for regenerating the fixture's project failed on the
+  files already there. The instruction now says to delete the directory
+  first.
 
 ## Risks and testing
 
