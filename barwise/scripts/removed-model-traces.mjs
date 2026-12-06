@@ -65,6 +65,13 @@
  * the revisions it is given, which is what lets it be committed to a tree
  * the model was removed from.
  *
+ * Two gaps a review found and no rule closes yet. A removed directory is
+ * searched by the last two components of its path, so a line that gives
+ * its own name alone, or under a different parent, is not a candidate.
+ * And rule 4 pairs the players of a fact type with each other, not with
+ * an entity type that objectifies it, so a line naming that entity with
+ * one player is not a candidate unless the entity plays a role itself.
+ *
  *   node scripts/removed-model-traces.mjs --from <commit id> [--to <rev>]
  *                                         [--search <rev> | --worktree]
  *
@@ -87,7 +94,8 @@
  *
  * Exit 0 no candidate, 1 at least one, 2 could not answer
  * (docs/adr/gate-refusal-contract.md). It refuses, with no result
- * printed, when a revision names no commit, when nothing is removed
+ * printed, when a revision names no commit, when --from is a name and
+ * not a commit id, when nothing is removed
  * between the two, when a removed model is not valid YAML, and when a
  * removed model lacks a key read here; and when git fails or lists
  * nothing, as every gate does. A model that STAYS and cannot be read is
@@ -97,7 +105,7 @@
  * A report, not a gate. No npm script, hook or CI step runs it.
  */
 import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { join, posix } from "node:path";
 import { parse } from "yaml";
 import { opt } from "./lib/args.mjs";
@@ -414,11 +422,14 @@ function listsFrom({ models, removed, stays, left, stayingTemplates }) {
     for (let d = posix.dirname(p); d !== "."; d = posix.dirname(d)) leftDirs.add(d);
   }
   const dirs = new Set();
+  const rootDirs = new Set();
   for (const p of removed) {
     for (let d = posix.dirname(p); d !== "." && !leftDirs.has(d); d = posix.dirname(d)) {
       // A directory at the root has one component; the slash keeps it from
-      // being an ordinary word.
-      dirs.add(d.includes("/") ? d.split("/").slice(-2).join("/") : `${d}/`);
+      // being an ordinary word, and what follows the slash is the rest of
+      // a path, so this form is held to an edge on the left alone.
+      if (d.includes("/")) dirs.add(d.split("/").slice(-2).join("/"));
+      else rootDirs.add(`${d}/`);
     }
   }
   const fileEdge = { before: `(?<!${NAME})`, after: String.raw`(?![\p{L}\p{N}_-])` };
@@ -432,7 +443,7 @@ function listsFrom({ models, removed, stays, left, stayingTemplates }) {
       4: new Set([...partners.keys(), ...rings.keys()]).size,
       5: filled.size,
       6: new Set(quoted).size + new Set(predicates).size,
-      7: new Set(fileNames).size + dirs.size,
+      7: new Set(fileNames).size + dirs.size + rootDirs.size,
     },
     names: anyOf(names),
     // An underscore may follow: foo_bar_id starts with foo_bar.
@@ -452,6 +463,7 @@ function listsFrom({ models, removed, stays, left, stayingTemplates }) {
     predicates: anyOf(predicates),
     files: anyOf(fileNames, fileEdge),
     dirs: anyOf(dirs, fileEdge),
+    rootDirs: anyOf(rootDirs, { before: fileEdge.before, after: "" }),
   };
 }
 
@@ -519,6 +531,7 @@ function scan(path, text, lists) {
   mark(lists.predicates, 6);
   mark(lists.files, 7);
   mark(lists.dirs, 7);
+  mark(lists.rootDirs, 7);
   return hits;
 }
 
@@ -538,6 +551,13 @@ function main() {
     return id;
   };
   const from = commit("--from", given.from);
+  // A branch name resolves too, and moves: see --from in the header.
+  if (!from.startsWith(given.from)) {
+    throw new Error(
+      `--from ${given.from} is not a commit id. It resolves to ${from}; give that, `
+        + "since a branch or a tag can name a different commit in another clone.",
+    );
+  }
   const to = commit("--to", given.to);
   const search = given.worktree ? null : given.search ? commit("--search", given.search) : to;
 
@@ -628,7 +648,10 @@ function main() {
     // replace a removed model starts out as one: say how many there are.
     // Through the shared listing, which names untracked files whatever
     // the working directory (check:git-listing).
-    untracked = uncommittedPaths(root).filter((p) => !tracked.has(p)).length;
+    // The listing also names a deletion that is staged, which is in
+    // neither set and is no file to add.
+    untracked = uncommittedPaths(root)
+      .filter((p) => !tracked.has(p) && existsSync(join(root, p))).length;
   } else {
     const tree = search === to ? atTo : search === from ? atFrom : treeOf(git, search);
     const paths = [...tree.keys()].filter((p) => !gone.has(p));

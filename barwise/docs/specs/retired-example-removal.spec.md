@@ -869,6 +869,20 @@ Found by the review of the finished change.
   files already there. The instruction now says to delete the directory
   first.
 
+A last `/code-review`, on the head that held those fixes, found five
+more in the script. None changes a count recorded for this change.
+
+- A removed directory that sat at the repository root was searched as
+  its name and a slash, and then required a word's edge after the slash,
+  so a path under it never matched. The edge is gone and a test holds it.
+- `--from` took a branch name, which the header says it must not. A
+  value that is not the start of the id it resolves to is refused.
+- `--worktree` counted a staged deletion as an untracked file.
+- Two gaps are stated in the script's header and not closed, since
+  closing either changes what the recorded runs searched for: a removed
+  directory named by its own name alone, and an objectifying entity type
+  named with a player of the fact type it objectifies.
+
 ## Risks and testing
 
 - **A check passes for the wrong reason.** A search matches nothing when
