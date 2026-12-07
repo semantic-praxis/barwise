@@ -883,6 +883,13 @@ more in the script. None changes a count recorded for this change.
   directory named by its own name alone, and an objectifying entity type
   named with a player of the fact type it objectifies.
 
+A third round, on that head, found five small points and none in the
+removal. One is fixed: `validate-examples.sh` expanded an empty array
+under `set -u`, which bash before 4.4 refuses, and the list of projects
+is empty until the replacement lands. The owner chose on 2026-12-07 to
+stop there, since each round's fixes had begun to supply the next
+round's findings (barwise-q93); the other four are barwise-ub2.
+
 ## Risks and testing
 
 - **A check passes for the wrong reason.** A search matches nothing when
