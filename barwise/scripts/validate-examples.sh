@@ -32,7 +32,9 @@ projects=(examples/**/*.orm-project.yaml)
 # Standalone models live outside the project directories.
 models=(examples/models/*.orm.yaml examples/transcripts/*.orm.yaml examples/getting-started/*.orm.yaml)
 
-targets=("${projects[@]}" "${models[@]}")
+# An empty array under `set -u` is an unbound variable before bash 4.4,
+# and `projects` is empty until the replacement example lands.
+targets=(${projects[@]+"${projects[@]}"} ${models[@]+"${models[@]}"})
 if [[ ${#targets[@]} -eq 0 ]]; then
   echo "error: no example models or projects found under examples/" >&2
   exit 1
