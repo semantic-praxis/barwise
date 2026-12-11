@@ -30,12 +30,18 @@ export interface ArtifactResolution {
 /**
  * Match a generated artifact path against a manifest's exports.
  *
- * Compares the artifact path against each export entry using absolute
- * path comparison.
+ * A relative path, the artifact's or an export entry's, is relative to
+ * `manifestDir`, the one directory both are about. Both are normalized
+ * and compared. Nothing here reads the process's working directory: it
+ * used to (`path.resolve` with one argument), so one manifest and one
+ * pair of arguments matched from one directory and not from another
+ * (barwise-dko; determinism-in-core decision 1). A caller holding a path
+ * relative to its own working directory makes it absolute first.
  *
  * @param manifest - The lineage manifest read from `manifestDir`
- * @param artifactPath - Absolute or relative path to a generated file
- * @param manifestDir - The directory the manifest was read from
+ * @param artifactPath - Path to a generated file, absolute or relative to `manifestDir`
+ * @param manifestDir - The directory the manifest was read from, absolute; a
+ *   relative one leaves relative paths relative, and they match nothing absolute
  * @returns Resolution if an export matches the artifact path, else undefined
  */
 export function resolveArtifactInManifest(
@@ -43,10 +49,10 @@ export function resolveArtifactInManifest(
   artifactPath: string,
   manifestDir: string,
 ): ArtifactResolution | undefined {
-  const absolutePath = path.resolve(artifactPath);
+  const target = inManifestDir(artifactPath, manifestDir);
 
   const match = manifest.exports.find(
-    (exp) => path.resolve(exp.artifact) === absolutePath,
+    (exp) => inManifestDir(exp.artifact, manifestDir) === target,
   );
   if (!match) {
     return undefined;
@@ -58,4 +64,9 @@ export function resolveArtifactInManifest(
     exportEntry: match,
     sources: match.sources,
   };
+}
+
+/** A path as the manifest's directory reads it, normalized; never the working directory's. */
+function inManifestDir(p: string, manifestDir: string): string {
+  return path.normalize(path.isAbsolute(p) ? p : path.join(manifestDir, p));
 }

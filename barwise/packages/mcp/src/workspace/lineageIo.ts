@@ -68,7 +68,7 @@ export function resolveArtifact(
   while (currentDir !== root) {
     const manifest = readManifest(currentDir);
     if (manifest) {
-      const resolution = resolveArtifactInManifest(manifest, artifactPath, currentDir);
+      const resolution = resolveArtifactInManifest(manifest, absolutePath, currentDir);
       if (resolution) {
         return resolution;
       }
