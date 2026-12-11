@@ -23,7 +23,7 @@ import {
   withConstraintSpecs,
 } from "@barwise/core/mapping";
 import { toPascalCase } from "../naming.js";
-import { avroFieldNames } from "./avroNames.js";
+import { avroFieldNames, avroRecordNames } from "./avroNames.js";
 import {
   type AvroField,
   type AvroSchema,
@@ -154,12 +154,14 @@ function injectDocAnnotations(
     const table = schema.tables.find((t) => t.name === tableName);
     return (table ? avroFieldNames(table).get(column) : undefined) ?? column;
   };
-  // Index annotations by PascalCase record name and record::column.
+  // A record may be renamed too (barwise-2oq).
+  const records = avroRecordNames(schema);
+  // Index annotations by record name and record::column.
   const recordAnnotations = new Map<string, ExportAnnotation[]>();
   const fieldAnnotations = new Map<string, ExportAnnotation[]>();
 
   for (const a of annotations) {
-    const recordName = toPascalCase(a.tableName);
+    const recordName = records.get(a.tableName) ?? toPascalCase(a.tableName);
 
     if (a.columnName) {
       const key = `${recordName}::${fieldOf(a.tableName, a.columnName)}`;

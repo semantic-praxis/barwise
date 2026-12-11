@@ -109,10 +109,11 @@ export function renderOpenApi(
   const schemas: Record<string, unknown> = {};
   const paths: Record<string, unknown> = {};
 
+  const names = componentNames(schema);
   for (const table of schema.tables) {
-    const schemaName = toPascalCase(table.name);
-    const example = examples.get(schemaName);
-    schemas[schemaName] = renderComponentSchema(table, example);
+    const schemaName = names.get(table.name)!;
+    const example = examples.get(toPascalCase(table.name));
+    schemas[schemaName] = renderComponentSchema(table, names, example);
 
     const resourcePath = `${basePath}${toKebabCase(table.name)}`;
     // The path's segments and the operations' parameters come from this one
@@ -145,6 +146,7 @@ export function openApiToJson(spec: OpenApiSpec): string {
 
 function renderComponentSchema(
   table: Table,
+  names: ReadonlyMap<string, string>,
   example?: Record<string, unknown>,
 ): Record<string, unknown> {
   const properties: Record<string, OpenApiPropertyType> = {};
@@ -163,7 +165,7 @@ function renderComponentSchema(
     if (refTable) {
       // FK column: use $ref to the referenced schema.
       const prop: OpenApiPropertyType = {
-        $ref: `#/components/schemas/${toPascalCase(refTable)}`,
+        $ref: `#/components/schemas/${names.get(refTable) ?? toPascalCase(refTable)}`,
       };
       properties[col.name] = prop;
     } else {
@@ -400,6 +402,29 @@ function normalizePath(path: string): string {
     path = path + "/";
   }
   return path;
+}
+
+/**
+ * A components key: letters, digits, `.`, `-` and `_` (OpenAPI 3.0,
+ * "Components Object"). A table named from a fact type's reading, such as
+ * a junction table imported from DDL, can carry a comma, and its PascalCase
+ * name was written as the key as is (barwise-2oq).
+ */
+const COMPONENT_NAME = /^[A-Za-z0-9.\-_]+$/;
+
+/**
+ * Each table's component schema name: its PascalCase name where OpenAPI
+ * accepts that as a key, and a repaired, distinct one where it does not.
+ * The exporter reads this to put a table's notes on its schema.
+ */
+export function componentNames(schema: RelationalSchema): Map<string, string> {
+  const pascal = schema.tables.map((t) => [t.name, toPascalCase(t.name)] as const);
+  const named = uniqueNames(
+    pascal.map(([, p]) => p),
+    (n) => COMPONENT_NAME.test(n),
+    (n) => n.replace(/[^A-Za-z0-9._-]/g, "_") || "_",
+  );
+  return new Map(pascal.map(([table, p]) => [table, named.get(p)!]));
 }
 
 /**
