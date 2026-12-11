@@ -166,8 +166,10 @@ describe("ExportAnnotationCollector", () => {
      * the value type plays (barwise-1009). Both are legal ORM and mean the
      * same thing for a binary; the export read only the first.
      */
-    function employeeStatus(placement: "value type" | "role" | "both" | "disagree"): OrmModel {
-      const onType = placement !== "role";
+    function employeeStatus(
+      placement: "value type" | "role" | "roleless" | "both" | "disagree",
+    ): OrmModel {
+      const onType = placement !== "role" && placement !== "roleless";
       const model = new ModelBuilder("Test")
         .withEntityType("Employee", { referenceMode: "employee_id" })
         .withValueType("Status", onType ? { valueConstraint: { values: ["active", "leave"] } } : {})
@@ -181,7 +183,8 @@ describe("ExportAnnotationCollector", () => {
         const ft = model.getFactTypeByName("Employee has Status")!;
         ft.addConstraint({
           type: "value_constraint",
-          roleId: ft.roles[1]!.id,
+          // A constraint with no role is on the binary's value role.
+          ...(placement === "roleless" ? {} : { roleId: ft.roles[1]!.id }),
           // Narrower than the value type's, so "both" shows which one is
           // read; "disagree" spells one value differently, as a transcript
           // extraction did in examples/transcripts/pii-redaction.orm.yaml.
@@ -205,6 +208,29 @@ describe("ExportAnnotationCollector", () => {
       expect(onType).toHaveLength(1);
       expect(onType[0]).toContain("['active', 'leave']");
       expect(acceptedValues(employeeStatus("role"))).toEqual(onType);
+      expect(acceptedValues(employeeStatus("roleless"))).toEqual(onType);
+    });
+
+    it("keeps the value type's values a range on the role admits", () => {
+      const model = new ModelBuilder("Test")
+        .withEntityType("Employee", { referenceMode: "employee_id" })
+        .withValueType("Grade", { valueConstraint: { values: ["1", "2", "3", "5"] } })
+        .withBinaryFactType("Employee has Grade", {
+          role1: { player: "Employee", name: "has" },
+          role2: { player: "Grade", name: "is of" },
+          uniqueness: "role1",
+        })
+        .build();
+      const ft = model.getFactTypeByName("Employee has Grade")!;
+      ft.addConstraint({
+        type: "value_constraint",
+        roleId: ft.roles[1]!.id,
+        values: [],
+        ranges: [{ min: "1", max: "3" }],
+      });
+      const notes = acceptedValues(model);
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toContain("['1', '2', '3']");
     });
 
     it("reads the role's narrower constraint when both carry one", () => {

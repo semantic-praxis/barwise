@@ -698,7 +698,7 @@ function valueColumnForUniqueness(
 }
 
 /** The role id of the value side of an entity-value binary, if any. */
-function valueRoleOf(ft: FactType, model: OrmModel): string | undefined {
+export function valueRoleOf(ft: FactType, model: OrmModel): string | undefined {
   if (ft.arity !== 2) return undefined;
   const valueRole = ft.roles.find(
     (r) => model.getObjectType(r.playerId)?.kind === "value",

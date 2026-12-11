@@ -16,6 +16,7 @@
  * WS3).
  */
 
+import { valueRoleOf } from "../mapping/constraintRouting.js";
 import type { Column, RelationalSchema, Table } from "../mapping/RelationalSchema.js";
 import { isValueConstraint, type ValueConstraint } from "../model/Constraint.js";
 import type { FactType } from "../model/FactType.js";
@@ -168,7 +169,7 @@ export function collectExportAnnotations(
       }
 
       // Value constraint available for accepted_values test.
-      const domain = valueRole === undefined ? undefined : valueDomainOf(valueRole);
+      const domain = valueRole === undefined ? undefined : valueDomainOf(valueRole, model);
       if (domain) {
         const vals = domain.values;
         annotations.push({
@@ -285,22 +286,35 @@ function findValueRoleFor(
 
 /**
  * The values a column's value role admits: a value constraint declared on
- * the role, one on its value type, or, when both are, the role's values
- * the value type's constraint also admits. Both placements are legal ORM
+ * the role, one on its value type, or, when both are, the enumerated
+ * values of each that the other admits. Both placements are legal ORM
  * and, for a binary, mean the same thing; reading only the value type's
  * dropped the role's without a word (barwise-1009). The DDL routing
  * already reads both, as two CHECKs a row must pass together
  * (`routeConstraints`), so the values both admit are what a column can
- * hold. The role's alone would list a value the value type refuses
- * whenever the two disagree, which a model can carry (barwise-1008).
+ * hold. Each side's enumeration is filtered by the other's whole domain,
+ * ranges included, so a range on one side keeps the other's values in
+ * it rather than emptying the list. A constraint with no role is read as
+ * the routing reads it: on the binary's value role (`valueRoleOf`).
+ * The result's ranges are left out: the note lists values only
+ * (barwise-jf1).
  */
-function valueDomainOf({ valueType, role, factType }: ValueRole): ValueConstraintDef | undefined {
+function valueDomainOf(
+  { valueType, role, factType }: ValueRole,
+  model: OrmModel,
+): ValueConstraintDef | undefined {
   const onRole = factType.internalConstraints.find(
-    (c): c is ValueConstraint => isValueConstraint(c) && c.roleId === role.id,
+    (c): c is ValueConstraint =>
+      isValueConstraint(c) && (c.roleId ?? valueRoleOf(factType, model)) === role.id,
   );
   const onType = valueType.valueConstraint;
   if (onRole === undefined) return onType;
   if (onType === undefined) return onRole;
   const admittedByType = valueDomainPredicate(onType);
-  return { values: onRole.values.filter(admittedByType), ranges: onRole.ranges };
+  const admittedByRole = valueDomainPredicate(onRole);
+  const values = [
+    ...onRole.values.filter(admittedByType),
+    ...onType.values.filter(admittedByRole),
+  ];
+  return { values: [...new Set(values)] };
 }
