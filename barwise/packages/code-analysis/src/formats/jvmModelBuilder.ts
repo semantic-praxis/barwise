@@ -11,6 +11,7 @@ import type { AnnotationConstraintContext, CodeContext } from "../types.js";
 import {
   hasIdentifierMember,
   identifierMember,
+  leftOutNames,
   skippedByName,
   skippedWarning,
   snakeIdName,
@@ -66,7 +67,12 @@ export function buildModelFromJvmContext(
     model.addObjectType({
       name: className,
       kind: "entity",
-      referenceMode: inferReferenceMode(className, typeDef?.members, context.annotations),
+      referenceMode: inferReferenceMode(
+        className,
+        typeDef?.members,
+        context.annotations,
+        typeDef?.filePath,
+      ),
     });
   }
 
@@ -90,7 +96,12 @@ export function buildModelFromJvmContext(
       model.addObjectType({
         name: type.name,
         kind: "entity",
-        referenceMode: inferReferenceMode(type.name, type.members, context.annotations),
+        referenceMode: inferReferenceMode(
+          type.name,
+          type.members,
+          context.annotations,
+          type.filePath,
+        ),
       });
     }
   }
@@ -178,10 +189,10 @@ export function buildModelFromJvmContext(
     }
   }
 
-  // A name skipped here can still have arrived since, as a value type or an enum,
-  // so the warning is built last and names only what the import left out.
+  // Built last: a skipped name the code also declares as an enum or a type
+  // alias may have arrived since as a value type, and is not left out.
   const skipWarning = skippedWarning(
-    skipped.filter((n) => !model.getObjectTypeByName(n)),
+    leftOutNames(skipped, context.types, (n) => model.getObjectTypeByName(n) !== undefined),
     "jvm",
   );
   if (skipWarning) warnings.push(skipWarning);
@@ -203,10 +214,15 @@ function inferReferenceMode(
   typeName: string,
   members: readonly string[] | undefined,
   annotations: readonly AnnotationConstraintContext[],
+  filePath: string | undefined,
 ): string {
-  // Check for @Id annotation on a field in this class
+  // Check for @Id annotation on a field in this class. The file is matched
+  // too when it is known, as in the non-entity rescue, so a same-named
+  // class elsewhere cannot lend its @Id field.
   const idAnnotation = annotations.find(
-    (a) => a.annotation === "Id" && a.className === typeName,
+    (a) =>
+      a.annotation === "Id" && a.className === typeName
+      && (filePath === undefined || a.filePath === filePath),
   );
   if (idAnnotation) {
     return idAnnotation.targetName;

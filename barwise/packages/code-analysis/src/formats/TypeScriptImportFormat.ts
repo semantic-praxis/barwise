@@ -18,6 +18,7 @@ import type { CodeContext, CodeImportOptions, LspSession, LspSessionProvider } f
 import {
   hasIdentifierMember,
   identifierMember,
+  leftOutNames,
   skippedByName,
   skippedWarning,
   snakeIdName,
@@ -217,10 +218,10 @@ function buildModelFromContext(
     }
   }
 
-  // A name skipped here can still have arrived since, as a value type or an enum,
-  // so the warning is built last and names only what the import left out.
+  // Built last: a skipped name the code also declares as an enum or a type
+  // alias may have arrived since as a value type, and is not left out.
   const skipWarning = skippedWarning(
-    skipped.filter((n) => !model.getObjectTypeByName(n)),
+    leftOutNames(skipped, context.types, (n) => model.getObjectTypeByName(n) !== undefined),
     "typescript",
   );
   if (skipWarning) warnings.push(skipWarning);

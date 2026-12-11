@@ -56,6 +56,11 @@ describe("identifierMember", () => {
     expect(identifierMember("Event", ["name"])).toBeUndefined();
   });
 
+  it("reads both snake spellings of a name with a run of capitals", () => {
+    expect(identifierMember("DTO", ["dto_id"])).toBe("dto_id");
+    expect(identifierMember("DTO", ["d_t_o_id"])).toBe("d_t_o_id");
+  });
+
   it("names the same snake field the reference-mode fallback does", () => {
     expect(snakeIdName("OrderItem")).toBe("order_item_id");
     expect(snakeIdName("Event")).toBe("event_id");

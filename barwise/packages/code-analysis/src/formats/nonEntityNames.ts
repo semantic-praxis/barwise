@@ -103,7 +103,11 @@ export function identifierMember(
 ): string | undefined {
   if (!members) return undefined;
   const camel = `${name.charAt(0).toLowerCase()}${name.slice(1)}Id`;
-  return ["id", camel, snakeIdName(name)].find((m) => members.includes(m));
+  // Two snake spellings, which differ only for a run of capitals: `dto_id`
+  // for `DTO` as a person writes it, and `d_t_o_id` as the reference-mode
+  // fallback spells it.
+  const wordSnake = `${name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase()}_id`;
+  return ["id", camel, wordSnake, snakeIdName(name)].find((m) => members.includes(m));
 }
 
 /** Whether the collected members name an identifier for the type. */
@@ -112,6 +116,23 @@ export function hasIdentifierMember(
   members: readonly string[] | undefined,
 ): boolean {
   return identifierMember(name, members) !== undefined;
+}
+
+/**
+ * The skipped names the warning still owes: all of them, except a name the
+ * code also declares as an enum or a type alias that the import added. A
+ * value type of that name made from anything else, such as a state field
+ * called `state`, is a different thing, so the skipped class stays named.
+ */
+export function leftOutNames(
+  skipped: readonly string[],
+  types: readonly { readonly name: string; readonly kind: string; }[],
+  present: (name: string) => boolean,
+): string[] {
+  return skipped.filter((n) =>
+    !(present(n)
+      && types.some((t) => t.name === n && (t.kind === "enum" || t.kind === "type_alias")))
+  );
 }
 
 /** The one warning naming every type an import skipped, or undefined. */

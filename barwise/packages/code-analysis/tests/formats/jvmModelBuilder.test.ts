@@ -398,6 +398,82 @@ describe("buildModelFromJvmContext: names on the non-entity list (barwise-tn4)",
     expect(warnings.some((w) => w.includes("non-entity"))).toBe(false);
   });
 
+  it("still names a skipped class when a same-named alias was not added", () => {
+    // A type alias with no members becomes nothing, so the class is still
+    // missing from the model and is named.
+    const warnings: string[] = [];
+    buildModelFromJvmContext(
+      emptyContext({
+        types: [
+          cls("Event", ["occurredAt"]),
+          {
+            name: "Event",
+            kind: "type_alias",
+            members: [],
+            filePath: "Event.kt",
+            startLine: 1,
+            sourceText: "typealias Event = String",
+          },
+        ],
+      }),
+      "Test",
+      warnings,
+    );
+
+    expect(warnings.some((w) => w.includes("non-entity: Event."))).toBe(true);
+  });
+
+  it("still names a skipped class when a state field makes a value type of its name", () => {
+    // A field called `state` becomes the value type State, which is not
+    // the skipped class State; the class's fields are gone, so it is named.
+    const warnings: string[] = [];
+    const model = buildModelFromJvmContext(
+      emptyContext({
+        types: [cls("State", ["loading"])],
+        stateTransitions: [
+          {
+            stateField: "state",
+            filePath: "Order.java",
+            startLine: 1,
+            endLine: 5,
+            sourceText: "switch (state) { ... }",
+            transitions: [{ from: "OPEN", to: "CLOSED" }],
+          },
+        ],
+      }),
+      "Test",
+      warnings,
+    );
+
+    expect(model.getObjectTypeByName("State")?.kind).toBe("value");
+    expect(warnings.some((w) => w.includes("non-entity: State."))).toBe(true);
+  });
+
+  it("does not read the reference mode from an @Id in another file", () => {
+    const warnings: string[] = [];
+    const model = buildModelFromJvmContext(
+      emptyContext({
+        types: [cls("Event", ["eventId"])],
+        annotations: [
+          {
+            targetName: "uuid",
+            targetKind: "field",
+            className: "Event",
+            annotation: "Id",
+            parameters: {},
+            filePath: "audit/Event.java",
+            line: 3,
+            sourceText: "@Id",
+          },
+        ],
+      }),
+      "Test",
+      warnings,
+    );
+
+    expect(model.getObjectTypeByName("Event")?.referenceMode).toBe("eventId");
+  });
+
   it("does not let an @Id in another file of the same class name keep a type", () => {
     const warnings: string[] = [];
     const model = buildModelFromJvmContext(

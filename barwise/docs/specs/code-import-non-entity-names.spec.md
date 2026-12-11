@@ -230,12 +230,21 @@ otherwise:
   test removed; the `<snake>_id` form removed; the JVM builder reading
   the TypeScript list. A comment-only control was not caught.
 - After code review. Both builders now read their reference mode from
-  `identifierMember` in `nonEntityNames.ts`, so the field that keeps a
-  listed type is the field its reference mode names; the `<snake>_id`
-  spelling moved there with it, unchanged. The warning is built last, so
-  a skipped name that a later step adds as a value type is not named as
-  left out. The JVM `@Id` rescue also matches the annotation's file, so
-  a same-named class elsewhere cannot keep a type. Each of these was
-  mutated and caught. The review's other finding, that member collection
-  reads method bodies, is older than this change and is noted on
-  barwise-34o.
+  `identifierMember` in `nonEntityNames.ts`, so a type kept by an
+  identifier member gets that member as its reference mode, unless a JVM
+  `@Id` in the same file names another field. `identifierMember` reads
+  both snake spellings, which differ only for a run of capitals: `dto_id`
+  for `DTO`, and `d_t_o_id` as the reference-mode fallback spells it. So
+  a `DTO` with a `dto_id` field now gets that field as its reference
+  mode, where it used to get `d_t_o_id`; the fallback for a type with no
+  such member is unchanged.
+- The warning is built last and leaves out a skipped name only when the
+  code also declares it as an enum or a type alias that the import
+  added. A value type of the same name made another way, such as `State`
+  from a state field, does not hide the skipped class.
+- The JVM `@Id` lookup matches the annotation's file as well as its class,
+  both in the rescue and in the reference mode, so a same-named class
+  elsewhere cannot keep a type or lend it a field.
+- Each of these was mutated and caught. The review's other finding, that
+  member collection reads method bodies, is older than this change and is
+  noted on barwise-34o.
