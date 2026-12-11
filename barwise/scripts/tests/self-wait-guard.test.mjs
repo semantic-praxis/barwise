@@ -73,12 +73,63 @@ const REFUSED = [
     `npm run ci:local > log & until ! pgrep -f "[c]i:local"; do sleep 10; done`,
     /\[c\]i:local/,
   ],
-  // Not a valid JavaScript regex, so it is judged as a literal.
+  // The shared heredoc helper read `<<<` as a heredoc and blanked the
+  // lines after it.
   [
-    "a pattern JavaScript cannot compile",
-    `until ! pgrep -f "ci(local"; do sleep 1; done`,
-    /ci\(local/,
+    "a loop after a here-string",
+    `grep -q ok <<< "ok"\nuntil ! pgrep -f ci:local; do sleep 1; done`,
+    /"ci:local"/,
   ],
+  [
+    "a loop after a quoted <<EOF",
+    `git commit -m "show cat <<EOF usage"\nuntil ! pgrep -f ci:local; do sleep 1; done`,
+    /"ci:local"/,
+  ],
+  // A redirection's pending target is cleared at the separator, so the
+  // program name in a process substitution is not dropped.
+  ["a process substitution", `diff <(pgrep -f ci:local) expected`, /"ci:local"/],
+  [
+    "a substitution in double quotes in a bash -c body",
+    `bash -c 'while [ -n "$(pgrep -f ci:local)" ]; do sleep 10; done'`,
+    /"ci:local"/,
+  ],
+  ["a setsid wrapper", `setsid pgrep -f vitest`, /"vitest"/],
+  ["a stdbuf wrapper", `stdbuf -o L pgrep -f vitest`, /"vitest"/],
+  ["a backtick substitution in double quotes", '[ -n "`pgrep -f ci:local`" ]', /"ci:local"/],
+  // The substitution ends at its own parenthesis, not a nested one's or an
+  // escaped one.
+  [
+    "a nested substitution in double quotes",
+    `x="$(echo $(date); pgrep -f ci:local)"`,
+    /"ci:local"/,
+  ],
+  ["an escaped parenthesis in a substitution", `x="$(echo \\); pgrep -f ci:local)"`, /"ci:local"/],
+  // A heredoc ends at its delimiter, quoted or tab-indented, and the lines
+  // after it are commands again.
+  [
+    "a loop after a quoted heredoc",
+    `cat <<'EOF'\nbody\nEOF\nuntil ! pgrep -f ci:local; do sleep 1; done`,
+    /"ci:local"/,
+  ],
+  [
+    "a loop after a tab-stripped heredoc",
+    `cat <<-EOF\n\tbody\n\tEOF\nuntil ! pgrep -f ci:local; do sleep 1; done`,
+    /"ci:local"/,
+  ],
+  // ERE's . crosses a newline; JavaScript's does only under the s flag.
+  [
+    "a pattern whose . crosses a newline",
+    `sh -c 'npm run gates\nsleep 1; pgrep -f "gates.sleep [1]"'`,
+    /"gates\.sleep \[1\]"/,
+  ],
+  // The shell's argv is the body with \$ already read as $; the raw text
+  // still has the backslash, so only the body matches.
+  [
+    "a pattern that matches only the de-quoted -c body",
+    `bash -c "echo \\$HOME; pgrep -f 'o [$]HOME;'"`,
+    /"o \[\$\]HOME;"/,
+  ],
+  ["pkill with a signal first", `pkill -9 -f vitest`, /"vitest"/],
   ["a second line", `echo start\nuntil ! pgrep -f ci:local; do sleep 1; done`, /"ci:local"/],
   [
     "a continued line",
@@ -139,6 +190,18 @@ const ALLOWED = [
     `git commit -F - <<'EOF'\nuntil ! pgrep -f "ci:local"; do sleep 10; done\nEOF`,
   ],
   ["a word that only contains pgrep", `mypgrep -f x`],
+  // pgrep rejects it too (exit 2), which ends the wait rather than holding it.
+  ["a pattern JavaScript cannot compile", `until ! pgrep -f "ci(local"; do sleep 1; done`],
+  // A single capital is an option with a value, not a signal; read as a
+  // signal, its value became the pattern.
+  ["pkill -P with the bracket form", `pkill -P 1234 -f "[c]i:local"`],
+  ["pkill -U with the bracket form", `pkill -U root -f "[c]i:local"`],
+  // -A leaves out the shell running pgrep.
+  ["-A, which leaves out ancestors", `sh -c 'until ! pgrep -Af ci:local; do sleep 1; done'`],
+  [
+    "a tab-stripped heredoc body",
+    `cat <<-EOF\n\tuntil ! pgrep -f "ci:local"; do sleep 10; done\n\tEOF`,
+  ],
 ];
 
 for (const [name, command] of ALLOWED) {

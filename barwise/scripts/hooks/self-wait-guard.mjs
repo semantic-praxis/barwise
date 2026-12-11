@@ -27,7 +27,10 @@
  * of a shell's `-c`, where the self-match is certain. The first version
  * searched raw text for `pgrep` after a separator or a quote, and review
  * found it refusing commit messages and missing a `-c` body that ended in
- * the pgrep; a small parser has fewer special cases than that search.
+ * the pgrep; a small parser has fewer special cases than that search. The
+ * parser reads heredocs itself, rather than through python-uv-rules'
+ * `withoutHeredocBodies`, because that regex also matches the `<<` of a
+ * here-string (`<<<`) and one inside quotes, and blanked every later line.
  *
  * Exit codes are Claude Code's hook contract: 0 runs the command, 2 blocks
  * it and hands stderr to the agent, and 1 is shown to the user without
@@ -35,20 +38,41 @@
  */
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { withoutHeredocBodies } from "../lib/python-uv-rules.mjs";
 
 /** A `$` and the character after it, when they start an expansion. */
 const EXPANSION = /^\$[A-Za-z_{(0-9@*#?$!-]/;
 
 /**
+ * The end of a `$(...)` whose body starts at `i`: the index of its
+ * closing parenthesis, skipping quoted text and nested parentheses.
+ */
+function closeParen(text, i) {
+  let depth = 1;
+  for (; i < text.length; i++) {
+    const c = text[i];
+    if (c === "\\") i++;
+    else if (c === "'") i = text.indexOf("'", i + 1) < 0 ? text.length : text.indexOf("'", i + 1);
+    else if (c === '"') {
+      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === "\\") i++;
+    } else if (c === "(") depth++;
+    else if (c === ")" && --depth === 0) return i;
+  }
+  return text.length;
+}
+
+/**
  * Words and separators, as a shell reads them. A word is `{ value,
  * expands }` with its quotes resolved; a separator is the string "|".
- * `(`, `)` and a backtick separate too, so the command in `$(...)` or
- * backticks is read as one (the `$` stays behind as an expansion). A redirection's target is dropped, and a `#` at a
- * word's start runs to the end of the line.
+ * `(`, `)` and a backtick separate too, so the command in an unquoted
+ * `$(...)` or backticks is read as one (the `$` stays behind as an
+ * expansion). A command substitution inside double quotes stays part of
+ * its word, and its body goes to `subs` to be read on its own. A
+ * redirection's target is dropped, a heredoc's body lines are skipped,
+ * and a `#` at a word's start runs to the end of the line.
  */
-export function tokenize(text) {
+export function tokenize(text, subs = []) {
   const out = [];
+  const heredocs = [];
   let value = "";
   let started = false;
   let expands = false;
@@ -79,7 +103,22 @@ export function tokenize(text) {
       let j = i + 1;
       for (; j < text.length && text[j] !== '"'; j++) {
         if (text[j] === "\\" && /["\\$\x60]/.test(text[j + 1] ?? "")) j++;
-        else if (EXPANSION.test(text.slice(j, j + 2)) || text[j] === "\x60") expands = true;
+        else if (text.startsWith("$(", j)) {
+          const close = closeParen(text, j + 2);
+          subs.push(text.slice(j + 2, close));
+          value += text.slice(j, close + 1);
+          expands = true;
+          j = close;
+          continue;
+        } else if (text[j] === "\x60") {
+          const close = text.indexOf("\x60", j + 1);
+          const stop = close < 0 ? text.length : close;
+          subs.push(text.slice(j + 1, stop));
+          value += text.slice(j, stop + 1);
+          expands = true;
+          j = stop;
+          continue;
+        } else if (EXPANSION.test(text.slice(j, j + 2))) expands = true;
         value += text[j];
       }
       i = j;
@@ -90,13 +129,22 @@ export function tokenize(text) {
       started = true;
     } else if (/[;&|()\n\x60]/.test(c)) {
       end();
+      dropNext = false;
       out.push("|");
+      if (c === "\n") i = skipHeredocBodies(text, i, heredocs);
     } else if (c === "<" || c === ">") {
       // A file descriptor before the operator (`2>`) is part of it.
       if (/^\d+$/.test(value)) started = false;
       end();
-      while (/[<>&|]/.test(text[i + 1] ?? "")) i++;
-      dropNext = true;
+      let op = c;
+      while (/[<>&|-]/.test(text[i + 1] ?? "") && !(text[i + 1] === "-" && op !== "<<")) {
+        op += text[++i];
+      }
+      if (op === "<<" || op === "<<-") {
+        const read = readDelimiter(text, i + 1);
+        heredocs.push({ word: read.word, tabs: op === "<<-" });
+        i = read.end - 1;
+      } else dropNext = true;
     } else if (c === "#" && !started) {
       while (i + 1 < text.length && text[i + 1] !== "\n") i++;
     } else if (c === " " || c === "\t") {
@@ -108,6 +156,39 @@ export function tokenize(text) {
   }
   end();
   return out;
+}
+
+/** A heredoc's delimiter word after `<<`, with its quotes removed. */
+function readDelimiter(text, i) {
+  while (text[i] === " " || text[i] === "\t") i++;
+  let word = "";
+  for (; i < text.length && !/[\s;&|()<>]/.test(text[i]); i++) {
+    if (text[i] === "'" || text[i] === '"') {
+      const close = text.indexOf(text[i], i + 1);
+      const stop = close < 0 ? text.length : close;
+      word += text.slice(i + 1, stop);
+      i = stop;
+    } else if (text[i] === "\\") word += text[++i] ?? "";
+    else word += text[i];
+  }
+  return { word, end: i };
+}
+
+/**
+ * After the newline at `i`, skip the body lines of each heredoc opened on
+ * the line it ends; returns the index of the last newline skipped.
+ */
+function skipHeredocBodies(text, i, heredocs) {
+  while (heredocs.length > 0) {
+    const { word, tabs } = heredocs.shift();
+    for (;;) {
+      const next = text.indexOf("\n", i + 1);
+      const line = text.slice(i + 1, next < 0 ? text.length : next);
+      i = next < 0 ? text.length : next;
+      if ((tabs ? line.replace(/^\t+/, "") : line) === word || next < 0) break;
+    }
+  }
+  return i;
 }
 
 /** Simple commands: the runs of words between separators. */
@@ -144,6 +225,8 @@ const WRAPPERS = {
   sudo: { values: ["-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-T", "-U"], operands: 0 },
   nice: { values: ["-n", "--adjustment"], operands: 0 },
   xargs: { values: ["-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s"], operands: 0 },
+  setsid: { values: [], operands: 0 },
+  stdbuf: { values: ["-i", "-o", "-e"], operands: 0 },
 };
 
 /** A command's words from its program name on, past keywords, assignments and wrappers. */
@@ -208,8 +291,9 @@ export function parseCall(tool, args) {
       long.add(name);
       if (LONG_VALUE.has(name) && !a.includes("=")) i++;
     } else if (a.startsWith("-") && a.length > 1) {
-      // pkill takes a signal as -9, -TERM or -SIGKILL.
-      if (tool === "pkill" && /^-(\d+|[A-Z]+)$/.test(a)) continue;
+      // pkill takes a signal first, as -9, -TERM or -SIGKILL. A single
+      // capital (-P, -U) is an option with a value, not a signal.
+      if (tool === "pkill" && i === 0 && /^-(\d+|[A-Z]{2,})$/.test(a)) continue;
       for (let k = 1; k < a.length; k++) {
         letters.add(a[k]);
         if (SHORT_VALUE.has(a[k])) {
@@ -239,25 +323,36 @@ function commandBody(args) {
   return null;
 }
 
-/** Whether `pattern` (an ERE, read as a JavaScript regex) matches `text`. */
-function matches(pattern, text, ignoreCase) {
+/**
+ * Whether `pattern` (an ERE, read as a JavaScript regex) matches any of
+ * `subjects`. The `s` flag lets `.` cross a newline, as it does in ERE.
+ * A pattern JavaScript cannot compile is not judged: those are patterns
+ * pgrep rejects too (`ci(local`, `*ci`), and a pgrep that exits 2 ends
+ * the wait rather than holding it.
+ */
+function matches(pattern, subjects, ignoreCase) {
+  let re;
   try {
-    return new RegExp(pattern, ignoreCase ? "i" : "").test(text);
+    re = new RegExp(pattern, ignoreCase ? "is" : "s");
   } catch {
-    return ignoreCase
-      ? text.toLowerCase().includes(pattern.toLowerCase())
-      : text.includes(pattern);
+    return false;
   }
+  return subjects.some((s) => re.test(s));
 }
 
-/** Adds to `out` each self-matching call in `text`, judged against `whole`. */
-function scan(text, whole, out, depth) {
-  for (const words of commands(tokenize(text))) {
+/**
+ * Adds to `out` each self-matching call in `text`. `subjects` are the
+ * texts that can be a process's arguments here: the whole command, and
+ * the body of each enclosing `-c`, whose quotes the shell has removed.
+ */
+function scan(text, subjects, out, depth) {
+  const subs = [];
+  for (const words of commands(tokenize(text, subs))) {
     const [name, ...args] = program(words);
     const tool = name?.value.split("/").at(-1);
     if (SHELLS.has(tool) && depth < 3) {
       const body = commandBody(args);
-      if (body !== null) scan(body, whole, out, depth + 1);
+      if (body !== null) scan(body, [...subjects, body], out, depth + 1);
       continue;
     }
     if (tool !== "pgrep" && tool !== "pkill") continue;
@@ -266,16 +361,21 @@ function scan(text, whole, out, depth) {
     if (!(letters.has("f") || long.has("--full")) || pattern === undefined) continue;
     if (letters.has("x") || long.has("--exact")) continue;
     if (letters.has("v") || long.has("--inverse")) continue;
+    // -A leaves out pgrep's ancestors, and the shell running it is one.
+    if (letters.has("A") || long.has("--ignore-ancestors")) continue;
     if (pattern.expands) continue;
     const ignoreCase = letters.has("i") || long.has("--ignore-case");
-    if (matches(pattern.value, whole, ignoreCase)) out.push({ tool, pattern: pattern.value });
+    if (matches(pattern.value, subjects, ignoreCase)) out.push({ tool, pattern: pattern.value });
   }
+  // A substitution inside double quotes runs in a subshell of this one,
+  // which has the same arguments.
+  if (depth < 3) { for (const sub of subs) scan(sub, subjects, out, depth + 1); }
 }
 
 /** Each self-matching pgrep or pkill in a command: `{ tool, pattern }`. */
 export function selfMatches(command) {
   const out = [];
-  scan(withoutHeredocBodies(command), command, out, 0);
+  scan(command, [command], out, 0);
   return out;
 }
 
@@ -299,6 +399,7 @@ function message({ tool, pattern }) {
     + "    `while kill -0 $pid 2>/dev/null; do sleep 10; done`;\n"
     + '  - poll a line the job writes when it ends: `(job; echo "exit $?" >> log) &`,\n'
     + '    then `until grep -q "^exit" log; do sleep 10; done`;\n'
+    + "  - `pgrep -A` (where `pgrep --help` lists it) leaves out the shell running it;\n"
     + `  - ${BRACKET}`;
 }
 

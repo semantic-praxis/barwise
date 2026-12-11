@@ -59,22 +59,30 @@ In scope:
 - When `pgrep` or `pkill` is the program a simple command runs, after
   any shell keywords (`!`, `{`, `until`, `while`, `if`, `elif`,
   `then`, `do`, `else`, `time`, `exec`, `command`, `nohup`),
-  assignments, and the wrappers `timeout`, `env`, `sudo`, `nice` and
-  `xargs` with their options, the hook shall judge it. A simple command
+  assignments, and the wrappers `timeout`, `env`, `sudo`, `nice`,
+  `xargs`, `setsid` and `stdbuf` with their options, the hook shall judge it. A simple command
   ends at an unquoted `;`, `&`, `|`, `(`, `)`, backtick or newline,
   so the command inside `$(...)` is one.
 - When a simple command runs `sh`, `bash`, `dash`, `zsh` or `ksh` with
   an option cluster holding `c` (`-c`, `-lc`, `-o pipefail -c`), the
   hook shall read the `-c` body as commands too, since that is where
-  the self-match is certain. Any other quoted string is one word and
-  shall not be read as commands: a commit message or a `--grep` that
-  mentions `until ! pgrep -f x` is prose.
+  the self-match is certain, and shall judge the pattern against that
+  body as well as the whole command, since the shell's arguments are
+  the body with its quotes removed. A `$(...)` or backtick substitution
+  inside double quotes runs as a command too, and shall be read. Any
+  other quoted string is one word and shall not be read as commands: a
+  commit message or a `--grep` that mentions `until ! pgrep -f x` is
+  prose.
 - When the command holds a heredoc, the hook shall not read its body,
-  using `withoutHeredocBodies` from `scripts/lib/python-uv-rules.mjs`.
+  and shall read the lines after its delimiter (quoted, or tab-indented
+  after `<<-`) as commands again. A here-string (`<<<`) is not a heredoc.
 - When the pattern holds a shell expansion (`$x`, `${x}`, `$(...)`, a
   backtick), the hook shall let the command run, since the text does
   not show the value. When the pattern is not a valid JavaScript regular
-  expression, the hook shall judge it as a literal substring.
+  expression, the hook shall let it run: pgrep rejects those patterns
+  too (`ci(local`, `*ci`, measured with procps-ng 4.0.4) and exits 2,
+  which ends a wait. When the call has `-A` (`--ignore-ancestors`), the
+  hook shall let it run, since the shell running pgrep is an ancestor.
 - When the hook cannot read its input, it shall exit 1 and say so, as
   `python-uv-guard` does: Claude Code shows exit 1 without blocking,
   and blocking every command on a harness change would be worse than
@@ -115,11 +123,13 @@ It reads the command the way a shell does, in four small parts:
    (to a depth of three), or judge a `pgrep` or `pkill` call: `-f` or
    `--full` present, `-x` and `-v` absent, a first operand with no
    expansion, and that operand, as a regex (case-insensitive under
-   `-i`), matching the whole raw command.
+   `-i`, with `.` crossing newlines as in ERE), matching the whole raw
+   command or an enclosing `-c` body. Substitutions found inside double
+   quotes are scanned the same way.
 
-Heredoc bodies are dropped first with `withoutHeredocBodies` from
-`scripts/lib/python-uv-rules.mjs`, the one helper shared with
-`python-uv-guard`.
+`tokenize` reads heredocs itself. The shared `withoutHeredocBodies` in
+`scripts/lib/python-uv-rules.mjs` matches the `<<` of a here-string and
+a `<<EOF` inside quotes, and blanked every later line.
 
 ## Alternatives considered
 
@@ -161,11 +171,12 @@ paragraph.
   `[[:alpha:]]` is still valid JavaScript and may be judged wrongly. A
   wrong judgment costs one refusal or one miss.
 - **Prose.** A quoted string is one word, so prose is never read as
-  commands, whatever it says. The cost is on the other side: a `pgrep`
-  inside a double-quoted `"$(...)"` is part of a word and is not seen.
+  commands, whatever it says, except a substitution inside double
+  quotes, which the shell runs.
 - **Missed forms.** A pattern built in a variable, a `pgrep` inside a
-  script file the command runs, a `$(...)` inside double quotes, and
-  `$'...'` quoting are not seen.
+  script file the command runs, a shell fed its script by a heredoc
+  (`bash <<EOF`), `env -S`, `flock` and `watch` (which never exits, so
+  it is not a wait a session runs), and `$'...'` quoting are not seen.
 - Tests, driven as Claude Code drives the hook (JSON on stdin, verdict
   in the exit code). Refused: the CLAUDE.md example; `while pgrep -f`;
   `x=$(pgrep -f y)`; `timeout 5 pgrep -f`; `sh -c '...'`; `timeout
@@ -177,7 +188,7 @@ paragraph.
   bracket cannot rescue. Allowed: the bracket form alone; a pid wait;
   `pgrep` without `-f`; `-xf` and `-vf`; a pattern in a variable; a
   mid-sentence mention; a heredoc body; prose in a commit message,
-  a multi-line message and inline code. 53 tests in all, each review
+  a multi-line message and inline code. 71 tests in all, each review
   finding among them. Unreadable input exits 1. Each
   refusal branch gets a mutation run with `scripts/mutate.mjs`.
 
@@ -202,7 +213,18 @@ harness's choice; the guard is correct either way.
 - The account of when the warning was written now agrees in all three
   places: CLAUDE.md said it was written after the first occurrence, and
   this spec and the hook's header said after the second.
-- Mutations (`scripts/mutate.mjs`), 33 of 33 caught on the final code,
+- The parser's own review found seven more: `pkill -P 1234` read `-P`
+  as a signal and `1234` as the pattern; the shared heredoc helper
+  blanked the lines after a here-string; a process substitution lost its
+  program name to a pending redirection target; `"$(pgrep ...)"` was
+  not read; `setsid` and `stdbuf` were not wrappers; the literal
+  fallback refused patterns pgrep itself rejects; and the pattern was
+  matched only against the raw text, not the `-c` body the shell's
+  arguments hold, and without ERE's newline-crossing `.`. Each is fixed
+  and tested. An eighth, that `--logpidfile` takes a value, is not so:
+  `pgrep --help` (procps-ng 4.0.4) lists `-L, --logpidfile` with none.
+  Reading that help also found `-A`, which the hook now allows.
+- Mutations (`scripts/mutate.mjs`), 33 of 33 caught on the first parser,
   one per branch of the four parts: quoting, escapes, expansions,
   separators, the file descriptor and target of a redirection, comments,
   each keyword class, assignments, wrapper values and operands, `--`,
@@ -210,7 +232,13 @@ harness's choice; the guard is correct either way.
   `-o`, the recursion, `-x`, `-v`, `-i`, `--full`, heredocs, the
   `pkill` message, the literal fallback, a full program path, and
   unreadable input. Six of them first survived and got the tests that
-  now catch them. A comment-only control was not caught.
+  now catch them. After the second review, 17 more, one per new branch
+  (nested and escaped parentheses, both kinds of quoted substitution,
+  the separator clearing a redirection, heredoc skipping, quoted and
+  tab-indented delimiters, the here-string, the signal rule, `setsid`,
+  `stdbuf`, `-A`, the `s` flag, the compile failure, the `-c` body as
+  a subject, the substitution scan), all caught; five first survived
+  and got tests. A comment-only control was not caught.
 - The hook runs in sessions that load the repository's
   `.claude/settings.json`. A session started outside the repository,
   as the one that wrote this was, does not load it, so the 2026-12-11
