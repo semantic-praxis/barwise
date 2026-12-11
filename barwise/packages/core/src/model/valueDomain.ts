@@ -280,10 +280,11 @@ export function mintValueOfType(
  * deliberately partial policy as `dataTypeAdmits`, because a true here is
  * reported as an error. The enumeration is decided by `dataTypeAdmits`
  * itself, so an unchecked type (text, date, ...) admits every entry and
- * is never reported. A range is decided only for the numeric types over
- * numeric bounds: an integer type over a range holding no whole number,
- * or any numeric type over an interval with no point in it. A range
- * whose bounds do not parse as numbers compares lexically
+ * is never reported. A range is decided for the numeric types over
+ * numeric bounds -- an integer type over a range holding no whole number,
+ * or any numeric type over an interval with no point in it -- and for
+ * boolean over two plain numerals (`booleanRangeAdmitsNothing`). A
+ * range whose bounds do not parse as numbers compares lexically
  * (`valueInRange`), and which numerals fall inside it is not a question
  * this answers, so such a range counts as possibly admitting.
  */
@@ -336,8 +337,8 @@ const PLAIN_NUMERAL = /^[+-]?\d+(\.\d+)?$/;
  * fall above the upper bound; or with whitespace, which in ASCII sorts
  * below all of those, so they fall below the lower bound, and outside
  * ASCII (a no-break space, which `trim` also removes) sorts above them.
- * Either way they are out,
- * and the range admits something exactly when 0 or 1 lies in it.
+ * Either way they are out, and the range admits something exactly when
+ * 0 or 1 lies in it.
  *
  * An open end is not decided: "true" sorts above "5", so a boolean over
  * "at least 5" admits it, and that answer belongs to `valueInRange`,
