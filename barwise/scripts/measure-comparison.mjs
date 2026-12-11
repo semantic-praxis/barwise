@@ -6,7 +6,7 @@
  *                                       model, npm build and release bundle
  *   bundles   [--no-build]              R2: vscode and CLI bundle sizes
  *   malformed [--json] [--format 3.0]   D2 (and effect-adoption S4): how the
- *                                       loader reports malformed object
+ *             [--no-build]              loader reports malformed object
  *                                       types, fact types and constraints;
  *                                       --format 3.0 scores the 3.0 cases
  *                                       (effect-adoption 1r)
@@ -39,9 +39,15 @@
  *
  * Builds that feed a measurement run with `--force`: a cached rebuild
  * after a revert once left the vscode bundle holding reverted code
- * (barwise-r7j).
+ * (barwise-r7j). `malformed` builds core the same way: it read a core dist
+ * older than its source, and filed the reading under HEAD (barwise-jfs).
+ * `malformed` and `heldout` (which never builds in the tree it scores)
+ * record a hash of the core build they read, `.tsbuildinfo`'s, beside the
+ * commit, and refuse a core that has none. `startup`, `bundles` and
+ * `corpus` record no build yet (barwise-sqc).
  */
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -80,6 +86,7 @@ const CLI_BUNDLE = join(BARWISE, "packages/cli/dist/bundle/index.cjs");
 const REFERENCE_MODEL = join(BARWISE, "examples/models/learning-design.orm.yaml");
 const MALFORMED_DIR = join(BARWISE, "packages/core/tests/fixtures/malformed");
 const COUNT_HOOK = join(BARWISE, "scripts/lib/module-count-hook.mjs");
+const CORE_DIST = join(BARWISE, "packages/core/dist");
 /** G4: the limit, and why -- about where a wait starts to break a train of thought. */
 const LIMIT_MS = 1000;
 /** The tree's own compiler: a reading taken with another tree's tsc is not this tree's. */
@@ -161,6 +168,27 @@ function environment() {
     node: process.version,
     cpu: cpus()[0]?.model ?? "unknown",
     cpus: cpus().length,
+  };
+}
+
+/**
+ * Which build of core a reading ran against. tsc rewrites `.tsbuildinfo`
+ * with a version for every source it compiled, so its hash names the build;
+ * HEAD names only the tree, and an mtime misses a deleted source
+ * (barwise-jfs). A dist with no `.tsbuildinfo` was not written by tsc's
+ * build, so nothing ties it to one, and the reading is refused.
+ */
+function coreBuild(dist, builtByThisRun) {
+  const info = join(dist, ".tsbuildinfo");
+  if (!existsSync(info)) {
+    refuse(
+      `${dist} has no .tsbuildinfo, so nothing says which build of core it holds; `
+        + "rebuild it with npm run build.",
+    );
+  }
+  return {
+    built: builtByThisRun ? "by this run" : "before this run",
+    tsbuildinfo: createHash("sha256").update(readFileSync(info)).digest("hex"),
   };
 }
 
@@ -352,18 +380,35 @@ async function malformed(args) {
   if (!dir) refuse(`--format ${format}: one of ${Object.keys(MALFORMED_SETS).join(", ")}.`);
   const manifestPath = join(dir, "cases.json");
   if (!existsSync(manifestPath)) refuse(`${manifestPath} is missing.`);
-  let loader;
-  try {
-    const core = await import("@barwise/core");
-    loader = new core.OrmYamlSerializer();
-  } catch (error) {
-    refuse(`@barwise/core could not be loaded (build it first): ${error.message.split("\n")[0]}`);
-  }
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const { cases } = manifest;
   // The fixtures say what they are written in; the flag only picks the set.
   const version = manifest.orm_version ?? "2.0";
   if (version !== format) refuse(`${manifestPath} states orm_version ${version}, not ${format}.`);
+  const build = !args.includes("--no-build");
+  if (build) {
+    run("npx", [
+      "turbo",
+      "run",
+      "build",
+      "--filter=@barwise/core",
+      "--force",
+      "--output-logs=errors-only",
+    ]);
+  }
+  // Imported by path, so the dist measured is the one whose build is recorded.
+  let loader;
+  try {
+    const core = await import(pathToFileURL(join(CORE_DIST, "index.js")).href);
+    loader = new core.OrmYamlSerializer();
+  } catch (error) {
+    refuse(
+      `@barwise/core could not be loaded (build it first, or drop --no-build): ${
+        error.message.split("\n")[0]
+      }`,
+    );
+  }
+  const core = coreBuild(CORE_DIST, build);
   const read = (file) => readFileSync(join(dir, file), "utf8");
   let results;
   let all;
@@ -383,7 +428,9 @@ async function malformed(args) {
 
   if (args.includes("--json")) {
     process.stdout.write(
-      `${JSON.stringify({ environment: environment(), format, results, combined }, null, 2)}\n`,
+      `${
+        JSON.stringify({ environment: environment(), core, format, results, combined }, null, 2)
+      }\n`,
     );
     return 0;
   }
@@ -398,6 +445,11 @@ async function malformed(args) {
   };
   for (const r of results) process.stdout.write(`${r.file.padEnd(40)} ${one(r)}\n`);
   process.stdout.write(`${"combined (every case in one file)".padEnd(40)} ${one(combined)}\n`);
+  if (!build) {
+    process.stdout.write(
+      `core built before this run, .tsbuildinfo ${core.tsbuildinfo.slice(0, 12)}\n`,
+    );
+  }
   return 0;
 }
 
@@ -561,6 +613,7 @@ async function heldout(args) {
   } catch (error) {
     refuse(`could not load the run's built core: ${error?.message ?? error}`);
   }
+  const build = coreBuild(dist, false);
   // The file schema the generated cases are derived from: this checkout's,
   // fixed when the task was grounded, not the run's, which the run could edit.
   // Found from this script's own path, not REPO_ROOT: that follows the
@@ -587,7 +640,13 @@ async function heldout(args) {
 
   const failed = cases.filter((c) => !c.ok).length;
   process.stdout.write(
-    `${JSON.stringify({ task, path, passed: cases.length - failed, failed, cases }, null, 2)}\n`,
+    `${
+      JSON.stringify(
+        { task, path, core: build, passed: cases.length - failed, failed, cases },
+        null,
+        2,
+      )
+    }\n`,
   );
   return failed === 0 ? 0 : 1;
 }
@@ -1118,4 +1177,6 @@ const commands = {
 if (!commands[command]) {
   refuse(`unknown subcommand ${command ?? "(none)"}; one of ${Object.keys(commands).join(", ")}.`);
 }
-process.exit(await commands[command](rest));
+// exitCode, not exit(): stdout to a pipe is written asynchronously, and
+// exit() cut `malformed --json` off partway through its 146 KB of output.
+process.exitCode = await commands[command](rest);
