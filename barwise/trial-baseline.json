@@ -287,13 +287,6 @@
       "issue": "barwise-j82",
       "class": "verbalize-parity"
     },
-    "C05/small/1/import:scheduling-kotlin": {
-      "severity": "S1",
-      "class": "kotlin-importer-empty",
-      "issue": "barwise-dyq",
-      "note": "The Kotlin importer returns an empty model for data classes and sealed classes with constructor properties, exit 0, no warning naming a class (barwise-dyq).",
-      "detail": "exit 0 but 20 of 20 expected names are absent from the model and 20 of them are not mentioned on stderr (100% silently dropped)"
-    },
     "C05/small/1/model-roundtrip:dbt": {
       "severity": "S1",
       "class": "dbt-roundtrip",
@@ -693,13 +686,6 @@
       "issue": "barwise-j82",
       "class": "verbalize-parity"
     },
-    "C11/small/1/import:backend-kotlin": {
-      "severity": "S1",
-      "class": "kotlin-importer-empty",
-      "issue": "barwise-dyq",
-      "note": "The Kotlin importer returns an empty model for data classes and sealed classes with constructor properties, exit 0, no warning naming a class (barwise-dyq).",
-      "detail": "exit 0 but 20 of 20 expected names are absent from the model and 18 of them are not mentioned on stderr (100% silently dropped)"
-    },
     "C11/small/1/model-roundtrip-validate:norma": {
       "severity": "S1",
       "class": "roundtrip-norma-mandatory-violation",
@@ -769,13 +755,6 @@
       "issue": "barwise-nkn",
       "note": "Edit distance to acceptance on a dbt project. Nothing is declared not_expressible for dbt: a singular test is SQL, so even a ring constraint can be stated (PR #575 review). What remains are checks the round trip does not carry: rings, multi-column uniqueness, warn-severity rules, subtypes, relationship roles, composite-key ternaries (barwise-nkn).",
       "detail": "1 of 5 persona checks fail: Your model does not yet carry the relationship this rule guards (no fact type matching \"FunnelStep precedes FunnelStep\"), so it cannot rule out: Rules out: a acyclic ring violation among FunnelStep instances -- e.g. {FunnelStep=FunnelStep#1, FunnelStep=FunnelStep#2}; {Fun"
-    },
-    "C11/small/6/acceptance:founding-engineer:backend-kotlin": {
-      "severity": "S5",
-      "class": "acceptance-edit-distance-kotlin",
-      "issue": "barwise-dyq",
-      "note": "Edit distance to acceptance on a Kotlin repo: the persona's checks fail because the Kotlin importer returned an empty model (barwise-dyq). A consequence row; closes with that importer issue.",
-      "detail": "5 of 6 persona checks fail: The model has no object type named \"Tenant\".; The model has no object type named \"Event\".; The model has no object type named \"VerifiedUser\".; The model has no fact type connecting \"Event\" and \"Session\"."
     },
     "C11/small/6/parity:verbalize": {
       "severity": "S1",

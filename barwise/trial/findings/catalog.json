@@ -85,14 +85,6 @@
       "note": "Reading barwise's own NORMA export back yields a model that fails barwise's own validation with population/mandatory-violation. The cause is the lost `sample: true` flag: NORMA has no seat for a sample instance, so the populations come back significant, their instances enter the object universe, and every mandatory role they must play reports a violation (barwise-oph). Restoring only that flag takes the round-tripped model from 49 errors to 0."
     },
     {
-      "id": "kotlin-importer-empty",
-      "issue": "barwise-dyq",
-      "severity": "S1",
-      "step": "^import:",
-      "importer": "kotlin",
-      "note": "The Kotlin importer returns an empty model for data classes and sealed classes with constructor properties, exit 0, no warning naming a class (barwise-dyq)."
-    },
-    {
       "id": "merge-rename-structural-error",
       "issue": "barwise-nqd",
       "severity": "S3",
@@ -119,13 +111,6 @@
       "severity": "S5",
       "step": "^acceptance:.*:(?!kernel).*-dbt$",
       "note": "Edit distance to acceptance on a dbt project. Nothing is declared not_expressible for dbt: a singular test is SQL, so even a ring constraint can be stated (PR #575 review). What remains are checks the round trip does not carry: rings, multi-column uniqueness, warn-severity rules, subtypes, relationship roles, composite-key ternaries (barwise-nkn)."
-    },
-    {
-      "id": "acceptance-edit-distance-kotlin",
-      "issue": "barwise-dyq",
-      "severity": "S5",
-      "step": "^acceptance:.*:(?!kernel).*-kotlin$",
-      "note": "Edit distance to acceptance on a Kotlin repo: the persona's checks fail because the Kotlin importer returned an empty model (barwise-dyq). A consequence row; closes with that importer issue."
     },
     {
       "id": "acceptance-edit-distance-norma",

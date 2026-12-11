@@ -48,6 +48,7 @@ export type {
   SymbolInformation,
   SymbolReference,
   TypeDefinitionContext,
+  TypedProperty,
   ValidationContext,
 } from "./types.js";
 export { SymbolKind } from "./types.js";
