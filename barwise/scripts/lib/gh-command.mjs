@@ -12,12 +12,21 @@
  *
  * What the parser does not see is part of its contract, because both
  * hooks pass a command in which it finds no `gh` call: a wrapper it does
- * not know (`timeout`, `env -C`), a compound command, a substitution
- * inside double quotes or inside an argument, and `gh` reached through
- * `eval`, `xargs`, a variable, an alias or a function. The list itself is
- * owned by pr-open-guard.test.mjs ("the stated limits"), which runs each
- * form; it is not restated here, so there is one copy to keep true
- * (barwise-hig is the defect behind the substitution forms).
+ * not know (`timeout`, `env -C`), a compound command, and `gh` reached
+ * through `eval`, `xargs`, a variable, an alias or a function. The list
+ * itself is owned by pr-open-guard.test.mjs ("the stated limits"), which
+ * runs each form; it is not restated here, so there is one copy to keep
+ * true.
+ *
+ * A substitution, `$( )`, backticks or an unquoted `<( )` or `>( )`, is
+ * read twice: as commands of its own, wherever it sits, and as part of the
+ * word around it, where it stands as `SUBSTITUTION`, so the words after it
+ * stay in the call. A placeholder and not its source text, because the
+ * text can hold a `/` or a `?` that a hook's path pattern would misread.
+ * Until barwise-hig (2026-12-11) a substitution ended the segment it sat
+ * in: one inside double quotes hid its `gh` call, and one inside an
+ * argument cut the call short. The parser can throw on a command nested
+ * deeply enough to exhaust the stack; each hook refuses when it does.
  */
 import { spawnSync } from "node:child_process";
 
@@ -46,9 +55,77 @@ function withoutHeredocBodies(command) {
   return out.join("\n");
 }
 
+/** What a substitution reads as inside a word. */
+export const SUBSTITUTION = "$(...)";
+
+/** Index of the backtick closing one opened before `from`, or -1. */
+function backtickEnd(command, from) {
+  for (let i = from; i < command.length; i++) {
+    if (command[i] === "\\") i++;
+    else if (command[i] === "`") return i;
+  }
+  return -1;
+}
+
+/**
+ * Index of the `)` closing a `$(` opened just before `from`, or -1 when
+ * the command ends first. Quotes inside start fresh, as the shell reads
+ * them; a bare `(` must be closed first, a `case` pattern's `)` closes
+ * nothing before its `esac`, and a comment runs to the end of its line.
+ */
+function substitutionEnd(command, from) {
+  let depth = 0;
+  let cases = 0;
+  let quote = null;
+  // A comment starts where a word does; a reserved word only where a
+  // command does, so `echo case` opens no case.
+  const starts = (i) => i === from || /[\s;&|()]/.test(command[i - 1]);
+  const commandStarts = (i) => {
+    const before = command.slice(from, i).trimEnd();
+    return before === "" || /(?:[;&|({\n]|(?:^|\s)(?:then|do|else))$/.test(before);
+  };
+  const keyword = (i, k) =>
+    commandStarts(i) && command.startsWith(k, i) && !/\w/.test(command[i + k.length] ?? "");
+  for (let i = from; i < command.length; i++) {
+    const c = command[i];
+    if (quote === "'") {
+      if (c === "'") quote = null;
+      continue;
+    }
+    if (c === "\\") {
+      i++;
+      continue;
+    }
+    if (quote === null && c === "#" && starts(i)) {
+      const nl = command.indexOf("\n", i);
+      if (nl < 0) return -1;
+      i = nl;
+    } else if (quote === null && keyword(i, "case")) {
+      cases++;
+      i += 3;
+    } else if (quote === null && keyword(i, "esac")) {
+      cases = Math.max(0, cases - 1);
+      i += 3;
+    } else if (command.startsWith("$(", i) || c === "`") {
+      const end = c === "`" ? backtickEnd(command, i + 1) : substitutionEnd(command, i + 2);
+      if (end < 0) return -1;
+      i = end;
+    } else if (quote === '"') {
+      if (c === '"') quote = null;
+    } else if (c === "'" || c === '"') quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")" && cases === 0) {
+      if (depth === 0) return i;
+      depth--;
+    }
+  }
+  return -1;
+}
+
 /** Words of a shell command, split into command segments at unquoted operators. */
 function segments(command) {
   const out = [[]];
+  const inner = [];
   let word = null;
   let quote = null;
   const flush = () => {
@@ -64,10 +141,22 @@ function segments(command) {
     if (quote === "'") {
       if (c === "'") quote = null;
       else word += c;
-    } else if ((c === "`" || command.startsWith("$(", i)) && quote !== "'") {
-      // A substitution runs its own command, wherever it sits.
-      cut();
-      if (c === "$") i++;
+    } else if (
+      c === "`" || command.startsWith("$(", i)
+      || (quote === null && /^[<>]\(/.test(command.slice(i, i + 2)))
+    ) {
+      // A substitution runs its own command, wherever it sits, and is part
+      // of the word around it; an unclosed one runs to the end. In
+      // backticks a backslash escapes `$`, a backtick and itself, and a
+      // double quote too when the backticks sit in double quotes.
+      const open = c === "`" ? i + 1 : i + 2;
+      const end = c === "`" ? backtickEnd(command, open) : substitutionEnd(command, open);
+      const stop = end < 0 ? command.length : end;
+      const body = command.slice(open, stop);
+      const escaped = quote === '"' ? /\\([$`\\"])/g : /\\([$`\\])/g;
+      inner.push(...segments(c === "`" ? body.replace(escaped, "$1") : body));
+      word = (word ?? "") + SUBSTITUTION;
+      i = stop;
     } else if (quote === '"') {
       if (c === '"') quote = null;
       else if (c === "\\" && i + 1 < command.length) word += command[++i];
@@ -83,7 +172,7 @@ function segments(command) {
     else word = (word ?? "") + c;
   }
   flush();
-  return out.filter((s) => s.length);
+  return [...out, ...inner].filter((s) => s.length);
 }
 
 /** `gh` argument lists in a command, looking through env prefixes and `bash -c`. */

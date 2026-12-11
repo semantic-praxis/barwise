@@ -269,6 +269,15 @@ session takes by default; it is not a boundary against a command built
 to get around it, any more than the record is against a session that
 writes it by hand.
 
+Since 2026-12-11 (barwise-hig) the parser reads a substitution, and an
+unquoted `<( )` or `>( )`, as commands of its own and keeps a
+placeholder for it in the word around it, so the two substitution forms
+above are seen and refused, by this guard and by `merge-guard`, and
+`pr-open-guard.test.mjs` tests them as guarded. A `pulls` path may have
+the placeholder in place of owner and repo, since a substitution there
+may expand to both. A command nested too deeply for the parser to read
+is refused.
+
 ## How does the owner open one without review? (resolved: an `Opened-without-review:` line in the body)
 
 When the owner says to open a pull request without the review, the

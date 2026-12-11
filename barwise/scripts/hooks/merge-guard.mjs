@@ -85,7 +85,15 @@ function attempts(input) {
   }
   if (input.tool_name !== "Bash" || typeof ti.command !== "string") return [];
   const found = [];
-  for (const args of ghCalls(ti.command)) {
+  let calls;
+  try {
+    calls = ghCalls(ti.command);
+  } catch (e) {
+    block(
+      `the command could not be read for a gh call (${e.message}), so it cannot be told from a merge`,
+    );
+  }
+  for (const args of calls) {
     const { words, at } = subcommand(args);
     if (words[0] === "api" && words[1] === "graphql") {
       if (args.some((a) => /mergePullRequest|enablePullRequestAutoMerge/.test(a))) {
@@ -121,7 +129,9 @@ function attempts(input) {
         auto: rest.includes("--auto"),
       });
     } else if (words[0] === "api") {
-      const path = words.slice(1).find((w) => /pulls\/\d+\/merge\/?$/.test(w));
+      // Any number, a substitution included: one the hook cannot read is a
+      // pull request it cannot name, which it refuses below.
+      const path = words.slice(1).find((w) => /pulls\/[^/]+\/merge\/?$/.test(w));
       if (!path) continue;
       // Without PUT or a body, `gh api .../merge` is the is-merged GET.
       const put = /^put$/i.test(flagValue(args, ["--method", "-X"]) ?? "");

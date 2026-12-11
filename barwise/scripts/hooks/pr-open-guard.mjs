@@ -34,7 +34,13 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { checkBase, exitBase, SESSION_ID } from "../lib/exit-log.mjs";
-import { flagValue, ghCalls, repoFromRemote, subcommand } from "../lib/gh-command.mjs";
+import {
+  flagValue,
+  ghCalls,
+  repoFromRemote,
+  subcommand,
+  SUBSTITUTION,
+} from "../lib/gh-command.mjs";
 import {
   appendReview,
   CHECKLIST,
@@ -52,6 +58,7 @@ import {
  * harness's own timeout was not measured.
  */
 const REMOTE_MS = 15_000;
+const SUB = SUBSTITUTION.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const OVERRIDE = "Opened-without-review:";
 const LITERAL_FORM = [
   "  gh pr create --repo <owner>/<repo> --head <branch> [--base <branch>]",
@@ -182,7 +189,15 @@ function asksForHelp(rest) {
  * null.
  */
 function parserSees(command) {
-  for (const args of ghCalls(command)) {
+  let calls;
+  try {
+    calls = ghCalls(command);
+  } catch (e) {
+    refuse(
+      `the command could not be read for a gh call (${e.message}), so it cannot be told from an opening`,
+    );
+  }
+  for (const args of calls) {
     const { words, at } = subcommand(args);
     if (words[0] === "pr" && (words[1] === "create" || words[1] === "new")) {
       if (!asksForHelp(args.slice(at[1] + 1))) return "opening";
@@ -193,8 +208,10 @@ function parserSees(command) {
       if (args.some((a) => /query=@/.test(a) || /^--input(=|$)/.test(a))) return "unreadable";
     } else if (words[0] === "api") {
       // The endpoint, with or without a leading slash, a host before it or a
-      // query after it.
-      const pulls = /(?:^|\/)repos\/[^/]+\/[^/]+\/pulls\/?(?:\?.*)?$/;
+      // query after it. A substitution may stand for owner and repo at once.
+      const pulls = new RegExp(
+        String.raw`(?:^|/)repos/(?:[^/?]+/[^/?]+|[^/?]*${SUB}[^/?]*)/pulls/?(?:\?.*)?$`,
+      );
       if (!words.slice(1).some((w) => pulls.test(w))) continue;
       // gh sends POST once a field or an input is given; a bare path, or
       // an explicit GET, lists. Every spelling counts: `-f k=v`, `-fk=v`,
