@@ -9,6 +9,7 @@ import type { JSX } from "react";
  */
 import type { ModelSummary } from "@barwise/diagram";
 import { useMemo, useState } from "react";
+import { type SectionDef, treeSections } from "./treeSections";
 
 export interface ModelTreeProps {
   readonly summary: ModelSummary | null;
@@ -18,48 +19,15 @@ export interface ModelTreeProps {
   readonly onSelect: (id: string) => void;
 }
 
-interface SectionDef {
-  readonly key: string;
-  readonly title: string;
-  readonly items: ReadonlyArray<{ id: string; label: string; badge?: string; }>;
-}
-
 export function ModelTree(props: ModelTreeProps): JSX.Element {
   const { summary, selectedId, visibleIds, onSelect } = props;
   const [filter, setFilter] = useState("");
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
 
-  const sections = useMemo((): SectionDef[] => {
-    if (!summary) return [];
-    return [
-      {
-        key: "object-types",
-        title: "Object Types",
-        items: summary.objectTypes.map((ot) => ({
-          id: ot.id,
-          label: ot.name,
-          badge: ot.kind === "entity" ? "E" : "V",
-        })),
-      },
-      {
-        key: "fact-types",
-        title: "Fact Types",
-        items: summary.factTypes.map((ft) => ({
-          id: ft.id,
-          label: ft.name,
-          ...(ft.constraints.length > 0 && { badge: String(ft.constraints.length) }),
-        })),
-      },
-      {
-        key: "subtypes",
-        title: "Subtypes",
-        items: summary.subtypes.map((sf) => ({
-          id: sf.id,
-          label: `${sf.subtypeName} is a ${sf.supertypeName}`,
-        })),
-      },
-    ];
-  }, [summary]);
+  const sections = useMemo(
+    (): SectionDef[] => (summary ? treeSections(summary) : []),
+    [summary],
+  );
 
   if (!summary) {
     return <div className="tree-empty">Loading model…</div>;

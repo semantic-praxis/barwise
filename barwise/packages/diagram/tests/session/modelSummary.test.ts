@@ -6,7 +6,7 @@ import { OrmModel } from "@barwise/core";
 import { describe, expect, it } from "vitest";
 import { ModelBuilder } from "../../../core/tests/helpers/ModelBuilder.js";
 import { buildModelSummary } from "../../src/session/modelSummary.js";
-import { roomsFile } from "../fixtures/rooms.js";
+import { rooms, roomsFile } from "../fixtures/rooms.js";
 
 function orderModel() {
   return new ModelBuilder("Orders")
@@ -172,5 +172,22 @@ describe("model summary across fact types", () => {
         "ft-nr": ["c-key"],
       });
     }
+  });
+});
+
+describe("model summary: constraints touching no fact type (barwise-f2r)", () => {
+  it("carries a constraint none of whose roles resolves, by what it names", () => {
+    const model = rooms([{ id: "c-gone", type: "exclusion", roleIds: ["r-gone", "r-lost"] }]);
+    const summary = buildModelSummary(model);
+    expect(summary.unattachedConstraints).toEqual([
+      { id: "c-gone", type: "exclusion", references: ["r-gone", "r-lost"] },
+    ]);
+    // In no fact type's list, which is why the summary carries it at all.
+    expect(summary.factTypes.flatMap((ft) => ft.constraints.map((c) => c.id)))
+      .not.toContain("c-gone");
+  });
+
+  it("carries none when every constraint touches a fact type", () => {
+    expect(buildModelSummary(rooms()).unattachedConstraints).toEqual([]);
   });
 });
