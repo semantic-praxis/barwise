@@ -12,7 +12,8 @@ barwise/packages/cli/tests/docs/gettingStartedDocs.test.ts,
 barwise/trial/loss-sets/ddl.json,
 barwise/trial/loss-sets/dbt.json,
 barwise/trial/loss-sets/norma.json,
-barwise/trial/loss-sets/openapi.json
+barwise/trial/loss-sets/openapi.json,
+barwise/trial/
 
 `docs/IMPORT_EXPORT.md` shall state the import and export capability of
 every format in the `FormatDescriptor` registry, and nothing that is not
@@ -25,9 +26,10 @@ they disagree.
 ## Principle
 
 Explicit over implicit, applied to documentation that other artifacts
-cite. The guide is the authority three trial loss sets name in their
-`$comment`, so a format it omits, or a loss it does not state, becomes a
-loss the trial grades as a defect, or a defect it grades as expected.
+cite. The guide is the authority two trial loss sets (`norma.json`,
+`openapi.json`) name in their `$comment`, so a format it omits, or a
+loss it does not state, becomes a loss the trial grades as a defect, or a
+defect it grades as expected.
 The registry is already the authority on which formats exist
 (`docs/adr/connector-packages.md`); the guide should be checked against
 it rather than maintained beside it by hand.
@@ -63,19 +65,31 @@ Also observed:
   export takes `--dialect` with seven values
   (`core/src/sql/types.ts`, `SQL_DIALECTS`) and routes each constraint
   category to a native clause, an informational clause or a comment by a
-  per-dialect profile (`core/src/mapping/dialectCapabilities.ts`).
-  Neither the guide nor `docs/CLI.md`'s `export` section mentions
-  `--dialect`.
+  per-dialect profile (`core/src/mapping/dialectCapabilities.ts`); with
+  no `--dialect` it routes as `ansi` (`DdlExportFormat`). The guide does
+  not mention the flag, and `docs/CLI.md`'s `export` options list omits
+  it, though its prose says DDL "spills them per dialect".
 - The NORMA import section rates it `high` and "nearly lossless". Two
   open trial findings contradict that for a round trip: constraints
   re-homed and definitions dropped (barwise-ro8), and the population
-  sample flag dropped (barwise-oph).
+  sample flag dropped (barwise-oph). Its Limitations list also says
+  value ranges and open bounds are not yet imported, "tracked in
+  `barwise-5t9.1`"; that issue is closed, and `norma.json` repeats the
+  claim from the guide.
+- The NORMA import section has no `**Format name**:` line; the other
+  existing sections do.
 - `docs/CLI.md`'s `import model` section lists `--format
-  <ddl|openapi|norma|ossie>`; the command's own help derives the list
-  from the registry (barwise-867) and accepts every registered importer.
-- The four transcript flags the issue names (`--samples`,
-  `--alternatives`, `--trail`) and export's `--domain` are documented in
-  `docs/CLI.md`; the guide names none of them.
+  <ddl|openapi|norma|ossie>`. The command's help lists every registered
+  importer (barwise-867), but the command refuses one with no text
+  parser: it runs `ddl`, `openapi`, `norma`, `ossie` and `sql`, and
+  refuses `dbt`, `typescript`, `java` and `kotlin` ("does not support
+  text input"), which have their own `import` subcommands. The CLI.md
+  list leaves out `sql`.
+- The three transcript flags the issue names (`--samples`,
+  `--alternatives`, `--trail`) are not in `docs/CLI.md`'s
+  `import transcript` options list; `--trail` appears once in passing.
+  Export's `--domain`, the fourth, is documented there. The guide names
+  none of them.
 - Exporters' losses are stated only in part: the "Exports" preamble
   names what the relational exports leave unreported about keys, and
   each export section names constraints it reports. No section states
@@ -100,12 +114,20 @@ In scope:
   each dialect's routing of primary key, foreign key, UNIQUE and CHECK.
 - The NORMA import section shall replace "nearly lossless" with what is
   known: the import reads NORMA's own constructs deterministically, and
-  a round trip from `.orm.yaml` loses what barwise-ro8 and barwise-oph
-  name.
+  a round trip from `.orm.yaml` currently loses what barwise-ro8 and
+  barwise-oph name. Its Limitations list shall be checked against the
+  tracker, starting with the closed barwise-5t9.1 line.
+- The guide shall keep two kinds of loss apart in its wording: a
+  **documented loss**, which the format cannot carry by design, and a
+  **known open defect**, named with its tracker issue, which a fix is
+  expected to remove.
 - Each exporter's section shall state what a round trip through it
-  drops (Workstream 2).
-- The three loss sets that cite the guide, and `ddl.json` and
-  `dbt.json`, shall be re-derived from it (Workstream 3).
+  drops, in those two kinds (Workstream 2).
+- `norma.json` and `openapi.json`, which cite the guide, shall be
+  re-derived from its documented losses only, never from a known open
+  defect (Workstream 3). `ddl.json` and `dbt.json` keep their own
+  sources (specs and source files) and are checked for agreement with
+  the guide only.
 
 Out of scope: changing any importer or exporter; moving documentation
 into `FormatDescriptor`; MCP and VS Code wording (`docs/MCP.md` carries
@@ -113,13 +135,13 @@ its own tool descriptions).
 
 ## Inventory
 
-| Module                                      | Current state                                        | Verdict                                                     |
-| ------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------- |
-| `docs/IMPORT_EXPORT.md`                     | 6-row matrix, 7 sections, transcript as a format row | rewritten matrix; 6 new sections; dialect table; NORMA text |
-| `docs/CLI.md`                               | `import model --format` lists 4 formats; no dialect  | names the registry as the list; `export --dialect` added    |
-| `+cli/tests/docs/importExportDocs.test.ts`  | (new)                                                | the drift test                                              |
-| `cli/tests/docs/gettingStartedDocs.test.ts` | checks `barwise` invocations in 9 docs               | adds `IMPORT_EXPORT.md` to that list                        |
-| `trial/loss-sets/*.json`                    | derived from the old guide                           | re-derived (Workstream 3)                                   |
+| Module                                      | Current state                                        | Verdict                                                   |
+| ------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------- |
+| `docs/IMPORT_EXPORT.md`                     | 6-row matrix, 7 sections, transcript as a format row | rewritten matrix; new sections; dialect table; NORMA text |
+| `docs/CLI.md`                               | `import model --format` lists 4 formats; no dialect  | 5 formats; `export --dialect`; 3 transcript flags         |
+| `+cli/tests/docs/importExportDocs.test.ts`  | (new)                                                | the drift test                                            |
+| `cli/tests/docs/gettingStartedDocs.test.ts` | checks `barwise` invocations in 9 docs               | adds `IMPORT_EXPORT.md` to that list                      |
+| `trial/loss-sets/*.json`                    | derived from the old guide                           | re-derived (Workstream 3)                                 |
 
 ## Target architecture
 
@@ -163,14 +185,19 @@ functions; `core` cannot see the connectors.
 
 ### 1. Every registered format, its sections, the DDL dialects, and the test
 
-The matrix, the six missing sections (import: `sql`, `dbt`, `ossie`,
-`typescript`, `java`, `kotlin`; export: `norma`, `ossie`), transcript
-under its own heading, the DDL dialect table, the NORMA confidence text,
-the two `docs/CLI.md` corrections, the drift test, and
-`IMPORT_EXPORT.md` added to the getting-started invocation check. The
-new sections state what each format consumes or produces and how to run
-it, citing the spec or `docs/CLI.md` section that has the detail; their
-limitations are Workstream 2's.
+The matrix; the missing sections (import: `sql`, `dbt`, `ossie`, and
+`typescript`, `java` and `kotlin` in one section or three per Open
+decision 2; export: `norma`, `ossie`); a `**Format name**: `norma`` line
+in the existing NORMA import section; transcript under its own heading;
+the DDL dialect table with its default; the NORMA confidence text and its
+Limitations list checked against the tracker; the `docs/CLI.md`
+corrections (`import model`'s five formats, with the four directory
+formats pointed to their own subcommands; `export --dialect`; the three
+transcript flags); the drift test; and `IMPORT_EXPORT.md` added to the
+getting-started invocation check. The new sections state what each
+format consumes or produces and how to run it, citing the spec or
+`docs/CLI.md` section that has the detail; their limitations are
+Workstream 2's.
 
 ### 2. What each format drops
 
@@ -181,10 +208,14 @@ shows it.
 
 ### 3. Loss sets and re-grading
 
-Re-derive `trial/loss-sets/{ddl,dbt,norma,openapi}.json` from the
-rewritten guide, and re-grade barwise-dnm, barwise-ro8, barwise-a0h and
-barwise-vsp: a delta graded as an importer defect may become an export
-loss the guide now states, which stays a defect of a different kind.
+Re-derive `trial/loss-sets/norma.json` and `openapi.json` from the
+guide's documented losses, and check `ddl.json` and `dbt.json` against
+it. An `allowed` entry may not rest on a known open defect: a test in the
+trial lane fails when an entry's justification cites an open bug. Then
+re-grade barwise-dnm, barwise-ro8, barwise-oph, barwise-a0h and
+barwise-vsp: a delta graded as an importer defect may turn out to be an
+export loss the guide now states, which stays a defect of a different
+kind. (barwise-bvl, the dbt importer finding the issue names, is closed.)
 
 ## API and migration impact
 
