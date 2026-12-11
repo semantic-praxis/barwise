@@ -172,13 +172,20 @@ export class RelationalMapper {
       // provably gone is the narrowing above: `ot` is an `EntityType`
       // here, whose `referenceMode` is a `string`.
       const pkColName = preferred ? toSnake(preferred.valuePlayer.name) : ot.referenceMode;
+      // A reference mode whose value type a binary names types the key
+      // from that binary, so the binary is spent the same way a
+      // preferred one is: mapped again in phase 2 it was a second copy
+      // of the key, `has_employee_id_employee_id` beside `employee_id`
+      // (barwise-1074).
+      const refKey = preferred ? undefined : referenceModeKey(ot, model);
       const { sourceRoleId, ...pkType } = preferred
         ? {
           ...keyTypeOf(preferred.valuePlayer.dataType, strategy),
           sourceRoleId: preferred.entityRole.id,
         }
-        : referenceModePkType(ot, model, strategy);
-      if (preferred && !absorbing) identifyingFactTypeIds.add(preferred.factType.id);
+        : referenceModePkType(ot, refKey, strategy);
+      const keyFactType = preferred?.factType ?? refKey?.factType;
+      if (keyFactType && !absorbing) identifyingFactTypeIds.add(keyFactType.id);
 
       settling.set(ot.id, {
         name: toSnake(ot.name),
@@ -429,11 +436,13 @@ export class RelationalMapper {
       nullable: !isMandatory,
       sourceRoleId: entityRole.id,
       defaultValue: valuePlayer.defaultValue,
-      // The entity-side role name, so "Patient has MedicalRecordNumber"
-      // over an entity already keyed on medical_record_number gives
+      // The entity-side role name, for a value type whose name a column
+      // of this table already has: "Patient has MedicalRecordNumber"
+      // beside a medical_record_number column gives
       // has_medical_record_number rather than a doubled mouthful. Two
       // fact types can share a role name, and the numeric tail in
-      // pushColumn covers that.
+      // pushColumn covers that. The binary that typed the key never gets
+      // here (barwise-1074), so this is not how a key avoids its own name.
     }, `${toSnake(entityRole.name)}_${toSnake(valuePlayer.name)}`);
   }
 
@@ -1033,10 +1042,9 @@ function strategyToSqlType(strategy: PreferredIdentifierStrategy | undefined): s
  */
 function referenceModePkType(
   ot: EntityType,
-  model: OrmModel,
+  key: ReturnType<typeof referenceModeKey>,
   strategy: PreferredIdentifierStrategy | undefined,
 ): SqlType & { readonly sourceRoleId?: string; } {
-  const key = referenceModeKey(ot, model);
   if (!key) return keyTypeOf(undefined, strategy);
   // The entity's role, as a preferred binary records it, so the key
   // column traces to the value type that typed it -- the annotations
