@@ -37,7 +37,16 @@
  * at the same moment would see the planted rows.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scriptTestEnv } from "./lib/script-test-env.mjs";
@@ -46,6 +55,16 @@ import { REPO_ROOT } from "./lib/tracked.mjs";
 
 const REFUSED = 2;
 const FAILED = 1;
+
+// Every file's temporary directories go under one directory, removed when
+// this run exits, however it exits short of a kill. The tests make hundreds
+// of them, and the ones that run ci-local over a fixture leave its log
+// directory behind on purpose, since a failing ci:local keeps its logs: a
+// session's disk allowance filled with about 10,800 such directories and the
+// pre-push check failed with ENOSPC (barwise-64k). TMPDIR reaches every
+// program a test starts that does not replace the environment outright.
+const RUN_TMPDIR = mkdtempSync(join(tmpdir(), "barwise-scripts-"));
+process.on("exit", () => rmSync(RUN_TMPDIR, { recursive: true, force: true }));
 
 const TESTS_DIR = resolve(REPO_ROOT, "barwise", "scripts", "tests");
 // The reporter is code beside this script, found from here; only its output
@@ -96,7 +115,7 @@ function testFiles() {
  */
 function runFile(file) {
   return new Promise((resolveRun) => {
-    const env = scriptTestEnv();
+    const env = { ...scriptTestEnv(), TMPDIR: RUN_TMPDIR };
     const started = Date.now();
     // A second reporter writes what ran, test by test, for check:adr-tests
     // (docs/specs/executable-adrs.spec.md, WS2). Each reporter is paired

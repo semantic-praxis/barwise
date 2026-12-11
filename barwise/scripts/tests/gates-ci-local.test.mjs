@@ -11,6 +11,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -1110,6 +1111,39 @@ test("run-script-tests counts correctly despite a reporter forced through NODE_O
     assert.match(r.stdout, /every count matching the manifest/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("run-script-tests gives every file one temporary directory, and removes it at the end", () => {
+  // Tests make temporary directories and leave them; a session's disk
+  // allowance filled with about 10,800 (barwise-64k). The fixture test
+  // leaves one, and records where its TMPDIR pointed.
+  const seen = "seen-tmpdir.txt";
+  const LEAVES_ONE = 'import { test } from "node:test";\n'
+    + 'import { mkdtempSync, writeFileSync } from "node:fs";\n'
+    + 'import { tmpdir } from "node:os";\nimport { join } from "node:path";\n'
+    + `test("leaves a directory", () => {\n`
+    + `  mkdtempSync(join(tmpdir(), "left-"));\n`
+    + `  writeFileSync(${JSON.stringify(seen)}, tmpdir());\n});\n`;
+  const dir = testRunRepo({ "a.test.mjs": LEAVES_ONE }, { "a.test.mjs": 1 });
+  const parent = mkdtempSync(join(tmpdir(), "barwise-runtmp-"));
+  try {
+    const r = spawnSync(process.execPath, [join(SCRIPTS, "run-script-tests.mjs")], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, TMPDIR: parent },
+    });
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+    const used = readFileSync(join(dir, "barwise", seen), "utf8");
+    assert.ok(used.startsWith(join(parent, "barwise-scripts-")), used);
+    assert.deepEqual(
+      readdirSync(parent),
+      [],
+      "the run's directory, and what the test left in it, are gone",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(parent, { recursive: true, force: true });
   }
 });
 
