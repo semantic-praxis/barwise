@@ -88,14 +88,11 @@ export async function runCli(args: string[]): Promise<RunResult> {
     const program = await createProgram(version, commandNameIn(args));
     await program.parseAsync(["node", "barwise", ...args]);
   } catch (err) {
-    // A thrown CommanderError carries its exit code; anything else is 1.
-    const exitErr = err as { exitCode?: number; code?: string; };
-    if (
-      exitErr.code === "commander.helpDisplayed"
-      || exitErr.code === "commander.version"
-    ) {
-      // Help and version are not errors.
-    } else if (exitErr.exitCode !== undefined) {
+    // A thrown CommanderError carries its exit code, 0 for help and
+    // version; anything else is 1. Help and version used to be read as 0
+    // by their codes, which would hide an override that sent them to 2.
+    const exitErr = err as { exitCode?: number; };
+    if (exitErr.exitCode !== undefined) {
       process.exitCode = exitErr.exitCode;
     } else {
       process.exitCode = 1;

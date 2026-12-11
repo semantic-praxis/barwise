@@ -39,6 +39,8 @@ describe("a rejected command line exits 2", () => {
     ["a missing required option", ["import", "batch", "/dev/null"], /required option/],
     ["an unknown command", ["bogus"], /unknown command 'bogus'/],
     ["a command group with no subcommand", ["lineage"], /Usage: barwise lineage/],
+    ["no command at all", [], /Usage: barwise/],
+    ["help for an unknown command", ["help", "bogus"], /Usage: barwise/],
     ["the --api-key refusal", ["review", "/dev/null", "--api-key", "k"], /--api-key was removed/],
   ];
 

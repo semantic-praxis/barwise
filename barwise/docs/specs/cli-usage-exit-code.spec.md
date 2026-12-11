@@ -10,6 +10,7 @@ barwise/packages/cli/src/index.ts,
 barwise/packages/cli/src/bundle-entry.ts,
 barwise/packages/cli/src/commands/apiKeyFlag.ts,
 barwise/packages/cli/src/commands/rename.ts,
+barwise/packages/cli/CLAUDE.md,
 barwise/packages/cli/tests/workspace/run.ts,
 barwise/packages/cli/tests/commands/apiKeyFlag.test.ts,
 barwise/packages/cli/tests/commands/import.test.ts,
@@ -106,7 +107,8 @@ own.
 // Walking the finished tree reaches a command added with addCommand(),
 // which commander's own inheritance (command() only) would miss.
 const usage = (err: CommanderError): never => {
-  throw err.exitCode === 0 ? err : new CommanderError(2, err.code, err.message);
+  if (err.exitCode !== 0) err.exitCode = 2;
+  throw err;
 };
 const all = (c: Command): Command[] => [c, ...c.commands.flatMap(all)];
 for (const c of all(program)) c.exitOverride(usage);
@@ -230,8 +232,22 @@ as `bootRegistration.test.ts` does.
   unknown option, as the bin entry loads it), and `dist/index.js` as a
   child process. The bundle case is in `releaseBundle.test.ts`.
 - Mutations, each caught: the walk cut to the root alone; every error
-  passed through unchanged; 1 in place of 2; `index.ts`'s catch setting
+  passed through unchanged; every error sent to 2, help and version
+  included; `index.ts`'s catch setting
   1; `bundle-entry.ts` without its catch. A comment-only control was not
   caught. `apiKeyFlag.ts`'s `exitCode: 2` back to 1 is not caught and
   cannot be: the walk maps every non-zero exit to 2. It stays 2 so the
   refusal reads as what it exits with.
+- After code review: the override sets the exit code on commander's own
+  error and rethrows it, rather than building a new one, so its stack and
+  any `nestedError` survive. `runCli` reads help and version by their
+  exit code, 0, not by their names, so a regression that sent them to 2
+  fails the help test; that test could not fail before. Bare `barwise`
+  and `barwise help bogus` have their own cases.
+  `packages/cli/CLAUDE.md` states the three exit codes and the
+  subprocess exception that `bootRegistration.test.ts`,
+  `releaseBundle.test.ts` and the entry case share.
+- Not changed here, filed instead: an uncaught error in a command still
+  exits 1 through Node, and `import batch` exits 1 for a missing
+  directory or one with no transcripts. Both are refusals on a command
+  where 1 is a finding, and both are action-level, which Scope leaves out.

@@ -158,8 +158,10 @@ export async function createProgram(version = "0.0.0-dev", only?: string): Promi
   // same code. Installed on the finished tree rather than inherited:
   // commander copies it only into commands made with command(), and one
   // added with addCommand() would keep exiting 1 with nothing failing.
+  // The error itself is rethrown, so its stack and any nestedError survive.
   const usage = (err: CommanderError): never => {
-    throw err.exitCode === 0 ? err : new CommanderError(2, err.code, err.message);
+    if (err.exitCode !== 0) err.exitCode = 2;
+    throw err;
   };
   const tree = (c: Command): Command[] => [c, ...c.commands.flatMap(tree)];
   for (const c of tree(program)) c.exitOverride(usage);
