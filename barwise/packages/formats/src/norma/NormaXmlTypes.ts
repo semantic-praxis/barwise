@@ -446,7 +446,7 @@ export interface NormaRingConstraint {
   readonly modality?: NormaModality;
   /**
    * The ring types the constraint asserts together. One for NORMA's eight
-   * single types; two or three for a combined type such as
+   * single types; two for a combined type such as
    * `SymmetricTransitive`, which maps to one barwise ring per part
    * (barwise-vc3, `ringTypes.ts`).
    */

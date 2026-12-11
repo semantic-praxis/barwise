@@ -3,7 +3,7 @@
  *
  * The list is NORMA's `RingConstraintTypeValues` in `ORM2Core.xsd`
  * (ormsolutions/NORMA, ORMModel/ObjectModel/ORM2Core.xsd): 27 values. Eight
- * are barwise's eight ring types one for one. Nine combine two or three of
+ * are barwise's eight ring types one for one. Nine combine two of
  * them in one constraint, and map to one barwise ring constraint per part,
  * which states the same thing: a population satisfies the combination
  * exactly when it satisfies each part. The other ten name a property
@@ -22,8 +22,10 @@ const normaName = (type: RingType): string =>
 
 /**
  * Each NORMA ring type barwise reads, as the barwise ring types it is the
- * conjunction of. The single types are derived from core's list, so a ring
- * type added there gets its NORMA name here without a second edit.
+ * conjunction of. The single types are derived from core's list; the
+ * combinations, and the refusals below, are written out, so a ring type
+ * added to core that NORMA combines (reflexive, strongly intransitive)
+ * needs its combinations moved here by hand. A test fails until it is.
  */
 const NORMA_RING_TYPES: Readonly<Record<string, readonly [RingType, ...RingType[]]>> = {
   ...Object.fromEntries(RING_TYPES.map((type) => [normaName(type), [type] as const])),

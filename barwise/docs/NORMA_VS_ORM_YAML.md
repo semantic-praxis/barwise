@@ -209,7 +209,7 @@ the NORMA round-trip (import and export are symmetric unless noted).
 | Exclusion                             | Yes              | Yes         | Yes                 |
 | Exclusive-or                          | Yes (as pair)    | Yes         | Yes                 |
 | Subset / equality                     | Yes              | Yes         | Yes                 |
-| Ring (8 types)                        | Yes              | Yes         | Yes                 |
+| Ring (8 types)                        | Yes              | Yes         | Yes (combos split)  |
 | Frequency (single and multi-role)     | Yes              | Yes         | Yes                 |
 | Value constraint (enumerated)         | Yes              | Yes         | Yes                 |
 | Value constraint (ranges/open bounds) | Yes              | Yes         | Yes                 |
@@ -227,6 +227,7 @@ the NORMA round-trip (import and export are symmetric unless noted).
 | Model / element notes                 | Yes              | Yes         | Yes                 |
 | Modeler queries / subqueries          | Yes              | No          | No                  |
 | Dynamic (state-transition) rules      | Yes              | No          | No                  |
+| Reflexive/strongly intransitive ring  | Yes              | No          | No (refused)        |
 
 ---
 

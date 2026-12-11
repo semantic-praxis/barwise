@@ -137,6 +137,11 @@ describe("NORMA ring types (barwise-vc3)", () => {
         expect(REFUSED[type], type).toBeDefined();
       }
     }
+    // The refusals are true only while core has neither type; a ring type
+    // added there makes its NORMA combinations importable, and this fails
+    // until they move out of the refused table.
+    expect(RING_TYPES).not.toContain("reflexive");
+    expect(RING_TYPES).not.toContain("strongly_intransitive");
     // Every barwise ring type has a NORMA name, and the tables name
     // nothing outside NORMA's list.
     for (const type of RING_TYPES) {
