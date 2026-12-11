@@ -2,7 +2,7 @@
 
 Status: Implemented (all three workstreams; see Implementation notes)
 Created: 2026-08-21
-Last-updated: 2026-08-21
+Last-updated: 2026-12-11
 Tracking: barwise-815. Related: task #2 (model-tier economics), which
 cannot be answered without the numbers this keeps.
 
@@ -335,3 +335,19 @@ now answerable rather than merely unblocked.
 - **Grouped by `modelUsed`, falling back to `model`.** The first is the
   truth about the bill; the second is all a provider that cannot name
   its model in advance can offer, and a failed call reports neither.
+
+### One error classifier (2026-12-11, barwise-ur2)
+
+The Workstream 1 note that `errorKind` classification is "duplicated,
+deliberately" no longer holds. The graph-direction reason was backwards:
+`promptlab` depends on `llm`, so `llm` can own the classifier and
+`promptlab` can import it, and nothing has to be inverted. The two lists
+had also drifted: a mid-stream connection drop ("terminated", "fetch
+failed") was a retryable network failure to the retry policy and `other`
+in the log. `llm/src/observe/errorClass.ts` now holds the one message
+classifier (rate limit, then auth, then network, then other), with the
+retry policy's patterns, since those are the ones measured against real
+failures. The log's bare `quota` pattern gave way to the retry's
+`quota exceeded`. `classifyFailure` in `promptlab` keeps only its policy:
+the HTTP status sets, and which message classes are worth another
+attempt.
