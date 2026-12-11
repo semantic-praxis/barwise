@@ -4,6 +4,7 @@ Status: Draft -- no workstream implemented
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-tn4
+Plan-reviewed: e370d463 (code-review, pr-review)
 Touches: barwise/packages/code-analysis/src/formats/TypeScriptImportFormat.ts,
 barwise/packages/code-analysis/src/formats/jvmModelBuilder.ts,
 +barwise/packages/code-analysis/src/formats/nonEntityNames.ts,
