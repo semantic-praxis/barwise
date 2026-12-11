@@ -209,7 +209,9 @@ describe("a candidate may express an internal uniqueness as an external one", ()
     const yaml = new OrmYamlSerializer();
     type Raw = { id: string; is_preferred?: boolean; };
     type NestedFactType = { name: string; constraints?: Raw[]; };
-    const doc = parse(yaml.serialize(model)) as {
+    // The model is built here under ids a 4.0 file cannot hold, and the
+    // text is rewritten to a 2.0 file below, so it is never read as 4.0.
+    const doc = parse(yaml.serialize(model, { allowUnreadable: true })) as {
       orm_version: string;
       model: {
         fact_types: NestedFactType[];
