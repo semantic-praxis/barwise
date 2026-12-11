@@ -199,7 +199,11 @@ In scope: requirements 1-7, in `DdlImportFormat` (formats) and the dbt
 mapping (dbt); a test per row of the table above in the DDL importer, and in the dbt
 importer per row dbt can state (not the composite-foreign-key row:
 dbt's `relationships` test is per column, so it cannot say several
-columns form one reference -- barwise-tjg); a dbt test that a
+columns form one reference -- barwise-tjg; since then a model-level
+`foreign_key` constraint states one (composite-foreign-key-round-trip.spec.md),
+and the importer reads a set of per-column tests that together name the
+target's composite key as that constraint, in `dbtMapping/testedReferences.ts`);
+a dbt test that a
 model with two qualifying combination tests keeps today's reading and
 is reported; a dbt report assertion that the consumed combination test
 draws no manual-review warning; the

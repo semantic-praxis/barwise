@@ -423,6 +423,102 @@ ${columns}`;
       .toHaveLength(1);
   });
 
+  it("reads a referrer the same whichever way its target spells its own reference", () => {
+    // period_detail is keyed by exactly one reference to policy_period;
+    // claim_detail's tests name period_detail's columns. Whether they fold
+    // is decided on period_detail as read, not as written.
+    const key = `    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [policy_id, term_number]
+`;
+    const detail = (r: string) =>
+      `      - name: ${r}\n        data_tests: [not_null, ${rel("period_detail", r)}]\n`;
+    const claimDetail = perColumn(
+      "claim_detail",
+      "      - name: claim_id\n        data_tests: [unique, not_null]\n" + detail("policy_id")
+        + detail("term_number"),
+    );
+    const viaTests = importDbtProject([
+      `${PERIOD}${
+        perColumn("period_detail", period("policy_id") + period("term_number") + plain("note"), key)
+      }${claimDetail}`,
+    ]);
+    const viaConstraint = importDbtProject([
+      `${PERIOD}${
+        perColumn(
+          "period_detail",
+          plain("policy_id") + plain("term_number") + plain("note"),
+          FK + key,
+        )
+      }${claimDetail}`,
+    ]);
+    expect(allFacts(viaTests.model)).toEqual(allFacts(viaConstraint.model));
+  });
+
+  it("stays a reference per column when its columns lie partly inside the model's own key", () => {
+    // Folded, the composite-key rule would set the foreign key aside and keep
+    // its columns as values, losing the references they had.
+    const { model, report } = importDbtProject([`${PERIOD}${
+      perColumn(
+        "coverage_applies",
+        plain("coverage_code") + period("policy_id") + period("term_number"),
+        `    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [coverage_code, policy_id]
+`,
+      )
+    }`]);
+    const messages = report.entries.map((e) => e.message);
+    expect(messages.filter((m) => /together name|is not read/.test(m))).toEqual([]);
+    expect(model.getObjectTypeByName("PolicyPeriod")).toBeDefined();
+  });
+
+  it("reads the constraint, and reports it, when the tests pair its columns otherwise", () => {
+    const crossed = FK.replace(
+      "to_columns: [policy_id, term_number]",
+      () => "to_columns: [term_number, policy_id]",
+    );
+    expect(crossed).not.toBe(FK);
+    const { model, report } = importDbtProject([`${PERIOD}${
+      perColumn(
+        "claim",
+        "      - name: claim_id\n        data_tests: [unique, not_null]\n" + period("policy_id")
+          + period("term_number"),
+        crossed,
+      )
+    }`]);
+    expect(report.entries.filter((e) => e.severity === "warning").map((e) => e.message))
+      .toContain(
+        `Columns (policy_id, term_number) have relationships tests that pair them with the key (policy_id, term_number) of model "policy_period" otherwise than the foreign_key constraint over them does; the constraint is read.`,
+      );
+    expect(factsOf(model, "Claim").map((f) => f.players)).toEqual([
+      ["Claim", "ClaimId"],
+      ["PolicyPeriod", "Claim"],
+    ]);
+  });
+
+  it("folds a model's tests to its own key, a reference cycle, once", () => {
+    // A period that supersedes an earlier one names its own key: the target
+    // is the model being read, so it is read as written, not recursed into.
+    const selfRef = PERIOD.replace(
+      "      - name: starts\n",
+      () =>
+        `      - name: prior_policy_id\n        data_tests: [${
+          rel("policy_period", "policy_id")
+        }]\n`
+        + `      - name: prior_term_number\n        data_tests: [${
+          rel("policy_period", "term_number")
+        }]\n`
+        + "      - name: starts\n",
+    );
+    expect(selfRef).toContain("prior_term_number");
+    const { report } = importDbtProject([selfRef]);
+    expect(report.entries.map((e) => e.message).filter((m) => /together name/.test(m)))
+      .toEqual([
+        `Columns (prior_policy_id, prior_term_number) together name the key (policy_id, term_number) of model "policy_period": read as one foreign key over those columns.`,
+      ]);
+  });
+
   it("leaves the parsed project it is given unchanged", () => {
     const doc = parseDbtSchema([
       `${PERIOD}${perColumn("claim", period("policy_id") + period("term_number"))}`,

@@ -32,44 +32,94 @@ export interface FoldedReference {
  * foreign key over their columns in key order, and those columns'
  * relationships tests removed. Where a `foreign_key` constraint already
  * states that reference, the tests only restate it, so they are removed
- * and nothing is added. Any other set of tests is left as it is: which
- * columns pair up would be a guess. Returns a new document; the input is
- * not changed.
+ * and nothing is added; where it pairs the columns with the key otherwise,
+ * the constraint is still what is read and the disagreement is reported. Any other set of tests is left as it is: which columns
+ * pair up would be a guess. So is one whose columns lie partly inside the
+ * model's own composite key: the composite-key rule would set that foreign
+ * key aside, and the per-column reading is the one the model had.
+ *
+ * A target is read folded before anything that references it, so whether
+ * a referrer's tests fold does not depend on how the target spelled its
+ * own references. Returns a new document; the input is not changed.
  */
-export function foldTestedReferences(
-  doc: DbtProjectDocument,
-): { doc: DbtProjectDocument; folded: FoldedReference[]; } {
+export function foldTestedReferences(doc: DbtProjectDocument): {
+  doc: DbtProjectDocument;
+  folded: FoldedReference[];
+  conflicts: FoldedReference[];
+} {
   const folded: FoldedReference[] = [];
-  const models = doc.models.map((m) => {
-    const tested = m.columns.flatMap((c) => {
-      const t = findRelationshipTest(c);
-      return t ? [{ column: c.name, to: t.to, field: t.field }] : [];
-    });
-    const fold = new Set<string>();
-    const added: { columns: string[]; to: string; toColumns: string[]; }[] = [];
-    for (const to of new Set(tested.map((t) => t.to))) {
-      const tests = tested.filter((t) => t.to === to);
-      const target = doc.models.find((t) => t.name === to);
-      const key = target ? compositeIdentifierOf(target) : undefined;
-      const fields = tests.map((t) => t.field);
-      if (!key || new Set(fields).size !== fields.length || !sameColumns(fields, key)) continue;
-      const columns = key.map((k) => tests.find((t) => t.field === k)!.column);
-      for (const c of columns) fold.add(c);
-      const stated = m.foreignKeys.some((fk) => fk.to === to && sameColumns(fk.columns, columns));
-      if (stated) continue;
-      added.push({ columns, to, toColumns: [...key] });
-      folded.push({ model: m.name, columns, to, key });
-    }
-    if (fold.size === 0) return m;
-    return {
-      ...m,
-      columns: m.columns.map((c) =>
-        fold.has(c.name) ? { ...c, tests: c.tests.filter((t) => t.type !== "relationships") } : c
-      ),
-      foreignKeys: [...m.foreignKeys, ...added],
-    } satisfies DbtModel;
+  const conflicts: FoldedReference[] = [];
+  const byName = new Map(doc.models.map((m) => [m.name, m]));
+  const done = new Map<string, DbtModel>();
+  const visiting = new Set<string>();
+  const foldOf = (m: DbtModel): DbtModel => {
+    const cached = done.get(m.name);
+    if (cached) return cached;
+    // A reference cycle: the model as written, as before this step.
+    if (visiting.has(m.name)) return m;
+    visiting.add(m.name);
+    const out = foldModel(
+      m,
+      (to) => {
+        const t = byName.get(to);
+        return t ? foldOf(t) : undefined;
+      },
+      folded,
+      conflicts,
+    );
+    visiting.delete(m.name);
+    done.set(m.name, out);
+    return out;
+  };
+  return { doc: { ...doc, models: doc.models.map(foldOf) }, folded, conflicts };
+}
+
+function foldModel(
+  m: DbtModel,
+  target: (name: string) => DbtModel | undefined,
+  folded: FoldedReference[],
+  conflicts: FoldedReference[],
+): DbtModel {
+  const tested = m.columns.flatMap((c) => {
+    const t = findRelationshipTest(c);
+    return t ? [{ column: c.name, to: t.to, field: t.field }] : [];
   });
-  return { doc: { ...doc, models }, folded };
+  const own = compositeKeyOf(m);
+  const fold = new Set<string>();
+  const added: { columns: string[]; to: string; toColumns: string[]; }[] = [];
+  for (const to of new Set(tested.map((t) => t.to))) {
+    const tests = tested.filter((t) => t.to === to);
+    const t = target(to);
+    const key = t ? compositeIdentifierOf(t) : undefined;
+    const fields = tests.map((x) => x.field);
+    if (!key || new Set(fields).size !== fields.length || !sameColumns(fields, key)) continue;
+    const columns = key.map((k) => tests.find((x) => x.field === k)!.column);
+    const reference = { model: m.name, columns, to, key };
+    if (own && columns.some((c) => own.includes(c)) && !columns.every((c) => own.includes(c))) {
+      continue;
+    }
+    const stated = m.foreignKeys.find((fk) => fk.to === to && sameColumns(fk.columns, columns));
+    if (stated) {
+      const samePairs = columns.every((c, i) =>
+        stated.toColumns[stated.columns.indexOf(c)] === key[i]
+      );
+      // The constraint is the explicit statement, so it is read either way;
+      // a pairing the tests contradict is reported, not resolved by guess.
+      if (!samePairs) conflicts.push(reference);
+    } else {
+      added.push({ columns, to, toColumns: [...key] });
+      folded.push(reference);
+    }
+    for (const c of columns) fold.add(c);
+  }
+  if (fold.size === 0) return m;
+  return {
+    ...m,
+    columns: m.columns.map((c) =>
+      fold.has(c.name) ? { ...c, tests: c.tests.filter((x) => x.type !== "relationships") } : c
+    ),
+    foreignKeys: [...m.foreignKeys, ...added],
+  } satisfies DbtModel;
 }
 
 /**
