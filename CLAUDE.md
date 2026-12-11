@@ -318,10 +318,13 @@ the same answer from the root, from `barwise/`, and from a package.
 
 **Never wait for a long command by polling for its own process name.**
 `until ! pgrep -f "ci:local"; do sleep 10; done` matches the wait loop's
-own command line, which contains that string, so it waits on itself and
-never exits -- twice now, the second time with the first occurrence
-already written down, which is what makes "remember it" not a
-countermeasure. Run the command itself in the background and read its
+own command line wherever that text is some process's arguments -- a
+`bash -c` or `sh -c` body, or a harness that passes the command as an
+argument, as earlier ones did and this one still does for some calls --
+so it waits on itself and never exits. It happened three times, the
+second and third with the warning already written down, which is what makes "remember it" not a countermeasure;
+`scripts/hooks/self-wait-guard.mjs` now refuses a `pgrep -f` or
+`pkill -f` whose pattern matches its own command (barwise-v1c). Run the command itself in the background and read its
 exit code, or poll a condition the waiter cannot satisfy (the log file's
 last line, a sentinel the command writes on exit). The general shape is
 the one the gates follow: an instrument that can report the state it was
