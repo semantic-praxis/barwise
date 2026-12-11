@@ -30,6 +30,7 @@ function refusalIn(text: string): unknown {
 }
 
 let client: Client;
+let deprecated: string[];
 let replacements: Record<string, string>;
 
 beforeAll(async () => {
@@ -37,6 +38,9 @@ beforeAll(async () => {
   client = new Client({ name: "deprecations-test", version: "0.0.0" });
   await Promise.all([client.connect(clientTransport), createServer().connect(serverTransport)]);
   const { tools } = await client.listTools();
+  // Every notice, however worded, so one NOTICE does not read is not
+  // skipped by the checks below.
+  deprecated = tools.filter((t) => /deprecated/i.test(t.description ?? "")).map((t) => t.name);
   replacements = Object.fromEntries(
     tools.flatMap((t) => {
       const format = NOTICE.exec(t.description ?? "")?.[1];
@@ -51,6 +55,7 @@ afterAll(async () => {
 
 describe("deprecation notices", () => {
   it("are on generate_schema only; generate_diagram has no exporter to point at", () => {
+    expect(deprecated).toEqual(["generate_schema"]);
     expect(replacements).toEqual({ generate_schema: "ddl" });
   });
 
@@ -60,6 +65,7 @@ describe("deprecation notices", () => {
         name: "export_model",
         arguments: { source: FIXTURE, format },
       });
+      expect(result.isError, `${tool} -> export_model format '${format}'`).not.toBe(true);
       const text = (result.content as Array<{ text?: string; }>)[0]?.text ?? "";
       expect(refusalIn(text), `${tool} -> export_model format '${format}'`).toBeUndefined();
     }

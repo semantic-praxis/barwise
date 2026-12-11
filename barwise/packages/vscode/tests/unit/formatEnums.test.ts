@@ -54,6 +54,9 @@ describe("deprecation notices", () => {
   // it names must be one barwise_export_model offers. MCP's generate_diagram
   // once named an 'svg' format no connector registers (barwise-0wa.ymj).
   const NOTICE = /DEPRECATED: Use barwise_export_model with format '([^']+)'/;
+  const deprecated = manifest.contributes.languageModelTools
+    .filter((t) => /deprecated/i.test(t.modelDescription ?? ""))
+    .map((t) => t.name);
   const replacements = Object.fromEntries(
     manifest.contributes.languageModelTools.flatMap((t) => {
       const format = NOTICE.exec(t.modelDescription ?? "")?.[1];
@@ -61,8 +64,13 @@ describe("deprecation notices", () => {
     }),
   );
 
-  it("are on barwise_generate_schema only, as on MCP", () => {
-    expect(replacements).toEqual({ barwise_generate_schema: "ddl" });
+  it("are on no tool: barwise_export_model cannot yet give schema's output", () => {
+    // MCP's generate_schema points at export_model for DDL without
+    // annotations; this export tool drops `options`, so it cannot (the
+    // capability matrix's --surrogate-keys row). A notice added later must
+    // be worded as NOTICE, and the test below then checks its format.
+    expect(deprecated).toEqual(Object.keys(replacements));
+    expect(replacements).toEqual({});
   });
 
   it("name a format barwise_export_model accepts", () => {

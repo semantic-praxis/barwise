@@ -94,6 +94,12 @@ model:
     expect(r.stdout).toContain("UNIQUE (email)");
   });
 
+  it("prints no deprecation notice for --format json, which export cannot replace", async () => {
+    const r = await runCli(["schema", `${fixtures}/ring.orm.yaml`, "--format", "json"]);
+    expect(r.exitCode, r.stderr).toBe(0);
+    expect(r.stderr).not.toMatch(/deprecated/i);
+  });
+
   it("prints exactly what the command its deprecation notice names prints", async () => {
     // The notice's own words are run, so a notice that names a format or a
     // flag export does not take fails here (barwise-zir).

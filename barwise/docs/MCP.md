@@ -345,7 +345,8 @@ Deprecated in favour of `export_model`; with `format: "ddl"` it returns
 what `export_model` returns for `format: "ddl"` with no annotations and no
 examples: the DDL, bounded to a file with a preview when it is large, and
 a second content block naming each constraint DDL could not express, when
-there is one (`docs/specs/schema-ddl-routing.spec.md`).
+there is one (`docs/specs/schema-ddl-routing.spec.md`). `format: "json"`
+has no replacement yet.
 
 **Returns** with `format: "ddl"`:
 
