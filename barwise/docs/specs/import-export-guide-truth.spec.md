@@ -5,6 +5,7 @@ Status: Draft -- no workstream implemented
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-4hh
+Plan-reviewed: 852d1d76 (code-review, pr-review)
 Touches: barwise/docs/IMPORT_EXPORT.md,
 barwise/docs/CLI.md,
 +barwise/packages/cli/tests/docs/importExportDocs.test.ts,
