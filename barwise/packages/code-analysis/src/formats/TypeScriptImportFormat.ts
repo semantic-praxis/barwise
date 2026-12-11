@@ -15,6 +15,14 @@ import { assembleTypeScriptContext } from "../context/ContextAssembler.js";
 import { LspManager } from "../lsp/LspManager.js";
 import { defaultTypeScriptConfig } from "../lsp/servers/typescript.js";
 import type { CodeContext, CodeImportOptions, LspSession, LspSessionProvider } from "../types.js";
+import {
+  hasIdentifierMember,
+  identifierMember,
+  leftOutNames,
+  skippedByName,
+  skippedWarning,
+  snakeIdName,
+} from "./nonEntityNames.js";
 
 /**
  * Import format for TypeScript projects.
@@ -117,14 +125,19 @@ function buildModelFromContext(
     }
   }
 
-  // 2. Interfaces and classes become entity types
+  // 2. Interfaces and classes become entity types, unless the name marks
+  // them as non-entities; each skip is named below
+  // (docs/specs/code-import-non-entity-names.spec.md).
+  const skipped: string[] = [];
   for (const type of context.types) {
     if (type.kind === "interface" || type.kind === "class") {
-      // Skip common non-entity types
-      if (isUtilityType(type.name)) continue;
-
       const existing = model.getObjectTypeByName(type.name);
       if (existing) continue;
+
+      if (skippedByName(type.name, "typescript", hasIdentifierMember(type.name, type.members))) {
+        skipped.push(type.name);
+        continue;
+      }
 
       model.addObjectType({
         name: type.name,
@@ -205,6 +218,14 @@ function buildModelFromContext(
     }
   }
 
+  // Built last: a skipped name the code also declares as an enum or a type
+  // alias may have arrived since as a value type, and is not left out.
+  const skipWarning = skippedWarning(
+    leftOutNames(skipped, context.types, (n) => model.getObjectTypeByName(n) !== undefined),
+    "typescript",
+  );
+  if (skipWarning) warnings.push(skipWarning);
+
   if (context.types.length === 0 && context.validations.length === 0) {
     warnings.push("No TypeScript types or validation functions found in scope");
   }
@@ -224,48 +245,7 @@ function inferReferenceMode(
   typeName: string,
   members: readonly string[] | undefined,
 ): string {
-  if (members) {
-    if (members.includes("id")) return "id";
-
-    const camelId = typeName.charAt(0).toLowerCase() + typeName.slice(1) + "Id";
-    if (members.includes(camelId)) return camelId;
-  }
-
-  return `${toSnakeCase(typeName)}_id`;
-}
-
-function toSnakeCase(name: string): string {
-  return name
-    .replace(/([A-Z])/g, "_$1")
-    .toLowerCase()
-    .replace(/^_/, "");
-}
-
-/**
- * Common utility type names that should not become entity types.
- */
-const UTILITY_TYPES = new Set([
-  "Props",
-  "State",
-  "Config",
-  "Options",
-  "Params",
-  "Args",
-  "Result",
-  "Response",
-  "Request",
-  "Error",
-  "Event",
-  "Handler",
-  "Callback",
-  "Listener",
-  "Logger",
-  "Context",
-  "Middleware",
-]);
-
-function isUtilityType(name: string): boolean {
-  return UTILITY_TYPES.has(name) || name.endsWith("Props") || name.endsWith("Config");
+  return identifierMember(typeName, members) ?? snakeIdName(typeName);
 }
 
 function toPascalCase(name: string): string {

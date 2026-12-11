@@ -245,3 +245,55 @@ public class Product {
     });
   });
 });
+
+describe("JavaImportFormat: names on the non-entity list (barwise-tn4)", () => {
+  const importer = new JavaImportFormat();
+  let fixtureDir: string;
+
+  beforeEach(() => {
+    fixtureDir = join(tmpdir(), `barwise-java-tn4-${Date.now()}`);
+    mkdirSync(fixtureDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    rmSync(fixtureDir, { recursive: true, force: true });
+  });
+
+  it("keeps Event with an id field and Request with an @Id field, and names OrderService", async () => {
+    writeFileSync(
+      join(fixtureDir, "Event.java"),
+      `
+public class Event {
+    private Long eventId;
+    private String occurredAt;
+}`,
+    );
+    writeFileSync(
+      join(fixtureDir, "Request.java"),
+      `
+public class Request {
+    @Id
+    private String requestNo;
+    private String summary;
+}`,
+    );
+    writeFileSync(
+      join(fixtureDir, "OrderService.java"),
+      `
+public class OrderService {
+    private OrderRepository orders;
+}`,
+    );
+
+    const result = await importer.parseAsync!(fixtureDir);
+
+    expect(result.model.getObjectTypeByName("Event")?.kind).toBe("entity");
+    expect(result.model.getObjectTypeByName("Request")?.kind).toBe("entity");
+    expect(result.model.getObjectTypeByName("OrderService")).toBeUndefined();
+    expect(result.warnings).toContain(
+      "Skipped 1 class or interface whose name marks it as a non-entity: OrderService. "
+        + "A type with an identifier (a field id, <name>Id or <name>_id, or an @Id field) "
+        + "is kept unless its name only ends in a listed word.",
+    );
+  });
+});

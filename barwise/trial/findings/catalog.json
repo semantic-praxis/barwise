@@ -85,15 +85,6 @@
       "note": "Reading barwise's own NORMA export back yields a model that fails barwise's own validation with population/mandatory-violation. The cause is the lost `sample: true` flag: NORMA has no seat for a sample instance, so the populations come back significant, their instances enter the object universe, and every mandatory role they must play reports a violation (barwise-oph). Restoring only that flag takes the round-tripped model from 49 errors to 0."
     },
     {
-      "id": "code-import-utility-name-skip",
-      "issue": "barwise-tn4",
-      "severity": "S1",
-      "step": "^import:",
-      "importer": "typescript",
-      "detail": "expected names are absent",
-      "note": "The code importers skip any class whose name is on a fixed utility list (Event, Request, Result, Error, Context, ...) with exit 0 and no warning naming it (barwise-tn4). C06 has a domain class Event; the import returns ScanEvent and ShipmentEvent but no Event. Hidden until the import oracle stopped accepting a name as present because another name ended with it."
-    },
-    {
       "id": "kotlin-importer-empty",
       "issue": "barwise-dyq",
       "severity": "S1",
