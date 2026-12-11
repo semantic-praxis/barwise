@@ -8,10 +8,15 @@ Tracking: barwise-qma
 Touches: +barwise/.githooks/run, +barwise/.githooks/pre-commit,
 +barwise/.githooks/pre-merge-commit, +barwise/.githooks/pre-push,
 +barwise/scripts/install-hooks.mjs,
++barwise/scripts/hooks/require-node-modules.sh,
 +barwise/scripts/tests/hooks-in-worktrees.test.mjs,
-barwise/package.json, barwise/package-lock.json,
+barwise/.husky/pre-commit, barwise/.husky/pre-push,
+barwise/.husky/pre-merge-commit, barwise/package.json,
+barwise/package-lock.json, barwise/Makefile,
 .claude/hooks/session-start.sh, barwise/scripts/tests/session-start.test.mjs,
 barwise/scripts/check-shell.mjs, barwise/scripts/check-python-uv.mjs,
+barwise/scripts/install-merge-driver.mjs,
+barwise/scripts/regen-root-package.mjs, barwise/scripts/lib/review-tiers.mjs,
 barwise/review-tiers.json, README.md, CLAUDE.md, .beads/issues.jsonl
 
 ## Principle
@@ -21,8 +26,8 @@ the failure the root `CLAUDE.md` names under "A gate that cannot see its
 input must not print PASS", applied to the hooks themselves: today a
 commit or push from a `git worktree add` checkout runs no hook and says
 nothing. The fix makes the hook directory part of the tree, so every
-checkout has it, and makes the hook refuse by name when the checkout
-cannot run it.
+checkout has it, and makes a hook that needs the installed tools refuse
+by name when the checkout does not have them.
 
 ## Is the issue still true on main? (resolved: yes)
 
@@ -50,26 +55,41 @@ In scope:
 
 - `core.hooksPath` shall name a tracked directory, `barwise/.githooks/`,
   so every checkout of a commit that has it, linked worktrees included,
-  has the hooks git will run.
-- When a hook runs in a checkout with no `barwise/node_modules`, it shall
-  exit 1 and print which hook could not run, in which checkout, and the
-  command that installs what it needs (`npm --prefix barwise ci`), and
-  that `--no-verify` skips it on purpose. It shall not exit 0.
-- When `barwise/node_modules` is present, the hook shall run the same
-  script it runs today (`barwise/.husky/<hook>`), with the same shell
-  (`sh -e`) and the same exit status.
+  has the hooks git will run. The four files there shall be committed
+  with mode `100755`; git skips a hook it cannot execute, with at most a
+  hint, and the commit succeeds.
+- The runner shall run the script it runs today (`barwise/.husky/<hook>`)
+  with `sh -e`, with `node_modules/.bin` first on `PATH` as husky's did,
+  and exit with that script's status. On a non-zero status it shall print
+  which hook failed and the code, as husky's did.
 - When the hook script for a hook name does not exist, the runner shall
   exit 0, as husky's does, so a hook git knows of and the repo does not
   use stays a no-op.
-- `npm run prepare` shall set `core.hooksPath` to `barwise/.githooks`, in
-  place of running husky; husky is removed from `devDependencies`.
-- `session-start.sh` shall expect the new value, and its test the same.
+- When `pre-commit` runs, or `pre-push` runs with at least one commit to
+  check, in a checkout with no `barwise/node_modules`, the hook shall exit
+  1 and print which hook could not run, in which checkout, the command
+  that installs what it needs (`npm --prefix barwise ci`), and that
+  `--no-verify` skips it on purpose. It shall not exit 0, and it shall not
+  reach `npx`, which with no local package would fetch one from the
+  registry.
+- `pre-merge-commit`, and a `pre-push` that only deletes branches, shall
+  run as today without `node_modules`, since neither calls npm.
+- `npm run prepare` and `make hooks` shall set `core.hooksPath` to
+  `barwise/.githooks`, in place of running husky; husky is removed from
+  `devDependencies`.
+- `session-start.sh` shall warn unless `core.hooksPath` is
+  `barwise/.githooks` and the checked-out tree has an executable
+  `barwise/.githooks/pre-commit`; its test the same.
 - `check-shell` and `check-python-uv` shall read the files in
-  `barwise/.githooks/` as shell, as they read `barwise/.husky/` today.
+  `barwise/.githooks/` as shell, as they read `barwise/.husky/` today, and
+  `check:shell` shall pass on them.
 - A test shall create a repository with a linked worktree and see, with
   the exit status read directly: the refusal with no `node_modules`; the
   hook script run when it is present; a failing hook script fail the
-  commit.
+  commit; pre-push's ref lines reach the script; a merge commit and a
+  branch-deletion push go through without `node_modules`. A second test
+  shall read the real tree's `git ls-files -s barwise/.githooks` and see
+  mode `100755` on all four.
 
 Out of scope:
 
@@ -77,40 +97,66 @@ Out of scope:
   its name, since five tests and two gates name its paths; once husky is
   gone the name is historical, and a rename is a follow-up if anyone
   wants one.
-- What the hooks check. No hook script changes.
+- What the hooks check. The hook scripts gain only the `node_modules`
+  check, and comments that named husky.
+- Comments that tell history (`gates-review.test.mjs`'s barwise-40t note,
+  dated reviews, specs and ADRs): they describe what was true then.
 
 ## Inventory
 
-| Area                                     | Current state                                        | Verdict                                                    |
-| ---------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------- |
-| `core.hooksPath`                         | `barwise/.husky/_`, generated and gitignored         | `barwise/.githooks`, tracked                               |
-| `barwise/.husky/_/h` (husky's runner)    | generated; runs `.husky/<hook>` with `sh -e`         | replaced by tracked `barwise/.githooks/run`                |
-| `barwise/.husky/{pre-commit,...}`        | the hook scripts                                     | unchanged                                                  |
-| `package.json` `prepare`                 | `husky barwise/.husky` then the merge driver install | `node barwise/scripts/install-hooks.mjs` then the same     |
-| `husky` devDependency                    | `^9.1.7`                                             | removed                                                    |
-| `.claude/hooks/session-start.sh`         | warns unless `core.hooksPath` is `barwise/.husky/_`  | warns unless it is `barwise/.githooks`                     |
-| `check-shell.mjs`, `check-python-uv.mjs` | read files directly in `.husky/` as shell            | also read `barwise/.githooks/`                             |
-| `review-tiers.json`                      | lists `barwise/.husky/` in two tiers                 | adds `barwise/.githooks/` beside it                        |
-| `README.md`, root `CLAUDE.md`            | say hooks need `prepare` and do not run in worktrees | say a worktree runs them once `npm ci` has run, or refuses |
+| Area                                     | Current state                                          | Verdict                                                           |
+| ---------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------- |
+| `core.hooksPath`                         | `barwise/.husky/_`, generated and gitignored           | `barwise/.githooks`, tracked, mode `100755`                       |
+| `barwise/.husky/_/h` (husky's runner)    | generated; `sh -e` on `.husky/<hook>`, PATH, `HUSKY=0` | tracked `barwise/.githooks/run`; keeps `sh -e`, PATH, the message |
+| `barwise/.husky/{pre-commit,pre-push}`   | the hook scripts                                       | each gains the `node_modules` check where npm is first needed     |
+| `barwise/.husky/pre-merge-commit`        | the hook script                                        | one comment no longer says husky runs it                          |
+| `package.json` `prepare`                 | `husky barwise/.husky` then the merge driver install   | `node barwise/scripts/install-hooks.mjs` then the same            |
+| `Makefile` `hooks`                       | `npx husky install`                                    | `node scripts/install-hooks.mjs`                                  |
+| `husky` devDependency                    | `^9.1.7`                                               | removed                                                           |
+| `.claude/hooks/session-start.sh`         | warns unless `core.hooksPath` is `barwise/.husky/_`    | warns unless it is `barwise/.githooks` and the stub is there      |
+| `check-shell.mjs`, `check-python-uv.mjs` | read files directly in `.husky/` as shell              | also read `barwise/.githooks/`                                    |
+| `review-tiers.json`                      | lists `barwise/.husky/` in two tiers                   | adds `barwise/.githooks/` beside it                               |
+| comments naming husky as the mechanism   | install-merge-driver, regen-root-package, review-tiers | reworded to the install script                                    |
+| `README.md`, root `CLAUDE.md`            | say hooks need `prepare` and do not run in worktrees   | say a worktree runs them once `npm ci` has run, or refuses        |
 
 ## Target architecture
 
 ```
 .git/config  core.hooksPath = barwise/.githooks   (relative: each worktree's own copy)
 
-barwise/.githooks/pre-commit        . "$(dirname "$0")/run"
-barwise/.githooks/pre-merge-commit  . "$(dirname "$0")/run"
-barwise/.githooks/pre-push          . "$(dirname "$0")/run"
+barwise/.githooks/pre-commit        # shellcheck source=run
+                                    . "$(dirname "$0")/run"
+barwise/.githooks/pre-merge-commit  (same two lines)
+barwise/.githooks/pre-push          (same two lines)
 barwise/.githooks/run
-    hook name from $0; script = <top>/barwise/.husky/<name>
-    no script                 -> exit 0
-    no <top>/barwise/node_modules -> print the refusal, exit 1
-    otherwise                 -> sh -e <script> "$@"; exit with its status
+    hook name from $0; script = $(pwd)/barwise/.husky/<name>
+    no script  -> exit 0
+    otherwise  -> PATH=node_modules/.bin:$PATH; sh -e <script> "$@"
+                  non-zero: print "<name> hook failed (code N)"; exit N
+
+barwise/.husky/pre-commit   cd barwise; sh scripts/hooks/require-node-modules.sh pre-commit || exit $?
+barwise/.husky/pre-push     (after the deletion-only exit) the same, with pre-push
 ```
 
 The stubs source `run` rather than calling it, as husky's do, so `$0`
 stays the hook's own path and `"$@"` (pre-push's remote name and URL)
-and stdin (pre-push's ref lines) pass through unchanged.
+and stdin (pre-push's ref lines) pass through unchanged. Git starts a
+hook at the top of the work tree, so `$(pwd)` is that tree in a linked
+worktree too.
+
+The `node_modules` check lives in the hook scripts, at the first point
+that needs npm, rather than in the runner. A runner-level check would
+refuse a clean `git merge` and a `git push origin --delete`, neither of
+which needs the tools; the review of this spec's first draft caught that
+the draft claimed every hook calls npm, which is false for both.
+
+What husky's runner did that this one drops, on purpose:
+
+- `HUSKY=0` no longer skips hooks. Nothing in this repository sets it;
+  `--no-verify` is the documented skip, and the refusal names it.
+- `~/.config/husky/init.sh` is no longer sourced, for the same reason:
+  nothing here uses it, and a per-user file that runs before every hook
+  is a step nobody reviewing the repo can see.
 
 ## Alternatives considered
 
@@ -125,20 +171,29 @@ and stdin (pre-push's ref lines) pass through unchanged.
 - **Keep husky in `prepare`, then overwrite `core.hooksPath`.** Leaves a
   dependency whose only effect is undone on the next line. Rejected in
   favour of removing it; see the open decision.
+- **Move the hook scripts into `barwise/.githooks/` and drop the runner.**
+  The smallest end state: git would run the scripts directly. It needs a
+  shebang carrying `-e` on each, and every test and gate that names a
+  `.husky/` path moves with it. Rejected for this change as a larger diff
+  for the same behaviour; it stays open as the rename follow-up above.
 
 ## Workstreams
 
 ### 1. Tracked hooks, an install script, and a test
 
-Add `barwise/.githooks/` and `scripts/install-hooks.mjs`; point
-`prepare` at it; remove husky; update session-start, its test, the two
-gates, review tiers, README and the root `CLAUDE.md`; add the test.
+Add `barwise/.githooks/`, `scripts/install-hooks.mjs` and
+`scripts/hooks/require-node-modules.sh`; call the check from pre-commit
+and pre-push; point `prepare` and `make hooks` at the install script;
+remove husky; update session-start, its test, the two gates, review
+tiers, the comments that named husky, README and the root `CLAUDE.md`;
+add the test.
 
 Acceptance: `hooks-in-worktrees.test.mjs` passes, and fails under
-`scripts/mutate.mjs` when the runner's refusal is changed to `exit 0`,
-and when the runner stops passing the script's exit status through.
-`npm run check:shell` reads the four new files. In this clone, a commit
-from a fresh linked worktree with no `node_modules` is refused by name.
+`scripts/mutate.mjs` when the `node_modules` check is changed to exit 0,
+when the runner stops passing the script's exit status through, and when
+pre-merge-commit is made to require `node_modules`. `npm run check:shell`
+passes and counts the four new files. In this clone, a commit from a
+fresh linked worktree with no `node_modules` is refused by name.
 
 ## API and migration impact
 
@@ -148,6 +203,16 @@ from a fresh linked worktree with no `node_modules` is refused by name.
   the same hook scripts, since husky's stubs need nothing from the husky
   package, so nothing breaks in the main checkout; `session-start.sh`
   reports the old value and says to run `prepare`.
+- `core.hooksPath` is shared by every worktree of a clone. Once `prepare`
+  sets it, a checkout of a commit from before this change (a branch cut
+  earlier, an old tag) has no `barwise/.githooks/` and runs no hook,
+  silently. That is today's worktree state extended to old commits in the
+  main checkout. Such a branch gets its hooks back when it merges or
+  rebases onto main; `session-start.sh` warns at the start of a session
+  whose checkout lacks the stub. CI still gates every push. Tripwire: if
+  a red CI run is traced to a push from an old branch that skipped its
+  hooks, give `install-hooks.mjs` a per-worktree fallback rather than
+  documenting around it.
 
 ## Open decisions (for review)
 
@@ -158,10 +223,12 @@ from a fresh linked worktree with no `node_modules` is refused by name.
   `package-lock.json`, and a clone that has not re-run `prepare` keeps
   working on its old `_` until it does.
 - **Refuse when `node_modules` is missing, or try to run anyway?**
-  (recommend: refuse) Every hook script calls `npm` or `npx` tools from
-  `barwise/node_modules`, so a run without them fails partway with a
-  message about a missing command. A refusal that names the install
-  command is the loud version of the same outcome.
+  (recommend: refuse, in the hooks that need it) pre-commit and a
+  pre-push with commits to check call `npx` and `npm run`; without a
+  local install `npx` fetches the package from the registry, which goes
+  around `.npmrc`'s supply-chain settings, and `npm run` fails partway
+  with a message about a missing command. A refusal that names the
+  install command is the loud version of the same outcome.
 
 ## Risks and testing
 
@@ -171,6 +238,14 @@ from a fresh linked worktree with no `node_modules` is refused by name.
 - `pre-push` reads its ref lines from stdin. The runner must not consume
   stdin; the test feeds a line through a pre-push and checks the script
   saw it.
+- The test runs from inside the real hooks (pre-commit's turbo run and
+  pre-push's `ci:local`), where git has set `GIT_DIR`, `GIT_INDEX_FILE`
+  and others. Every git process the test starts gets an environment with
+  all `GIT_*` variables removed, so it acts on the temporary repository
+  and never on the outer one (barwise-hud is the same leak in the hooks).
+- The test's temporary repository writes its own stub files, so it cannot
+  see the tracked files' mode; the separate mode test reads the real
+  index for that.
 - A clone with a custom `core.hooksPath` of its own gets it overwritten by
   `prepare`, as husky did; no change.
 
