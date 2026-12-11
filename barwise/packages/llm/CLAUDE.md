@@ -41,7 +41,8 @@ src/
   prompt/                 Prompt artifacts (builtins.generated.ts, selectArtifact,
                           systemPrompt, reviewPrompt, responseSchema, promptHash)
   providers/              LlmClient implementations: anthropic, openai, ollama
-                          (+ factory.ts createLlmClient, stopReason.ts)
+                          (+ factory.ts createLlmClient, detection.ts detectProvider
+                          and the key variables, stopReason.ts)
   observe/                Call/extraction/validation telemetry records
   review/                 reviewModel (LLM semantic review)
   index.ts                Public API
