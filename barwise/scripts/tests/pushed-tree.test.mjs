@@ -379,7 +379,10 @@ test("every hook sees the worktree's root when run from a linked worktree", () =
     // pre-commit and pre-push refuse a checkout with no node_modules; the
     // worktree below gets one of its own.
     const requireCheck = join("scripts", "hooks", "require-node-modules.sh");
-    copyFileSync(join(SCRIPTS, "hooks", "require-node-modules.sh"), join(main, "barwise", requireCheck));
+    copyFileSync(
+      join(SCRIPTS, "hooks", "require-node-modules.sh"),
+      join(main, "barwise", requireCheck),
+    );
     writeFileSync(
       join(main, "barwise", "scripts", "check-beads.sh"),
       `#!/bin/sh\ngit rev-parse --show-toplevel >> "${log}"\nexit 0\n`,

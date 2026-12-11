@@ -475,6 +475,12 @@
       "caught_by": "not-a-correction",
       "note": "The Status header, which defers (\"see their sections\") and records no specific correction; the WS2 and WS3 records are detected and classified separately. Same verdict as tracker-quick-wins::bf97709c0160, the other Status header in the corpus. Newly visible because the marker was split across a line. Re-keyed from 0926e4350604 when the header's Last-updated moved (2026-10-25)."
     },
+    "hooks-in-worktrees::9c1bd42b7f59": {
+      "spec": "hooks-in-worktrees.spec.md",
+      "excerpt": "the nodemodules check lives in the hook scripts, at the first point that needs npm, rather than in the runner.",
+      "caught_by": "reasoning",
+      "note": "Plan review (code-review on the draft): pre-merge-commit and a deletion-only pre-push call no npm, so a runner-level node_modules refusal would have blocked a clean merge and a branch deletion."
+    },
     "identification-declared-once::42858a310ffb": {
       "spec": "identification-declared-once.spec.md",
       "excerpt": "the draft rule was wrong, and the eval payloads said so. \"more than one kind\" fired on 13 of 115 recorded payloads, all of them an objectified type carrying its",
