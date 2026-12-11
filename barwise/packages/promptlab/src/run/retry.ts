@@ -14,6 +14,8 @@
  * to diagnose than a silent five-attempt loop.
  */
 
+import { classifyErrorMessage } from "@barwise/llm";
+
 /** Retry knobs; every field has a default so callers can pass nothing. */
 export interface RetryOptions {
   /** Total attempts including the first (default 3). */
@@ -50,48 +52,6 @@ const TRANSIENT_STATUSES = new Set([408, 409, 429, 500, 502, 503, 504, 529]);
 const TERMINAL_STATUSES = new Set([400, 401, 403, 404, 422]);
 
 /**
- * Checked before the terminal patterns. Providers routinely name the
- * credential while rejecting a request for throughput -- "rate limit
- * exceeded for your api key" is a retryable rate limit, not an auth
- * failure, and generic terminal wording must not capture it.
- */
-const RETRYABLE_FIRST_PATTERNS = [
-  /\brate limit/i,
-  /\brate.?limited\b/i,
-  /\bquota exceeded\b/i,
-  /\btoo many requests\b/i,
-  /\boverloaded\b/i,
-];
-
-const TERMINAL_PATTERNS = [
-  /could not resolve authentication/i,
-  /\bapi key\b/i,
-  /\bauthentication\b/i,
-  /\bunauthorized\b/i,
-  /\bpermission\b/i,
-];
-
-const TRANSIENT_PATTERNS = [
-  /\btimeout\b/i,
-  /\btimed out\b/i,
-  /\bECONNRESET\b/,
-  /\bECONNREFUSED\b/,
-  /\bETIMEDOUT\b/,
-  /\bEAI_AGAIN\b/,
-  /\bsocket hang up\b/i,
-  // undici's mid-stream connection drop is the bare message
-  // "terminated" (and its cause, "other side closed"): no status, no
-  // code, nothing the sets above see. Measured cost of missing it: 6
-  // of 15 calls on a 2026-08-28 dev arm died unretried on ~2-minute
-  // streaming responses, one case losing 4 of its 5 samples. The
-  // terminal patterns still win first, so "account terminated" wording
-  // from an auth failure would stay terminal.
-  /\bterminated\b/i,
-  /\bother side closed\b/i,
-  /\bfetch failed\b/i,
-];
-
-/**
  * Judge a provider error. Unrecognized failures are terminal on
  * purpose: an unknown error repeated three times is still unknown, and
  * the delay only postpones the diagnosis.
@@ -104,15 +64,12 @@ export function classifyFailure(err: unknown): FailureKind {
     return status >= 500 ? "transient" : "terminal";
   }
 
-  const message = err instanceof Error ? err.message : String(err);
-  // Three tiers, most specific first. Throughput rejections often name
-  // the credential, so they are matched ahead of the generic terminal
-  // wording; terminal then wins over the remaining transient patterns,
-  // so "authentication timed out" stays an auth failure.
-  if (RETRYABLE_FIRST_PATTERNS.some((p) => p.test(message))) return "transient";
-  if (TERMINAL_PATTERNS.some((p) => p.test(message))) return "terminal";
-  if (TRANSIENT_PATTERNS.some((p) => p.test(message))) return "transient";
-  return "terminal";
+  // The message is read by the classifier the call log uses too, so the
+  // log and this decision agree about one error (barwise-ur2). A rate
+  // limit and a dropped connection are worth another attempt; a rejected
+  // credential and anything unrecognized are not.
+  const kind = classifyErrorMessage(err instanceof Error ? err.message : String(err));
+  return kind === "rate_limit" || kind === "network" ? "transient" : "terminal";
 }
 
 /**
