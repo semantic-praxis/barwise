@@ -241,9 +241,11 @@ function contentHash(files) {
 
 /**
  * What a results row was graded against: the generated tier, by its
- * manifest (which records every generated artifact's hash), and the two
- * bundles. The runner stamps each row with this; `staleResults` compares
- * it with the same function's answer now.
+ * manifest, and the two bundles. The runner stamps each row with this;
+ * `staleResults` compares it with the same function's answer now. The
+ * manifest changes when the tier is regenerated from changed inputs; a
+ * generated artifact edited by hand afterwards is not seen, here or by the
+ * runner's own `staleGenerated`.
  */
 export function gradedAgainst(customerDir, tier) {
   return {
@@ -288,6 +290,7 @@ export function staleResults(rows, tier) {
 export function staleRows(rows, current) {
   const now = new Map();
   for (const r of rows) {
+    if (typeof r.customer !== "string") return "a row names no customer";
     if (!now.has(r.customer)) now.set(r.customer, current(r.customer));
     const c = now.get(r.customer);
     if (typeof c === "string") return c;

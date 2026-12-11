@@ -6,7 +6,15 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -57,6 +65,12 @@ test("rows that do not record what they were graded against cannot", () => {
   );
 });
 
+test("a row that names no customer is refused as such", () => {
+  const { customer, ...bare } = row("C03", { generated: "gen-2", bundles: "bun-2" });
+  assert.equal(customer, "C03");
+  assert.equal(staleRows([bare], current), "a row names no customer");
+});
+
 test("a customer that cannot be judged at all refuses with its own reason", () => {
   assert.equal(
     staleRows([row("C03", { generated: "gen-2", bundles: "bun-2" }), row("C09", {})], current),
@@ -96,6 +110,7 @@ test("the gate run as a command checks staleness for real, and refuses planted r
   // bundles and generated tiers on this machine, nothing graded them.
   const tier = `gate-stale-${process.pid}`;
   const results = fileURLToPath(new URL(`../results/${tier}.json`, import.meta.url));
+  const madeDir = !existsSync(join(results, ".."));
   mkdirSync(join(results, ".."), { recursive: true });
   try {
     writeFileSync(results, JSON.stringify({ results: [row("C01")] }));
@@ -109,6 +124,8 @@ test("the gate run as a command checks staleness for real, and refuses planted r
     assert.doesNotMatch(r.stdout, /-> PASS/);
   } finally {
     rmSync(results, { force: true });
+    // Only if still empty: a lane may have written into it meanwhile.
+    if (madeDir && readdirSync(join(results, "..")).length === 0) rmdirSync(join(results, ".."));
   }
 });
 

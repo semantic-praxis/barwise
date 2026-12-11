@@ -164,7 +164,7 @@ export function runGate({
   }
   if (stale) {
     console.error(
-      `trial gate: cannot judge the ${tier} results: ${stale}. Regenerate or rebuild if the runner asks, then run trial:offline over every customer and sprint.`,
+      `trial gate: cannot judge the ${tier} results: ${stale}. Regenerate or rebuild if the runner asks, then rerun what wrote the rows: trial:offline over every customer for sprints 1 and 3 to 6, trial:keyed (which needs a provider key) for sprint 2.`,
     );
     return 2;
   }
