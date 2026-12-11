@@ -74,6 +74,9 @@ describe("README: Why it is worth learning", () => {
         NO_CHECK.map((d) => NAMES[d]).join(", ").replace(/, (?=[^,]*$)/, " and ")
       } have no \`CHECK\``,
     );
+    // Databricks profiles CHECK as native but refuses it inside CREATE
+    // TABLE (barwise-f0n); the README says so until the export moves it.
+    expect(readme).toContain("Databricks takes a `CHECK` only through `ALTER TABLE`");
     expect(SQL_DIALECTS.filter((d) => resolveDialectProfile(d).check === "absent").sort())
       .toEqual([...NO_CHECK].sort());
   });

@@ -10,6 +10,7 @@ Touches: barwise/packages/core/src/mapping/constraintRouting.ts,
 barwise/packages/core/tests/mapping/ConstraintRouting.test.ts,
 barwise/packages/cli/tests/docs/whyOrmExample.test.ts,
 barwise/packages/cli/tests/characterization/golden/,
+.beads/issues.jsonl,
 README.md
 
 When an exclusive-or, a disjunctive mandatory (inclusive-or) or an
@@ -132,9 +133,8 @@ clauses and spilled comments already.
 
 ## Target architecture
 
-Provisional: a sketch of the shape, not built yet. The names
-`roleChoiceColumns` and `choicePredicate` are the plan, and the
-implementation notes will record where they differ.
+Written as a sketch before the change and built as sketched; the
+Implementation notes record the details.
 
 ```ts
 // constraintRouting.ts, in routeAcross, after the subtype branch and the
@@ -251,6 +251,8 @@ None.
 - The only golden that moved is `constraints-showcase.ddl.txt`: the
   exclusive-or comment became a CHECK on `person`. No formats or vscode
   assertion changed, as the plan review predicted.
+- The README names Databricks as needing the CHECK moved to an
+  `ALTER TABLE` by hand until barwise-f0n, and the test pins that line.
 - `whyOrmExample.test.ts` derives the dialects without CHECK from the
   profiles, so a dialect that gains or loses CHECK fails it.
 
