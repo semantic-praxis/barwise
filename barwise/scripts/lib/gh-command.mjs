@@ -12,12 +12,18 @@
  *
  * What the parser does not see is part of its contract, because both
  * hooks pass a command in which it finds no `gh` call: a wrapper it does
- * not know (`timeout`, `env -C`), a compound command, a substitution
- * inside double quotes or inside an argument, and `gh` reached through
- * `eval`, `xargs`, a variable, an alias or a function. The list itself is
- * owned by pr-open-guard.test.mjs ("the stated limits"), which runs each
- * form; it is not restated here, so there is one copy to keep true
- * (barwise-hig is the defect behind the substitution forms).
+ * not know (`timeout`, `env -C`), a compound command, and `gh` reached
+ * through `eval`, `xargs`, a variable, an alias or a function. The list
+ * itself is owned by pr-open-guard.test.mjs ("the stated limits"), which
+ * runs each form; it is not restated here, so there is one copy to keep
+ * true.
+ *
+ * A substitution, `$( )` or backticks, is read twice: as commands of its
+ * own, wherever it sits, and as part of the word around it, kept as its
+ * source text, so the words after it stay in the call. Until barwise-hig
+ * (2026-12-11) a substitution ended the segment it sat in: one inside
+ * double quotes hid its `gh` call, and one inside an argument cut the
+ * call short.
  */
 import { spawnSync } from "node:child_process";
 
@@ -46,9 +52,53 @@ function withoutHeredocBodies(command) {
   return out.join("\n");
 }
 
+/** Index of the backtick closing one opened before `from`, or -1. */
+function backtickEnd(command, from) {
+  for (let i = from; i < command.length; i++) {
+    if (command[i] === "\\") i++;
+    else if (command[i] === "`") return i;
+  }
+  return -1;
+}
+
+/**
+ * Index of the `)` closing a `$(` opened just before `from`, or -1 when
+ * the command ends first. Quotes inside start fresh, as the shell reads
+ * them, and a bare `(` must be closed before the substitution is.
+ */
+function substitutionEnd(command, from) {
+  let depth = 0;
+  let quote = null;
+  for (let i = from; i < command.length; i++) {
+    const c = command[i];
+    if (quote === "'") {
+      if (c === "'") quote = null;
+      continue;
+    }
+    if (c === "\\") {
+      i++;
+      continue;
+    }
+    if (command.startsWith("$(", i) || c === "`") {
+      const end = c === "`" ? backtickEnd(command, i + 1) : substitutionEnd(command, i + 2);
+      if (end < 0) return -1;
+      i = end;
+    } else if (quote === '"') {
+      if (c === '"') quote = null;
+    } else if (c === "'" || c === '"') quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")") {
+      if (depth === 0) return i;
+      depth--;
+    }
+  }
+  return -1;
+}
+
 /** Words of a shell command, split into command segments at unquoted operators. */
 function segments(command) {
   const out = [[]];
+  const inner = [];
   let word = null;
   let quote = null;
   const flush = () => {
@@ -65,9 +115,15 @@ function segments(command) {
       if (c === "'") quote = null;
       else word += c;
     } else if ((c === "`" || command.startsWith("$(", i)) && quote !== "'") {
-      // A substitution runs its own command, wherever it sits.
-      cut();
-      if (c === "$") i++;
+      // A substitution runs its own command, wherever it sits, and is part
+      // of the word around it; an unclosed one runs to the end.
+      const open = c === "`" ? i + 1 : i + 2;
+      const end = c === "`" ? backtickEnd(command, open) : substitutionEnd(command, open);
+      const stop = end < 0 ? command.length : end;
+      const body = command.slice(open, stop);
+      inner.push(...segments(c === "`" ? body.replace(/\\([$`\\])/g, "$1") : body));
+      word = (word ?? "") + command.slice(i, Math.min(stop + 1, command.length));
+      i = stop;
     } else if (quote === '"') {
       if (c === '"') quote = null;
       else if (c === "\\" && i + 1 < command.length) word += command[++i];
@@ -83,7 +139,7 @@ function segments(command) {
     else word = (word ?? "") + c;
   }
   flush();
-  return out.filter((s) => s.length);
+  return [...out, ...inner].filter((s) => s.length);
 }
 
 /** `gh` argument lists in a command, looking through env prefixes and `bash -c`. */

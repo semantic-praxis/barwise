@@ -193,8 +193,10 @@ function parserSees(command) {
       if (args.some((a) => /query=@/.test(a) || /^--input(=|$)/.test(a))) return "unreadable";
     } else if (words[0] === "api") {
       // The endpoint, with or without a leading slash, a host before it or a
-      // query after it.
-      const pulls = /(?:^|\/)repos\/[^/]+\/[^/]+\/pulls\/?(?:\?.*)?$/;
+      // query after it. What stands between `repos/` and `/pulls` is not
+      // held to two segments, because a substitution there (`repos/$(...)/pulls`)
+      // may expand to owner/repo; no other endpoint has that shape.
+      const pulls = /(?:^|\/)repos\/[^?]+\/pulls\/?(?:\?.*)?$/;
       if (!words.slice(1).some((w) => pulls.test(w))) continue;
       // gh sends POST once a field or an input is given; a bare path, or
       // an explicit GET, lists. Every spelling counts: `-f k=v`, `-fk=v`,

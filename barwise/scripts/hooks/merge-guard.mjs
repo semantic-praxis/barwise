@@ -121,7 +121,9 @@ function attempts(input) {
         auto: rest.includes("--auto"),
       });
     } else if (words[0] === "api") {
-      const path = words.slice(1).find((w) => /pulls\/\d+\/merge\/?$/.test(w));
+      // Any number, a substitution included: one the hook cannot read is a
+      // pull request it cannot name, which it refuses below.
+      const path = words.slice(1).find((w) => /pulls\/[^/]+\/merge\/?$/.test(w));
       if (!path) continue;
       // Without PUT or a body, `gh api .../merge` is the is-merged GET.
       const put = /^put$/i.test(flagValue(args, ["--method", "-X"]) ?? "");

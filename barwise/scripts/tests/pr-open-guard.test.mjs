@@ -659,10 +659,37 @@ test("the forms the shared parser does not see pass unguarded: the stated limits
       `xargs ${open}`,
       `eval "${open}"`,
       "$GH pr create --repo o/r --head feat",
-      // A substitution inside double quotes, and one inside an argument
-      // (barwise-hig): the parser's own defect, shared with merge-guard.
-      `PR_URL="$(${open})"`,
+    ]
+  ) allowed(bash(session(), command));
+});
+
+test("an opening inside a double-quoted substitution, or behind one in an argument, is refused", () => {
+  // Stated limits until barwise-hig (2026-12-11): a substitution ended the
+  // segment it sat in, so the first hid its gh call and the second cut the
+  // call before its fields.
+  branch("feat");
+  for (
+    const command of [
+      'PR_URL="$(gh pr create --repo o/r --head feat)"',
+      'echo "opened: `gh pr create --repo o/r --head feat`"',
       'gh api "repos/$(git config --get x.slug)/pulls" -f title=t -f head=feat -f base=main',
+      'gh api "repos/o/$(basename "$PWD")/pulls" -f head=feat -f base=main',
+      // Where the substitution ends: a bare parenthesis, a quoted one, a
+      // nested substitution, and an escaped one inside backticks.
+      'X="$( (git push) ; gh pr create --repo o/r --head feat)"',
+      "X=\"$(echo ')' && gh pr create --repo o/r --head feat)\"",
+      'X="$(echo "$(echo ")")" && gh pr create --repo o/r --head feat)"',
+      "echo `echo \\$(gh pr create --repo o/r --head feat)`",
+    ]
+  ) refused(bash(session(), command), /opens a pull request with gh/);
+  // The words after the substitution decide, as they do without one.
+  for (
+    const command of [
+      'gh api "repos/$(git config --get x.slug)/pulls"',
+      'gh api "repos/$(git config --get x.slug)/pulls" -X GET -f state=open',
+      'X="$(gh pr list --repo o/r)"',
+      // The loose middle stops at the query: this opens an issue.
+      'gh api "repos/o/r/issues?labels=a/pulls" -f title=t',
     ]
   ) allowed(bash(session(), command));
 });
