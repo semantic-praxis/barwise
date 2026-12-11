@@ -678,6 +678,12 @@ Provider auto-detection checks environment variables in order:
 When `--output` targets an existing `.orm.yaml` file, the command runs
 a non-interactive merge: additions and modifications are accepted,
 removals are rejected. Use `barwise diff` to review changes first.
+Every path that cannot merge cleanly leaves the existing file as it
+is, writes nothing, and exits 1 with the reason: a file that does not
+read as a model (checked before any model call), a merge that is
+refused, and a merge that would leave structural errors, as
+`barwise merge` does. When the extraction changes nothing, the file
+is left alone and the command exits 0; `--trail` is still written.
 
 ### import batch
 
