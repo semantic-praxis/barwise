@@ -36,3 +36,40 @@ export function checkIncompleteInstances(model: OrmModel, graph: ModelGraph): Di
 
   return diagnostics;
 }
+
+/**
+ * Every key of an instance must be a role of its fact type (barwise-1001).
+ * A value under any other key is read by no constraint check, which looks
+ * values up by role id, so it sits in the model unverified: often a role id
+ * from another fact type, or a role renamed after the data was written.
+ * Population holds its fact type's id rather than the fact type, so
+ * `addInstance` cannot refuse such a key when it is added; the rule is
+ * where it is caught.
+ */
+export function checkUnknownRoleKeys(model: OrmModel, graph: ModelGraph): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+
+  for (const pop of model.populations) {
+    const ft = graph.factType(pop.factTypeId);
+    const roleIds = new Set(ft.roles.map((r) => r.id));
+
+    for (const inst of pop.instances) {
+      const unknown = Object.keys(inst.roleValues).filter((k) => !roleIds.has(k));
+      if (unknown.length > 0) {
+        const keys = unknown.map((k) => `"${k}"`).join(", ");
+        diagnostics.push(
+          report(
+            RULE_ID.unknownRoleKey,
+            unknown.length === 1 ? "default" : "several",
+            inst.id,
+            inst.id,
+            ft.name,
+            keys,
+          ),
+        );
+      }
+    }
+  }
+
+  return diagnostics;
+}

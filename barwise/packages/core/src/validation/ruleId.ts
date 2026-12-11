@@ -97,6 +97,7 @@ export const RULE_ID = {
   subsetViolation: "population/subset-violation",
   unaryRoleCardinalityViolation: "population/unary-role-cardinality-violation",
   uniquenessViolation: "population/uniqueness-violation",
+  unknownRoleKey: "population/unknown-role-key",
   valueComparisonViolation: "population/value-comparison-violation",
   valueConstraintViolation: "population/value-constraint-violation",
   valueTypeDomainViolation: "population/value-type-domain-violation",
@@ -686,6 +687,17 @@ const RULE_DESCRIPTORS = {
     messages: {
       default: (instId: string, ftName: string, names: string): string =>
         `Population instance "${instId}" of fact type "${ftName}" has no value for role(s) played by: ${names}. Every instance must fill every role of its fact type.`,
+    },
+  },
+  [RULE_ID.unknownRoleKey]: {
+    severity: "error",
+    description:
+      "A population instance holds a value under a key that is no role of its fact type, so no constraint ever reads it.",
+    messages: {
+      default: (instId: string, ftName: string, keys: string): string =>
+        `Population instance "${instId}" of fact type "${ftName}" has a value under ${keys}, which is no role of that fact type. Every key of an instance must be one of its fact type's role ids.`,
+      several: (instId: string, ftName: string, keys: string): string =>
+        `Population instance "${instId}" of fact type "${ftName}" has values under ${keys}, which are no roles of that fact type. Every key of an instance must be one of its fact type's role ids.`,
     },
   },
   [RULE_ID.mandatoryViolation]: {
