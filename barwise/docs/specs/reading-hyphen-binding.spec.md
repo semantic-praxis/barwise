@@ -3,7 +3,7 @@
 Status: Implemented -- WS1
 
 Created: 2026-10-25
-Last-updated: 2026-10-25
+Last-updated: 2026-12-11
 Tracking: barwise-iiw
 Plan-reviewed: c2a093be (code-review, pr-review)
 Touches: barwise/packages/core/src/model/ReadingOrder.ts,
@@ -215,6 +215,11 @@ Each behavioural test is watched red with its change reverted.
 - **The fallback** joins its text and the second placeholder's lead with
   single spaces ("has child at most one GroupItem"), since the text between
   two placeholders ends in whitespace.
+- **2026-12-11: the asymmetric sentence.** The plan above expected "Item2
+  does not have child Item1"; the implementation printed "Item2 does not
+  has child Item1", and every negated ring sentence had the same defect
+  (barwise-gzk). A negated ring clause now reads "it is impossible that
+  Item2 has child Item1", FORML's form, so no verb is inflected.
 
 ## Open decisions
 
