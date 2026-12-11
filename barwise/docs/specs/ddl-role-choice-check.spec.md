@@ -10,7 +10,6 @@ Touches: barwise/packages/core/src/mapping/constraintRouting.ts,
 barwise/packages/core/tests/mapping/ConstraintRouting.test.ts,
 barwise/packages/cli/tests/docs/whyOrmExample.test.ts,
 barwise/packages/cli/tests/characterization/golden/,
-.beads/issues.jsonl,
 README.md
 
 When an exclusive-or, a disjunctive mandatory (inclusive-or) or an
