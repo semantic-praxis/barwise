@@ -351,6 +351,13 @@ the pre-commit hook with "Property X does not exist on type Y" naming
 something you plainly just added. Run `npm run build` from `barwise/`
 first whenever a change crossed a package boundary.
 
+**Tests are type-checked against a ratchet.** `npm run check:test-types`
+runs tsc over every package's tests but vscode's (which has its own
+`check`) and compares the errors with `barwise/test-types-baseline.json`.
+A new error fails; a fixed one fails too until the same change runs
+`npm run check:test-types -- --write`, which only ever lowers the
+baseline (`docs/specs/test-type-ratchet.spec.md`).
+
 **Runtimes are pinned.** Node is the version in `.nvmrc`, which every
 workflow reads -- v8 coverage thresholds are not portable across Node
 versions. Python is pinned to the minor in `.python-version`. Verify the

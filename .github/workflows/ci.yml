@@ -501,6 +501,14 @@ jobs:
       - run: npm run --workspace=barwise-vscode check:webview
         if: steps.changes.outputs.docs_only != 'true'
 
+      # Every other package's tests, type-checked against
+      # test-types-baseline.json: a new error fails, and a fixed one fails
+      # until the change lowers the baseline with --write (barwise-944,
+      # docs/specs/test-type-ratchet.spec.md). After build, because tsc
+      # reads the dependencies' dist.
+      - run: npm run check:test-types
+        if: steps.changes.outputs.docs_only != 'true'
+
       # The optimizer lane, which until now ran in no CI at all. Its own
       # spec called the guard "the Python lane has its own pytest run,
       # executed by hand" -- and a hand-run guard is run when someone

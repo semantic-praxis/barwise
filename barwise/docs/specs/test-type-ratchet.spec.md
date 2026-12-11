@@ -1,6 +1,6 @@
 # Test files are type-checked in CI, against a baseline that only goes down
 
-Status: Draft -- no workstream implemented
+Status: Implemented -- WS1
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-944
@@ -308,3 +308,36 @@ them as ES modules, as barwise-944's third instance asks.
 
 - No test is changed to make it type-check in workstream 1.
 - No change to lint, vitest or the build.
+
+## Implementation notes
+
+Workstream 1, 2026-12-11.
+
+- The first `--write` recorded 155 rows and 775 errors, not the
+  Inventory's 790: the Inventory was measured with `vitest.config.ts` in
+  each config, which this plan leaves out, and each package lost its one
+  TS2769 from it (formats 323, core 214, diagram 87, cli 32,
+  code-analysis 32, dbt 30, llm 26, diagram-ui 14, promptlab 9, mcp 6,
+  learn 2). Core's 214 now matches the owner's count at 46ce94ed exactly.
+- The gate takes 19 seconds with the packages in parallel on four cores.
+  Under `fault-matrix --only check-test-types` it took 99 seconds over
+  five readings (git-empty and git-absent refused, git-shallow
+  INDEPENDENT, cwd INVARIANT, writes CLEAN, 0 findings). The whole matrix
+  took 155 seconds without it on the last full run, so with it the
+  matrix would pass the three minutes the ADR states. Per the Open
+  decision, the gate takes a `MATRIX_EXCEPTIONS` entry with that reason;
+  its git faults stay pinned in `gates-contract.test.mjs`, and `--all`
+  still runs it.
+- The probe, through mutate rather than by hand:
+  `node scripts/mutate.mjs --file barwise/packages/learn/tests/attributableRejection.test.ts`
+  with a planted `const planted: number = "x";` and `--expect-exit 1`
+  reported CAUGHT, and the gate named the new TS2322 row.
+- Mutations of the script against `check-test-types.test.mjs`: the
+  raise and lower comparisons at their boundaries, the raise refusal in
+  `--write`, the signal refusal, the stale-dist check, the untracked
+  refusal, the continuation rule, the empty-note refusal and the
+  exit-with-nothing refusal were each caught. The lower boundary came
+  back uncaught at first, because no case lowered a row by exactly one;
+  the comparison test now does. Uncaught and kept: the spawn-error branch
+  (tsc runs under `process.execPath`, which cannot be absent while the
+  gate is running), and a comment-only control.
