@@ -128,7 +128,9 @@ export function updateManifest(
  */
 export function hashModel(model: OrmModel): string {
   const hash = createHash("sha256");
-  hash.update(new OrmYamlSerializer().serialize(model));
+  // A hash is not a save: the model is hashed as written whether or not
+  // a file could hold it (barwise-942), so the check is skipped.
+  hash.update(new OrmYamlSerializer().serialize(model, { allowUnreadable: true }));
   return hash.digest("hex");
 }
 

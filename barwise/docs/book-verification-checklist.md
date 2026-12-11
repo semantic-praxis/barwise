@@ -207,7 +207,11 @@ barwise-942 narrows the TypeScript type toward them rather than the
 reverse. Two consequences fell out: a zero minimum does not mean
 "optional" (an orthogonal axis), and `>= 1` with no maximum is the same
 tautology the floor exists to exclude, which barwise accepts silently
-(barwise-943).
+(barwise-943). 2026-12-11: barwise-943 has been a warning since
+2026-09-10, and barwise-942 was fixed at the other end from the one named
+above: the type still admits a zero minimum, and `serialize` refuses a
+model whose file the reader would refuse, since a TypeScript type does not
+reach a value an LLM draft or a JavaScript caller builds.
 
 Evidence quality is below this checklist's own standard and the item is
 left open rather than resolved for that reason: orm.net and
