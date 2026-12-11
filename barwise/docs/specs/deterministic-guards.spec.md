@@ -84,6 +84,8 @@ Out of scope:
   `packages/code-analysis/vitest.config.ts` already function as a
   standing declaration that the code is untested; no ratchet is needed
   to keep that visible.
+  (Since landed: the transport and the session are tested against a
+  fake child process, and both entries are gone.)
 - **Choosing the Python version.** barwise-915's pin is a prerequisite
   the `check:pins` workstream consumes, not something this spec decides.
   See Open decisions.

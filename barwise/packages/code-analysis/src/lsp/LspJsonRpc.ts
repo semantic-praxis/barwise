@@ -21,6 +21,14 @@ interface PendingRequest {
  *
  * Handles message framing (Content-Length headers), request/response
  * correlation, and notification dispatch.
+ *
+ * Events: `notification` ({ method, params }), `exit` (the exit code),
+ * `stderr` (text the server wrote there) and `malformed` (the start of a
+ * body that is not JSON). None of them is `error`: an `error` event with no
+ * listener throws, and thrown inside a stream's data handler it is an
+ * uncaught exception that ends the process. Language servers write logs to
+ * stderr as a matter of course, so that was a crash waiting on the first
+ * line of output (found testing this class, barwise-914).
  */
 export class LspJsonRpc extends EventEmitter {
   private nextId = 1;
@@ -39,8 +47,8 @@ export class LspJsonRpc extends EventEmitter {
 
     process.stdout.setEncoding("utf8");
     process.stdout.on("data", (data: string) => this.onData(data));
-    process.stderr?.on("data", (data: string) => {
-      this.emit("error", new Error(`LSP stderr: ${data}`));
+    process.stderr?.on("data", (data: Buffer | string) => {
+      this.emit("stderr", String(data));
     });
     process.on("exit", (code) => {
       this.rejectAll(new Error(`LSP server exited with code ${code}`));
@@ -117,15 +125,17 @@ export class LspJsonRpc extends EventEmitter {
       const body = this.extractBody(this.contentLength);
       this.contentLength = -1;
 
+      // Only the parse is guarded: an exception from a response handler or a
+      // listener is not a malformed message, and reporting it as one would
+      // hide the real fault.
+      let message: Record<string, unknown>;
       try {
-        const message = JSON.parse(body) as Record<string, unknown>;
-        this.handleMessage(message);
+        message = JSON.parse(body) as Record<string, unknown>;
       } catch {
-        this.emit(
-          "error",
-          new Error(`Failed to parse JSON-RPC message: ${body.substring(0, 200)}`),
-        );
+        this.emit("malformed", body.substring(0, 200));
+        continue;
       }
+      this.handleMessage(message);
     }
   }
 
