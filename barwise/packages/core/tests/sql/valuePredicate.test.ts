@@ -37,6 +37,28 @@ describe("renderValuePredicate and parseValuePredicate are inverses", () => {
   });
 });
 
+describe("a quoted column", () => {
+  // The DDL export quotes a column its dialect reserves (barwise-rck).
+  it.each([
+    ["an IN list", `"window" IN ('am', 'pm')`, "window", { values: ["am", "pm"] }],
+    ["a range", `"order" >= 1 AND "order" <= 5`, "order", {
+      values: [],
+      ranges: [{ min: "1", max: "5" }],
+    }],
+    ["a doubled quote inside", `"a""b" IN (1)`, `a"b`, { values: ["1"] }],
+  ])("reads %s", (_name, sql, column, constraint) => {
+    expect(parseValuePredicate(sql)).toEqual({ column, constraint });
+  });
+
+  it("is still one column, quoted or not", () => {
+    expect(parseValuePredicate(`"window" IN (1) OR other IN (2)`)).toBeUndefined();
+    expect(parseValuePredicate(`"window" IN (1) OR window IN (2)`)).toEqual({
+      column: "window",
+      constraint: { values: ["1", "2"] },
+    });
+  });
+});
+
 describe("a predicate outside the grammar is not read", () => {
   it.each([
     ["two columns", "a IN (1, 2) OR b IN (3)"],

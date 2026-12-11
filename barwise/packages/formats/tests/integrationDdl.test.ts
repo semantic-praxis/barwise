@@ -30,7 +30,7 @@ describe("Full pipeline: YAML -> model -> relational schema -> DDL", () => {
       const schema = mapper.map(model);
       const ddl = renderDdl(schema);
       expect(ddl).toContain("CREATE TABLE customer");
-      expect(ddl).toContain("CREATE TABLE order");
+      expect(ddl).toContain(`CREATE TABLE "order" (`);
       const createCount = (ddl.match(/CREATE TABLE/g) ?? []).length;
       const closeCount = (ddl.match(/\);/g) ?? []).length;
       expect(closeCount).toBe(createCount);
@@ -47,7 +47,7 @@ describe("Full pipeline: YAML -> model -> relational schema -> DDL", () => {
 
       // Basic DDL structure.
       expect(ddl).toContain("CREATE TABLE customer");
-      expect(ddl).toContain("CREATE TABLE order");
+      expect(ddl).toContain(`CREATE TABLE "order" (`);
       expect(ddl).toContain("CREATE TABLE product");
       expect(ddl).toContain("PRIMARY KEY");
       expect(ddl).toContain("FOREIGN KEY");
@@ -141,10 +141,10 @@ describe("Multi-file project: each domain renders DDL", () => {
       const schema = mapper.map(model);
       const ddl = renderDdl(schema);
 
-      expect(ddl).toContain("CREATE TABLE account");
+      expect(ddl).toContain(`CREATE TABLE "account" (`);
       expect(ddl).toContain("CREATE TABLE invoice");
       expect(ddl).toContain("FOREIGN KEY");
-      expect(ddl).toContain("REFERENCES account");
+      expect(ddl).toContain(`REFERENCES "account"`);
 
       // Two tables: account and invoice.
       expect((ddl.match(/CREATE TABLE/g) ?? []).length).toBe(2);

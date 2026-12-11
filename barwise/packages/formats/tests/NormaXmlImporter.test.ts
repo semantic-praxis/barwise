@@ -114,7 +114,7 @@ describe("NORMA XML Import integration", () => {
       const schema = mapper.map(model);
       const ddl = renderDdl(schema);
       expect(ddl).toContain("CREATE TABLE customer");
-      expect(ddl).toContain("CREATE TABLE order");
+      expect(ddl).toContain(`CREATE TABLE "order" (`);
       const createCount = (ddl.match(/CREATE TABLE/g) ?? []).length;
       const closeCount = (ddl.match(/\);/g) ?? []).length;
       expect(closeCount).toBe(createCount);
