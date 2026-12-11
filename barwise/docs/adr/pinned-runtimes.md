@@ -64,7 +64,9 @@ declared authority is proposed, not built: workstream 4 of
   `setup-node` names a version or does not read `.nvmrc`, when the
   session hook stops reading `.nvmrc` or is deleted, and when a
   `.python-version` is missing at the root or beside `pyproject.toml` or
-  names more than a minor. It refuses (exit 2) when the Node running it is
+  names more than a minor, and, since 2026-12-11, when `barwise/uv.lock`
+  is missing or forks its resolution (`resolution-markers`), so that
+  another Python would install other libraries (barwise-g32). It refuses (exit 2) when the Node running it is
   another major or minor than `.nvmrc`, or the Python `uv python find`
   resolves for the project is another minor than `barwise/.python-version`
   (the copy uv read), or uv is absent; it prints the exact versions on
@@ -85,8 +87,8 @@ declared authority is proposed, not built: workstream 4 of
     `engines.node` is a floor, not a copy of the pin, and is not
     compared with it. `README.md` names `.nvmrc` without restating its
     number (barwise-8hs);
-  - 2: nothing checks that `uv.lock` stays a single resolution
-    (barwise-g32);
+  - 2: nothing; `check:pins` holds `uv.lock` to a single resolution
+    (barwise-g32, 2026-12-11);
   - 3: `check:pins` reads back both runtimes in CI and at pre-push; the
     pre-commit hook does not run it. Whether a Node patch should be
     refused is the spec's open decision 2.
