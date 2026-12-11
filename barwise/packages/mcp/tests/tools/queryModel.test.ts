@@ -116,7 +116,8 @@ describe("query_model tool", () => {
         factTypeIds: ["Room_is_in_Building"],
       },
       {
-        id: "The_combination_of_Building_and_RoomNumber_is_unique_across_fact_types",
+        id:
+          "For_each_Building_and_RoomNumber,_at_most_one_Room_is_in_that_Building_and_has_that_RoomNumber",
         factTypes: ["Room is in Building", "Room has RoomNumber"],
         factTypeIds: ["Room_is_in_Building", "Room_has_RoomNumber"],
       },

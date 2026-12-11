@@ -477,7 +477,7 @@ model:
         "Room_is_in_Building",
       ]],
       [
-        "The_combination_of_Building_and_RoomNumber_is_unique_across_fact_types",
+        "For_each_Building_and_RoomNumber,_at_most_one_Room_is_in_that_Building_and_has_that_RoomNumber",
         "external_uniqueness",
         ["Room is in Building", "Room has RoomNumber"],
         ["Room_is_in_Building", "Room_has_RoomNumber"],

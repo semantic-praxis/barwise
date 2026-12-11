@@ -110,7 +110,7 @@ These rules keep the deck consistent and keep it honest to the tool.
   - Internal uniqueness (binary): `Each Order is placed by at most one Customer.`
   - Mandatory (binary): `Each Customer places at least one Order.`
   - Value constraint: `The possible values of Rating are: {'A', 'B', 'C', 'D', 'F'}.`
-  - External uniqueness: `The combination of ... is unique across fact types.`
+  - External uniqueness: `For each Building and RoomNumber, at most one Room is in that Building and has that RoomNumber.`
   - Exclusion: `No Person both authored some Book and reviewed some Book.`
   - Exclusive-or: `Each Person either ... or ... but not both.`
   - Subset: `If ... then ...`

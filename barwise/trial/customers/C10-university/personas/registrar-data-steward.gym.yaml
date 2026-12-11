@@ -64,7 +64,7 @@ checks:
       If a section could be offered in two terms the term calendar stops
       meaning anything and I cannot roll CRNs forward.
   - kind: "requires_verbalization"
-    sentence: "The combination of Campus and StudentNumber is unique across fact types."
+    sentence: "For each Campus and StudentNumber, at most one Student has home that Campus and has that StudentNumber."
     diagnosis: >-
       Two campuses both issue 900012345; the number identifies a student
       only with its campus, and a model that makes the number unique on

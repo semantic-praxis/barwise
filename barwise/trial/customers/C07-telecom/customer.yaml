@@ -67,7 +67,7 @@ personas:
     judges: [tmf-openapi]
     not_expressible:
       - artifact_kind: openapi
-        check: { sentence: "The combination of Msisdn and Country is unique across fact types." }
+        check: { sentence: "For each Msisdn and Country, at most one Subscriber has that Msisdn and is numbered in that Country." }
         reason: >-
           OpenAPI has no composite key: nothing in the format says two
           properties are unique together. (barwise-1079)
