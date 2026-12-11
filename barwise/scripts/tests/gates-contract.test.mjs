@@ -1531,6 +1531,37 @@ test("audit-spec-status fires on 'no workstream implemented', the phrasing that 
   }
 });
 
+/**
+ * "Not implemented." is the most obvious way to write the claim, and the
+ * regex knew neither it nor "not yet implemented":
+ * edge-release-currency.spec.md shipped with that Status beside its
+ * implemented workstream, and a reviewer caught it by reading
+ * (barwise-1048). Planted the same way as the phrasing above.
+ */
+test("audit-spec-status fires on a Status of 'Not implemented.'", () => {
+  const dir = tempRepo();
+  try {
+    stage(dir, "barwise/packages/core/src/a.ts", "export const a = 1;\n");
+    stage(
+      dir,
+      "barwise/docs/specs/x.spec.md",
+      "# x\n\nStatus: Not implemented. The decision is taken.\n\nTouches `packages/core/src/a.ts`.\n",
+    );
+    execFileSync("git", ["commit", "-qm", "spec"], { cwd: dir });
+    stage(dir, "barwise/packages/core/src/a.ts", "export const a = 2;\n");
+    execFileSync("git", ["commit", "-qm", "ws1 lands"], { cwd: dir });
+    const r = gate("audit-spec-status.mjs", dir, "--at", "HEAD");
+    assert.equal(r.status, 0, `--at failed:\n${r.stdout}${r.stderr}`);
+    assert.match(
+      r.stdout,
+      /x\.spec\.md/,
+      `the gate did not fire on "Not implemented.":\n${r.stdout}`,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("audit-spec-status refuses a shallow clone rather than reporting OK", () => {
   const dir = tempRepo();
   try {
