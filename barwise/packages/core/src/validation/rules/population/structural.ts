@@ -58,7 +58,14 @@ export function checkUnknownRoleKeys(model: OrmModel, graph: ModelGraph): Diagno
       if (unknown.length > 0) {
         const keys = unknown.map((k) => `"${k}"`).join(", ");
         diagnostics.push(
-          report(RULE_ID.unknownRoleKey, "default", inst.id, inst.id, ft.name, keys),
+          report(
+            RULE_ID.unknownRoleKey,
+            unknown.length === 1 ? "default" : "several",
+            inst.id,
+            inst.id,
+            ft.name,
+            keys,
+          ),
         );
       }
     }

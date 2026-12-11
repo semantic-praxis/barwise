@@ -696,6 +696,8 @@ const RULE_DESCRIPTORS = {
     messages: {
       default: (instId: string, ftName: string, keys: string): string =>
         `Population instance "${instId}" of fact type "${ftName}" has a value under ${keys}, which is no role of that fact type. Every key of an instance must be one of its fact type's role ids.`,
+      several: (instId: string, ftName: string, keys: string): string =>
+        `Population instance "${instId}" of fact type "${ftName}" has values under ${keys}, which are no roles of that fact type. Every key of an instance must be one of its fact type's role ids.`,
     },
   },
   [RULE_ID.mandatoryViolation]: {

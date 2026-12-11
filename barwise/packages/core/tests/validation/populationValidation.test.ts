@@ -1358,7 +1358,19 @@ describe("unknown role keys", () => {
   });
 
   it("reports a role id of another fact type, beside the missing role it stands for", () => {
+    // r9 is a real role, of Customer is born in Country; a key borrowed
+    // from it is still no role of Customer has Rating.
     const model = rated({ r0: "C1", r9: "2" });
+    const customer = model.getObjectTypeByName("Customer")!;
+    const country = model.addObjectType({ name: "Country", kind: "value" });
+    model.addFactType({
+      name: "Customer is born in Country",
+      roles: [
+        { name: "is born in", playerId: customer.id, id: "r8" },
+        { name: "is birthplace of", playerId: country.id, id: "r9" },
+      ],
+      readings: ["{0} is born in {1}", "{1} is birthplace of {0}"],
+    });
     const diags = populationValidationRules(model, graphFor(model)).map((d) => d.ruleId);
     expect(diags).toContain("population/unknown-role-key");
     expect(diags).toContain("population/incomplete-instance");
@@ -1367,7 +1379,7 @@ describe("unknown role keys", () => {
   it("lists every unknown key of an instance in one finding", () => {
     const diags = unknownKeys(rated({ r0: "C1", r1: "2", a: "x", b: "y" }));
     expect(diags).toHaveLength(1);
-    expect(diags[0]!.message).toContain(`"a", "b"`);
+    expect(diags[0]!.message).toContain(`has values under "a", "b", which are no roles`);
   });
 
   it("stays silent on a conforming tuple", () => {
