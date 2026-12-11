@@ -58,8 +58,14 @@ the Nth occurrence, once.
   newline before and after (`"\n" + line + "\n"`), so an indented line
   never matches inside a more deeply indented one, and shall compute
   `--count` and `--occurrence` by the same substring count `mutate.mjs`
-  uses on that anchor. The site and the occurrence `mutate.mjs` changes
-  are then the same text by construction, and a test pins it.
+  uses on that anchor. That count skips overlapping matches, so two
+  adjacent identical lines count once, and a line with no newline on one
+  side (a file's first or last) matches nothing. So when the anchor's
+  count differs from the number of lines equal to the site's line, the
+  sweep shall report the site NOT MEASURABLE, naming the reason, rather
+  than mutate a neighbour. Otherwise the site and the occurrence
+  `mutate.mjs` changes are the same text, and a test pins it, with one
+  fixture for each mismatch case.
 - **Neutralization.** Within the anchor, `throw new Error(` becomes
   `void new Error(`, and `refuse(` and `process.exit(` become
   `[].push(`. Each keeps the call's arguments, so a multi-line call
