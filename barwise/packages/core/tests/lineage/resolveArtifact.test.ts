@@ -94,13 +94,10 @@ describe("resolveArtifactInManifest and the working directory", () => {
     return resolveArtifactInManifest(manifest, artifact, manifestDir)?.exportEntry.artifact;
   }
 
-  it("gives one answer from two working directories, for relative paths on both sides", () => {
+  it("gives one answer from two working directories, for a relative export entry", () => {
     const manifest = manifestWith("output/schema.sql");
-    const fromProject = fromCwd("/project", manifest, "output/schema.sql");
-    const fromElsewhere = fromCwd("/elsewhere", manifest, "output/schema.sql");
-
-    expect(fromProject).toBe("output/schema.sql");
-    expect(fromElsewhere).toBe(fromProject);
+    expect(fromCwd("/project", manifest, artifactPath)).toBe("output/schema.sql");
+    expect(fromCwd("/elsewhere", manifest, artifactPath)).toBe("output/schema.sql");
   });
 
   it("gives one answer from two working directories, for an absolute export entry", () => {

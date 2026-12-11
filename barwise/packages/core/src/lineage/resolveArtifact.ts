@@ -40,7 +40,8 @@ export interface ArtifactResolution {
  *
  * @param manifest - The lineage manifest read from `manifestDir`
  * @param artifactPath - Path to a generated file, absolute or relative to `manifestDir`
- * @param manifestDir - The directory the manifest was read from
+ * @param manifestDir - The directory the manifest was read from, absolute; a
+ *   relative one leaves relative paths relative, and they match nothing absolute
  * @returns Resolution if an export matches the artifact path, else undefined
  */
 export function resolveArtifactInManifest(
