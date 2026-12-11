@@ -1,0 +1,318 @@
+/**
+ * The import and export guide restates what the format registry holds;
+ * this keeps the two in agreement.
+ *
+ * `docs/IMPORT_EXPORT.md` names the registered formats three ways: a row
+ * per format in its matrix, a section per importer under "## Imports", and
+ * a section per exporter under "## Exports". None of that is generated --
+ * the registry has no prose -- so it is a copy that must agree with code,
+ * and before this test it had drifted: the matrix had six rows for ten
+ * formats, called dbt export-only and NORMA import-only, and listed
+ * Transcript, which is a command and not a format (barwise-4hh,
+ * docs/specs/import-export-guide.spec.md, workstream 1).
+ *
+ * The test reads both sides: the registry after the three registration
+ * calls the CLI makes, and the guide's matrix and section headings. It
+ * also checks each import section's Input line against the importer,
+ * which is the one per-format fact about input shape the registry holds.
+ * Export Output lines are not checked: what an export writes is known only
+ * by running it.
+ *
+ * A heading maps to registry names through HEADINGS below. A heading the
+ * table does not know fails, so a new section cannot escape the check by
+ * being named in a way the parser skips.
+ */
+
+import { registerCodeFormats } from "@barwise/code-analysis";
+import { type FormatDescriptor, listFormats } from "@barwise/core";
+import { registerDbtFormats } from "@barwise/dbt";
+import { registerStandardFormats } from "@barwise/formats";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const GUIDE = fileURLToPath(new URL("../../../../docs/IMPORT_EXPORT.md", import.meta.url));
+
+/** Section heading (after `### `) to the registry names it documents. */
+const HEADINGS: Readonly<Record<string, readonly string[]>> = {
+  "DDL (SQL)": ["ddl"],
+  "OpenAPI": ["openapi"],
+  "dbt": ["dbt"],
+  "Avro": ["avro"],
+  "NORMA XML": ["norma"],
+  "Ossie": ["ossie"],
+  "SQL": ["sql"],
+  "TypeScript": ["typescript"],
+  // Java and Kotlin share their extraction, so they share a section.
+  "Java and Kotlin": ["java", "kotlin"],
+};
+
+/** The slice of a FormatDescriptor this check reads. */
+interface Registered {
+  readonly name: string;
+  readonly importer?: { readonly inputKind?: string; readonly parseAsync?: unknown; };
+  readonly exporter?: unknown;
+}
+
+type Input = "a file" | "a directory" | "a file or a directory";
+
+/** What an import section's Input line must say, read from the importer. */
+function expectedInput(importer: NonNullable<Registered["importer"]>): Input {
+  if (importer.inputKind === "directory") return "a directory";
+  if (importer.parseAsync !== undefined) return "a file or a directory";
+  return "a file";
+}
+
+interface Section {
+  readonly heading: string;
+  readonly line: number;
+  readonly body: string[];
+}
+
+/** The `### ` sections under one `## ` heading, up to the next `## `. */
+function sections(lines: readonly string[], h2: string): Section[] {
+  const start = lines.findIndex((l) => l === `## ${h2}`);
+  if (start < 0) return [];
+  const out: Section[] = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const l = lines[i]!;
+    if (l.startsWith("## ")) break;
+    if (l.startsWith("### ")) {
+      out.push({ heading: l.slice(4).trim(), line: i + 1, body: [] });
+    } else {
+      out.at(-1)?.body.push(l);
+    }
+  }
+  return out;
+}
+
+interface Row {
+  readonly name: string;
+  readonly line: number;
+  readonly imports: boolean;
+  readonly exports: boolean;
+  /** A cell that is neither `Yes` nor `--`, if any. */
+  readonly bad: string | undefined;
+}
+
+/** The matrix rows under `## Format matrix`: `| \`name\` | Yes | -- |`. */
+function matrix(lines: readonly string[]): Row[] | undefined {
+  const start = lines.findIndex((l) => l === "## Format matrix");
+  if (start < 0) return undefined;
+  const rows: Row[] = [];
+  for (let i = start + 1; i < lines.length && !lines[i]!.startsWith("## "); i++) {
+    const m = /^\|\s*`([^`]+)`\s*\|([^|]*)\|([^|]*)\|\s*$/.exec(lines[i]!);
+    if (!m) continue;
+    const cells = [m[2]!.trim(), m[3]!.trim()];
+    // Only the two values the guide uses: anything else would read as "no".
+    const bad = cells.find((c) => c !== "Yes" && c !== "--");
+    rows.push({
+      name: m[1]!,
+      line: i + 1,
+      imports: cells[0] === "Yes",
+      exports: cells[1] === "Yes",
+      bad,
+    });
+  }
+  return rows;
+}
+
+/** Every disagreement between the guide and the registry, one line each. */
+function problems(markdown: string, formats: readonly Registered[]): string[] {
+  const lines = markdown.split("\n");
+  const byName = new Map(formats.map((f) => [f.name, f]));
+  const out: string[] = [];
+
+  const rows = matrix(lines);
+  if (rows === undefined || rows.length === 0) {
+    // A parse that found nothing would pass every check below vacuously.
+    return ["the guide has no `## Format matrix` table the test can read"];
+  }
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const f = byName.get(row.name);
+    if (!f) {
+      out.push(`matrix line ${row.line}: \`${row.name}\` is not a registered format`);
+      continue;
+    }
+    if (seen.has(row.name)) out.push(`matrix line ${row.line}: \`${row.name}\` has a second row`);
+    seen.add(row.name);
+    if (row.bad !== undefined) {
+      out.push(
+        `matrix line ${row.line}: \`${row.name}\` has the cell "${row.bad}"; a cell is Yes or --`,
+      );
+      continue;
+    }
+    if (row.imports !== (f.importer !== undefined)) {
+      out.push(
+        `matrix line ${row.line}: \`${row.name}\` Import is ${row.imports ? "Yes" : "--"}, but it ${
+          f.importer ? "has" : "has no"
+        } importer`,
+      );
+    }
+    if (row.exports !== (f.exporter !== undefined)) {
+      out.push(
+        `matrix line ${row.line}: \`${row.name}\` Export is ${row.exports ? "Yes" : "--"}, but it ${
+          f.exporter ? "has" : "has no"
+        } exporter`,
+      );
+    }
+  }
+  for (const f of formats) {
+    if (!seen.has(f.name)) out.push(`matrix: \`${f.name}\` is registered and has no row`);
+  }
+
+  for (const [h2, side] of [["Imports", "importer"], ["Exports", "exporter"]] as const) {
+    const documented = new Set<string>();
+    for (const s of sections(lines, h2)) {
+      const names = HEADINGS[s.heading];
+      if (!names) {
+        out.push(
+          `line ${s.line}: "### ${s.heading}" under ${h2} is not a heading the test knows; add it to HEADINGS`,
+        );
+        continue;
+      }
+      for (const name of names) {
+        const f = byName.get(name);
+        if (!f) {
+          out.push(`line ${s.line}: "### ${s.heading}" names \`${name}\`, which is not registered`);
+          continue;
+        }
+        if (f[side] === undefined) {
+          out.push(
+            `line ${s.line}: "### ${s.heading}" is under ${h2}, but \`${name}\` has no ${side}`,
+          );
+          continue;
+        }
+        if (documented.has(name)) {
+          out.push(`line ${s.line}: \`${name}\` has a second section under ${h2}`);
+          continue;
+        }
+        documented.add(name);
+        if (side === "importer") {
+          const want = expectedInput(f.importer!);
+          const inputLine = s.body.find((l) => l.startsWith("**Input**:"));
+          const got = inputLine
+            ? /^\*\*Input\*\*:\s*(a file or a directory|a directory|a file)\b/.exec(inputLine)?.[1]
+            : undefined;
+          if (got !== want) {
+            out.push(
+              `line ${s.line}: \`${name}\` reads ${want}, but its Input line says ${
+                got ?? "nothing the test can read"
+              }`,
+            );
+          }
+        }
+      }
+    }
+    for (const f of formats) {
+      if (f[side] !== undefined && !documented.has(f.name)) {
+        out.push(`${h2}: \`${f.name}\` has an ${side} and no section`);
+      }
+    }
+  }
+  return out;
+}
+
+registerStandardFormats();
+registerDbtFormats();
+registerCodeFormats();
+const registered: readonly FormatDescriptor[] = listFormats();
+const guide = readFileSync(GUIDE, "utf8");
+
+/** The guide with one literal edit, which must apply exactly once. */
+function planted(from: string, to: string): string {
+  const at = guide.indexOf(from);
+  if (at < 0 || guide.indexOf(from, at + 1) >= 0) {
+    throw new Error(`planted edit does not match exactly once: ${from}`);
+  }
+  return guide.slice(0, at) + to + guide.slice(at + from.length);
+}
+
+describe("docs/IMPORT_EXPORT.md agrees with the format registry", () => {
+  it("reads a registry with every connector's formats", () => {
+    // Guards the registration calls: a missing one would shrink both sides.
+    expect(registered.map((f) => f.name).sort()).toEqual(
+      ["avro", "dbt", "ddl", "java", "kotlin", "norma", "openapi", "ossie", "sql", "typescript"],
+    );
+  });
+
+  it("has a matrix row and a section for each registered format, and nothing else", () => {
+    expect(problems(guide, registered)).toEqual([]);
+  });
+
+  describe("fails on each kind of drift, naming the format", () => {
+    const cases: [string, string, string, RegExp][] = [
+      [
+        "a row removed",
+        "| `avro`       | --     | Yes    |\n",
+        "",
+        /`avro` is registered and has no row/,
+      ],
+      [
+        "a row for an unregistered name",
+        "| `kotlin`     | Yes    | --     |\n",
+        "| `kotlin`     | Yes    | --     |\n| `parquet` | -- | Yes |\n",
+        /`parquet` is not a registered format/,
+      ],
+      [
+        "a capability cell flipped",
+        "| `dbt`        | Yes    | Yes    |",
+        "| `dbt`        | --     | Yes    |",
+        /`dbt` Import is --, but it has importer/,
+      ],
+      [
+        "an export section removed",
+        "### Ossie\n\n**Format name**: `ossie`\n\n**Output**",
+        "#### Ossie\n\n**Output**",
+        /Exports: `ossie` has an exporter and no section/,
+      ],
+      [
+        "a section under the wrong direction",
+        "## Imports\n",
+        "## Imports\n\n### Avro\n",
+        /"### Avro" is under Imports, but `avro` has no importer/,
+      ],
+      [
+        "a second section for one format",
+        "## Imports\n",
+        "## Imports\n\n### dbt\n\n**Input**: a directory.\n",
+        /`dbt` has a second section under Imports/,
+      ],
+      [
+        "a cell that is neither Yes nor --",
+        "| `sql`        | Yes    | --     |",
+        "| `sql`        | Yes (dir) | --     |",
+        /`sql` has the cell "Yes \(dir\)"/,
+      ],
+      [
+        "a heading the test does not know",
+        "### SQL\n",
+        "### Raw SQL\n",
+        /"### Raw SQL" under Imports is not a heading the test knows/,
+      ],
+    ];
+    for (const [what, from, to, why] of cases) {
+      it(what, () => {
+        expect(problems(planted(from, to), registered).join("\n")).toMatch(why);
+      });
+    }
+
+    // The dbt Input line is not unique text, so this edit goes by section.
+    it("an Input line that disagrees with the importer", () => {
+      const lines = guide.split("\n");
+      const dbtImport = sections(lines, "Imports").find((s) => s.heading === "dbt")!;
+      const at = lines.findIndex((l, i) => i >= dbtImport.line && l.startsWith("**Input**:"));
+      lines[at] = "**Input**: a file.";
+      expect(problems(lines.join("\n"), registered).join("\n")).toMatch(
+        /`dbt` reads a directory, but its Input line says a file/,
+      );
+    });
+
+    it("a guide whose matrix it cannot read", () => {
+      expect(problems(planted("## Format matrix", "## Formats"), registered)).toEqual([
+        "the guide has no `## Format matrix` table the test can read",
+      ]);
+    });
+  });
+});

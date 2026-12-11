@@ -11,8 +11,12 @@ models. Against the full ORM 2 standard, NORMA is the more complete
 reference. Against the authoring, version-control, and AI workflows
 barwise targets, `.orm.yaml` is the better fit. barwise treats
 `.orm.yaml` as the working source of truth and NORMA as a two-way
-interchange peer: models import from NORMA and export back, and the
-conceptual core round-trips without semantic loss.
+interchange peer: models import from NORMA and export back, and most of
+the conceptual core round-trips. Two known losses remain, both open:
+a round trip can move a subset, exclusion or external uniqueness
+constraint onto another fact type over the same roles, and drop
+definitions (barwise-ro8), and it drops a population's sample flag
+(barwise-oph).
 
 This is a conceptual comparison. The precise round-trip behaviour is
 pinned by the `@barwise/formats` test suite (`NormaExportFormat`,
@@ -118,7 +122,8 @@ separate top-level element referenced by `ref`), and **readability**.
 ### Fidelity to the ORM 2 standard
 
 On the _conceptual_ core of ORM 2 the two formats are at parity, and
-that core round-trips: entity and value types, reference schemes, n-ary
+that core round-trips, apart from the two open losses named in
+[Round-trip status](#round-trip-status) (barwise-ro8, barwise-oph): entity and value types, reference schemes, n-ary
 fact types, readings, objectification, subtyping with
 exclusive/exhaustive partitions, every Phase 1/2 constraint (uniqueness
 internal/external, mandatory, disjunctive mandatory, exclusion, subset,
@@ -190,46 +195,49 @@ pipeline.
 ## Conceptual coverage matrix
 
 What each format can represent today, and whether the construct survives
-the NORMA round-trip (import and export are symmetric unless noted).
+the NORMA round-trip (import and export are symmetric unless noted). A
+"Yes" with an issue named survives in the round-trip tests but has a
+known open loss on larger models.
 
-| ORM 2 construct                       | NORMA XML        | `.orm.yaml` | Round-trip          |
-| ------------------------------------- | ---------------- | ----------- | ------------------- |
-| Entity / value types                  | Yes              | Yes         | Yes                 |
-| Reference modes                       | Yes              | Yes         | Yes                 |
-| Unary / binary / n-ary facts          | Yes              | Yes         | Yes                 |
-| Readings (all role orders)            | Yes              | Yes         | Yes                 |
-| Objectification                       | Yes              | Yes         | Yes                 |
-| Subtyping (+ partition)               | Yes              | Yes         | Yes                 |
-| Internal / external uniqueness        | Yes              | Yes         | Yes                 |
-| Preferred identifier                  | Yes              | Yes         | Yes                 |
-| Mandatory / disjunctive mandatory     | Yes              | Yes         | Yes                 |
-| Exclusion                             | Yes              | Yes         | Yes                 |
-| Exclusive-or                          | Yes (as pair)    | Yes         | Yes                 |
-| Subset / equality                     | Yes              | Yes         | Yes                 |
-| Ring (7 types)                        | Yes              | Yes         | Yes                 |
-| Frequency (single and multi-role)     | Yes              | Yes         | Yes                 |
-| Value constraint (enumerated)         | Yes              | Yes         | Yes                 |
-| Value constraint (ranges/open bounds) | Yes              | Yes         | Yes                 |
-| Conceptual data types                 | Yes              | Yes         | Yes (normalized)    |
-| Derived fact types / derivation rules | Yes              | Yes         | Yes (informal body) |
-| Deontic vs alethic modality           | Yes              | Yes         | Yes                 |
-| Object-type cardinality               | Yes (multirange) | Yes         | Yes (first range)   |
-| Unary-role cardinality                | Yes (multirange) | Yes         | Yes (first range)   |
-| Independent object types              | Yes              | Yes         | Yes                 |
-| Join-path set constraints             | Yes              | Yes         | Yes                 |
-| Value-comparison constraints          | Yes              | Yes         | Yes                 |
-| Default values                        | Yes (VT + role)  | Yes         | Yes (value types)   |
-| Sample populations                    | Yes              | Yes         | Yes                 |
-| Diagram geometry                      | Yes (styled)     | Positions   | Positions exact     |
-| Model / element notes                 | Yes              | Yes         | Yes                 |
-| Modeler queries / subqueries          | Yes              | No          | No                  |
-| Dynamic (state-transition) rules      | Yes              | No          | No                  |
+| ORM 2 construct                       | NORMA XML        | `.orm.yaml` | Round-trip           |
+| ------------------------------------- | ---------------- | ----------- | -------------------- |
+| Entity / value types                  | Yes              | Yes         | Yes                  |
+| Reference modes                       | Yes              | Yes         | Yes                  |
+| Unary / binary / n-ary facts          | Yes              | Yes         | Yes                  |
+| Readings (all role orders)            | Yes              | Yes         | Yes                  |
+| Objectification                       | Yes              | Yes         | Yes                  |
+| Subtyping (+ partition)               | Yes              | Yes         | Yes                  |
+| Internal / external uniqueness        | Yes              | Yes         | Yes, see barwise-ro8 |
+| Preferred identifier                  | Yes              | Yes         | Yes                  |
+| Mandatory / disjunctive mandatory     | Yes              | Yes         | Yes                  |
+| Exclusion                             | Yes              | Yes         | Yes, see barwise-ro8 |
+| Exclusive-or                          | Yes (as pair)    | Yes         | Yes                  |
+| Subset / equality                     | Yes              | Yes         | Yes, see barwise-ro8 |
+| Ring (7 types)                        | Yes              | Yes         | Yes                  |
+| Frequency (single and multi-role)     | Yes              | Yes         | Yes                  |
+| Value constraint (enumerated)         | Yes              | Yes         | Yes                  |
+| Value constraint (ranges/open bounds) | Yes              | Yes         | Yes                  |
+| Conceptual data types                 | Yes              | Yes         | Yes (normalized)     |
+| Derived fact types / derivation rules | Yes              | Yes         | Yes (informal body)  |
+| Deontic vs alethic modality           | Yes              | Yes         | Yes                  |
+| Object-type cardinality               | Yes (multirange) | Yes         | Yes (first range)    |
+| Unary-role cardinality                | Yes (multirange) | Yes         | Yes (first range)    |
+| Independent object types              | Yes              | Yes         | Yes                  |
+| Join-path set constraints             | Yes              | Yes         | Yes                  |
+| Value-comparison constraints          | Yes              | Yes         | Yes                  |
+| Default values                        | Yes (VT + role)  | Yes         | Yes (value types)    |
+| Sample populations                    | Yes              | Yes         | Yes, see barwise-oph |
+| Diagram geometry                      | Yes (styled)     | Positions   | Positions exact      |
+| Model / element notes                 | Yes              | Yes         | Yes                  |
+| Modeler queries / subqueries          | Yes              | No          | No                   |
+| Dynamic (state-transition) rules      | Yes              | No          | No                   |
 
 ---
 
 ## Feature audit: where the formats differ
 
-The matrix rows above the line all round-trip; this audit covers the
+The matrix rows above the line round-trip, with the open losses their
+cells name; this audit covers the
 rest -- each residual difference, what the feature is worth to a
 modeler, and what actually happens at the boundary today.
 
@@ -253,7 +261,9 @@ reality -- Halpin's method validates a constraint by trying concrete
 examples against it, and a stored population turns that from a
 whiteboard exercise into an executable test.
 
-These now round-trip. barwise's flat role-value populations become
+These round-trip, except that the sample flag is dropped, so a sample
+population comes back as a real one and can fail validation
+(barwise-oph). barwise's flat role-value populations become
 NORMA's instance graph on export (ValueTypeInstance elements per
 distinct value, EntityTypeInstance elements identified through the
 reference scheme, role-instance declarations, FactTypeInstance tuples)
@@ -349,7 +359,8 @@ format.
 
 In practice: import a NORMA model to bring it into barwise, treat
 `.orm.yaml` as the source of truth, and export back to NORMA whenever a
-NORMA user needs the model -- the conceptual core survives the loop.
+NORMA user needs the model -- most of the conceptual core survives the
+loop, apart from the open losses in [Round-trip status](#round-trip-status).
 
 ---
 
@@ -357,18 +368,24 @@ NORMA user needs the model -- the conceptual core survives the loop.
 
 Two round-trips, per the norma-export spec:
 
-- **RT-A, `model -> NORMA -> model`.** Lossless for everything
-  `.orm.yaml` can represent except entity-type default values (NORMA's
+- **RT-A, `model -> NORMA -> model`.** Lossless for the constructs the
+  round-trip tests cover, except entity-type default values (NORMA's
   default seats are the value type and the role) and barwise
-  annotations. Pinned by the `@barwise/formats` round-trip tests over
-  the fixture corpus and the construct suites.
+  annotations, pinned by the `@barwise/formats` round-trip tests over
+  the fixture corpus and the construct suites. Not lossless on larger
+  models: the enterprise trial found subset, exclusion and external
+  uniqueness constraints landing on another fact type over the same
+  roles, and definitions dropped (barwise-ro8), and the population
+  sample flag dropped (barwise-oph). Both are open.
 - **RT-B, `NORMA -> model -> NORMA`.** Semantically lossless for the
-  conceptual core -- verified by importing each NORMA fixture,
+  conceptual core of the NORMA fixtures -- verified by importing each NORMA fixture,
   exporting, re-importing, and diffing (`barwise diff` reports no
   changes). A foreign NORMA file loses the unwired/unmodeled constructs
   in the audit above at the _import_ step, plus the derived OIAL and
   relational layers barwise recomputes; the exporter faithfully
-  re-emits everything that survives.
+  re-emits everything that survives. barwise-ro8 and barwise-oph were
+  found going the other way (RT-A), on larger models than the fixtures;
+  whether they also occur here has not been checked.
 
 One check remains manual: loading a barwise-exported `.orm` in the
 NORMA add-in itself (tracked in the manual test plan; needs a NORMA

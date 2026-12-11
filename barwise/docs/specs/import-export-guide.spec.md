@@ -1,6 +1,6 @@
 # The import and export guide states what the registry holds, and what each export drops
 
-Status: Draft -- no workstream implemented; open decisions resolved
+Status: Accepted -- workstream 1 implemented 2026-12-11; workstreams 2 and 3 not started
 
 Created: 2026-12-11
 Last-updated: 2026-12-11
@@ -84,7 +84,8 @@ In scope:
 - The SQL import section shall document `barwise import sql --dialect`,
   which reads the same seven dialects.
 - The guide shall document `--domain` and `--surrogate-keys` for export,
-  `--infer-references` for `import model`, `import sql` and `import code`,
+  `--infer-references` for `import model` and `import sql` (the code
+  importers do not take it),
   and `--samples`, `--alternatives` and `--trail` for `import transcript`,
   each as a `barwise ...` code span that `gettingStartedDocs.test.ts`
   checks against the live command.
@@ -328,3 +329,34 @@ it shapes.
 - No new registry fields.
 - No rewrite of `docs/CLI.md` or `NORMA_VS_ORM_YAML.md` beyond the
   round-trip claims named in Scope.
+
+## Implementation notes
+
+Workstream 1, 2026-12-11:
+
+- The drift test checks the planted changes in Acceptance as test cases
+  that edit the guide in memory, so they stay checked after the PR; it
+  also fails when it can read no matrix at all, which is what the old
+  guide's five-column table gave it.
+- Adding the guide to `gettingStartedDocs.test.ts` found a stale command
+  in the Lineage section: `barwise lineage` and `barwise impact`, where
+  the CLI has `barwise lineage status` and `barwise lineage impact`.
+  Fixed.
+- The value-range limitation is removed on the strength of
+  `NormaToOrmMapper.test.ts` ("maps value types with value ranges",
+  one range with no upper bound and one with an exclusive upper bound).
+- The NORMA import Limitations also said diagram layout is not preserved.
+  The importer reads each NORMA diagram into a saved layout
+  (`norma/mapping/diagrams.ts`, `NormaDiagramScope.test.ts`), so the
+  guide now says positions come in and shape sizes and styling do not.
+  `NormaExportFormat.ts` and `NormaXmlSerializer.ts` still say in their
+  header comments that the export is semantic-only with no geometry; that
+  predates norma-export workstream 2 and is left for a code change
+  (barwise-xfh).
+- `NORMA_VS_ORM_YAML.md` made the round-trip claim in two more places
+  than the five Scope names: the opening of "Fidelity to the ORM 2
+  standard" and the closing line of "When to use which". Both now name
+  the open losses. RT-B now says the losses were found on RT-A and are
+  unchecked on RT-B.
+- The drift test also fails on a second section for one format and on a
+  matrix cell other than Yes or --, from the code review.
