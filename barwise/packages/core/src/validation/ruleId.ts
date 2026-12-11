@@ -82,6 +82,7 @@ export const RULE_ID = {
   subsetArityMismatch: "constraint/subset-arity-mismatch",
   valueComparisonInvalidRole: "constraint/value-comparison-invalid-role",
   valueConstraintInvalidRole: "constraint/value-constraint-invalid-role",
+  valueTypeAdmitsNothing: "constraint/value-type-admits-nothing",
   derivedWithPopulation: "derivation/derived-with-population",
   missingRule: "derivation/missing-rule",
   danglingFactType: "population/dangling-fact-type",
@@ -584,6 +585,15 @@ const RULE_DESCRIPTORS = {
     messages: {
       default: (ftName: string, constraintRoleId: string): string =>
         `Value constraint in fact type "${ftName}" references role id "${constraintRoleId}" which does not belong to this fact type.`,
+    },
+  },
+  [RULE_ID.valueTypeAdmitsNothing]: {
+    severity: "error",
+    description:
+      "A value type's value constraint holds nothing its own data type admits, so no population can play it.",
+    messages: {
+      default: (otName: string, dataTypeName: string): string =>
+        `Value type "${otName}" declares data type ${dataTypeName}, and no value or range in its value constraint is one that type admits, so no value can play it.`,
     },
   },
   [RULE_ID.derivedWithPopulation]: {
