@@ -5,6 +5,8 @@ export {
   exportModels,
   exportsForModel,
   type ModelScope,
+  type RecordedExport,
+  recordExport,
 } from "./attribution.js";
 export { generateDdlLineage, generateModelLineage } from "./generate.js";
 export { type AffectedArtifact, analyzeImpact, type ImpactReport } from "./impact.js";

@@ -669,19 +669,34 @@ dbt).
 | `source`     | string \| object | yes      | File path to `.orm.yaml`, `.orm-project.yaml`, or inline YAML; or a `{ path, content }` object (e.g. an unsaved buffer)                                                                                                                   |
 | `format`     | string           | yes      | Export format name (e.g. `"ddl"`, `"openapi"`)                                                                                                                                                                                            |
 | `domain`     | string           | no       | For a project source, the one domain context to export                                                                                                                                                                                    |
-| `outputPath` | string           | no       | Destination file for the exported artifact. Large artifacts are always written to a file; this chooses where.                                                                                                                             |
+| `outputPath` | string           | no       | Destination file for the exported artifact, written whatever its size and recorded in the lineage manifest beside a model file.                                                                                                           |
 | `options`    | object           | no       | `annotate` (include TODO/NOTE annotations, default true), `includeExamples` (default true), `strict` (refuse to export a model with validation errors, default false), plus format-specific options (e.g. `title`, `version` for OpenAPI) |
 
 **Returns** the exported artifact as text (a combined view for
-multi-file formats). Output larger than the inline limit (8 KB by
-default) is spilled to a file -- `outputPath` if given, otherwise
+multi-file formats). Given `outputPath`, the artifact is written there
+whatever its size. Output larger than the inline limit (8 KB by
+default) is written to a file -- `outputPath` if given, otherwise
 `.barwise/mcp-cache/` next to the model -- and the tool returns the
-file path plus a short preview. A single call produces one artifact,
+file path plus a short preview in place of the text. A single call produces one artifact,
 so exporting a multi-domain project requires `domain`; without it the
 tool returns an error listing the available domains. When the format
 reports constraints it could not express (DDL, OpenAPI, Avro, dbt,
 Ossie), a second content block lists each one with its pseudocode and
 a counterexample.
+
+When the artifact is written to `outputPath` and `source` is a model
+file, the export is recorded in the lineage manifest beside the model,
+as `barwise export` records it, so `lineage_status` and
+`impact_analysis` see it. A final content block then says what the
+CLI says on stderr: that the format records no lineage, that older
+exports were recorded as this model's, or that the artifact was another
+model's export. It also says when a write was not recorded, and why: an
+inline source names no model file; a project's domains are not recorded,
+as `barwise export` records no project export; a multi-file format
+(dbt, Avro) is written as its combined view, which is not the files the
+CLI records; and an editor buffer with unsaved changes is not the file
+lineage reads. An answer spilled into the cache is not an export and is
+not recorded.
 
 ---
 
@@ -782,9 +797,11 @@ against the lineage manifest.
 **Returns** JSON staleness report: which exported artifacts are stale
 (out of date with the model) versus fresh (up to date). The manifest is
 looked up next to the model file when `source` is a path; for inline
-YAML it falls back to the server's working directory. Only the CLI's
-`barwise export` records artifacts in the manifest; `export_model` does
-not, so artifacts exported through this server are not reported.
+YAML it falls back to the server's working directory. `barwise export` and `export_model`
+record the artifacts they write to an output path in the manifest. An
+artifact written any other way (a VS Code palette export, or an answer
+spilled into `.barwise/mcp-cache/`) is not recorded, so it is not
+reported.
 
 Given a path, only that model's exports are read; `unattributedArtifacts`
 lists exports that name no model and that this model does not own, and

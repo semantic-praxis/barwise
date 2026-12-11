@@ -184,6 +184,7 @@
     "hashModel",
     "manifestPath",
     "parseManifest",
+    "recordExport",
     "renameInManifest",
     "resolveArtifactInManifest",
     "serializeManifest",

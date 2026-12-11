@@ -2,11 +2,12 @@
 
 Status: In progress -- workstream 4 in part: every shipped bundle finds the
 gym catalog (barwise-fbi); the npm script for its regenerator is
-barwise-q03. The other workstreams and the rest of workstream 4 are not
-started
+barwise-q03. Workstream 2 in part: `export_model` records each artifact
+it writes to an output path in the lineage manifest (barwise-ace). The
+other workstreams and the rest of workstreams 2 and 4 are not started
 
 Created: 2026-10-13
-Last-updated: 2026-11-11
+Last-updated: 2026-12-11
 Tracking: barwise-0wa. Sources: `docs/cli-surface-audit-2026-10-12.md`
 (option by option) and `docs/surface-parity-audit-2026-10-12.md`
 (runtime behaviour, a separate same-day audit whose issues are mapped

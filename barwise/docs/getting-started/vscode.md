@@ -163,8 +163,10 @@ These are chat tools; the palette has no equivalent.
   with unsaved changes: save first.
 - `#barwiseLineage` reports which exported artifacts are out of date, and
   `#barwiseImpact` lists the artifacts built from one element. Both read the
-  lineage manifest that only the CLI's `barwise export` writes; exports made
-  from the editor are not recorded, so these tools cannot see them.
+  lineage manifest that `#barwiseExport` writes when it writes an artifact
+  to its output path, as the CLI's `barwise export` does. The palette's
+  Export... commands do not record theirs yet, so these tools cannot see
+  them.
 - `#barwiseReview` asks the configured model for modeling advice.
 
 The extension has no model-history view; use the CLI's `barwise history` for a

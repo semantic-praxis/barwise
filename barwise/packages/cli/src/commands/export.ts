@@ -8,12 +8,7 @@
 
 import type { ExportFormatAdapter } from "@barwise/core";
 import { getExporter, listExporters, surrogateKeysRefusal } from "@barwise/core";
-import {
-  claimExports,
-  hashModel,
-  type ManifestExport,
-  updateManifest,
-} from "@barwise/core/lineage";
+import { hashModel, type ManifestExport, recordExport } from "@barwise/core/lineage";
 import { SQL_DIALECTS } from "@barwise/core/sql";
 import { registerDbtFormats } from "@barwise/dbt";
 import { registerStandardFormats } from "@barwise/formats";
@@ -115,30 +110,28 @@ export function registerExportCommand(program: Command): void {
           // Exports written before exports named their model are claimed
           // by this one where it owns them, so this write records whose
           // they are (iri-identity 6a).
-          const existing = readManifest(modelDir);
-          const claim = existing
-            && claimExports(existing, { sourceModel, modelsBeside: modelsBeside(modelDir) }, model);
+          const recorded = recordExport(
+            readManifest(modelDir),
+            entry,
+            { sourceModel, modelsBeside: modelsBeside(modelDir) },
+            model,
+          );
           // Said aloud because it cannot be undone: a copy of this model
-          // in the same directory would claim the same exports. The entry
-          // this write replaces is not an older export it keeps.
-          const kept = claim?.claimed.filter((e) => e.artifact !== entry.artifact) ?? [];
-          if (kept.length > 0) {
+          // in the same directory would claim the same exports.
+          const { claimed, taken } = recorded;
+          if (claimed.length > 0) {
             process.stderr.write(
-              `Recorded ${kept.length} older export(s) as ${sourceModel}'s: `
-                + `${kept.map((e) => e.artifact).join(", ")}\n`,
+              `Recorded ${claimed.length} older export(s) as ${sourceModel}'s: `
+                + `${claimed.map((e) => e.artifact).join(", ")}\n`,
             );
           }
-          const taken = existing?.exports.find((e) =>
-            e.artifact === entry.artifact && e.sourceModel !== undefined
-            && e.sourceModel !== sourceModel
-          );
           if (taken) {
             process.stderr.write(
               `Warning: ${entry.artifact} was ${taken.sourceModel}'s export; it is now `
                 + `${sourceModel}'s, and ${taken.sourceModel}'s lineage no longer lists it.\n`,
             );
           }
-          writeManifest(modelDir, updateManifest(entry, claim?.manifest, sourceModel));
+          writeManifest(modelDir, recorded.manifest);
         } else {
           process.stdout.write(result.text);
           if (!result.text.endsWith("\n")) process.stdout.write("\n");
