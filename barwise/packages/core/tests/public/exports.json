@@ -186,6 +186,7 @@
     "parseManifest",
     "renameInManifest",
     "resolveArtifactInManifest",
+    "resolveImpactElement",
     "serializeManifest",
     "updateManifest",
     "upgradeManifest"

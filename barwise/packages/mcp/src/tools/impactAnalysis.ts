@@ -3,7 +3,7 @@
  */
 
 import type { OrmModel } from "@barwise/core";
-import { analyzeImpact } from "@barwise/core/lineage";
+import { analyzeImpact, resolveImpactElement } from "@barwise/core/lineage";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { modelLocation, modelsBeside, readManifest } from "../workspace/lineageIo.js";
@@ -16,14 +16,18 @@ export function registerImpactAnalysisTool(server: McpServer): void {
     {
       title: "Analyze Impact",
       description: "Analyze the impact of changing a model element. "
-        + "Given an element ID, returns which exported artifacts depend on that element.",
+        + "Given an element ID, or the name of an object type or fact type, returns which "
+        + "exported artifacts depend on that element.",
       inputSchema: {
         source: sourceInputSchema(
           "File path to .orm.yaml (needed to find project directory)",
         ),
         elementId: z
           .string()
-          .describe("ID of the model element to analyze (entity, fact type, constraint, etc.)"),
+          .describe(
+            "ID of the model element to analyze (entity, fact type, constraint, etc.), "
+              + "or the name of an object type or fact type",
+          ),
       },
     },
     async ({ source, elementId }) => {
@@ -54,16 +58,32 @@ export function executeImpactAnalysis(
   // Set when a path's model did not load: a 3.x id is then not read, which
   // changes the answer, so the caller is told. Inline has no model by design.
   let modelDidNotLoad = false;
-  if (location && manifest) {
+  if (location) {
     try {
       model = resolveSource(source);
     } catch {
-      modelDidNotLoad = true;
+      modelDidNotLoad = manifest !== undefined;
     }
+  }
+  // A name is read as its element's id, and a reference naming no element
+  // is refused: impact by it would report no artifacts, which reads as
+  // "nothing depends on it" (barwise-5m9). Without the model it cannot be
+  // checked, and is read as an id.
+  const resolved = model === undefined
+    ? undefined
+    : resolveImpactElement(model, elementId, manifest);
+  if (resolved?.found === "nothing") {
+    throw new Error(`No element in the model has the id or name "${elementId}".`);
+  }
+  if (resolved?.found === "names") {
+    throw new Error(
+      `"${elementId}" names more than one element; pass one of their ids: `
+        + `${resolved.ids.join(", ")}.`,
+    );
   }
   const report = analyzeImpact(
     manifest,
-    elementId,
+    resolved?.id ?? elementId,
     location ? { sourceModel: location.sourceModel, modelsBeside: modelsBeside(dir) } : undefined,
     model,
   );

@@ -816,7 +816,12 @@ fresh. `show` prints each export's model, and the model that exported last.
 
 Options:
 
-- `--element <id>` -- (`impact` only) element ID to analyze (required)
+- `--element <element>` -- (`impact` only) the element to analyze, by id
+  or by the name of an object type or fact type (required). An id wins
+  over a name; a name more than one element has, or a reference no
+  element has, is refused with exit 1 rather than reported as having no
+  impact. An id that only an export recorded (an element since deleted)
+  is still read.
 - `--format <text|json>` -- output format (default: text)
 
 With no manifest present, `status` and `show` say so and point at

@@ -5,7 +5,7 @@
  */
 
 import type { OrmModel } from "@barwise/core";
-import { analyzeImpact, checkStaleness } from "@barwise/core/lineage";
+import { analyzeImpact, checkStaleness, resolveImpactElement } from "@barwise/core/lineage";
 import type { Command } from "commander";
 import { loadModel } from "../workspace/io.js";
 import { modelLocation, modelsBeside, readManifest } from "../workspace/lineageIo.js";
@@ -116,12 +116,15 @@ export function registerLineageCommand(program: Command): void {
       }
     });
 
-  // barwise lineage impact <source> --element <id>
+  // barwise lineage impact <source> --element <id or name>
   lineage
     .command("impact")
     .description("Show impact of changing a model element")
     .argument("<source>", "Path to .orm.yaml file")
-    .requiredOption("--element <id>", "Element ID to analyze")
+    .requiredOption(
+      "--element <element>",
+      "Element to analyze: its id, or the name of an object type or fact type",
+    )
     .option("--format <format>", "Output format (text or json)", "text")
     .action(
       async (source: string, opts: { element: string; format: string; }) => {
@@ -130,10 +133,32 @@ export function registerLineageCommand(program: Command): void {
           // The model, when it loads, so an id a 3.x file states finds the
           // exports that recorded its 4.0 id (barwise-wcg.v5k).
           const manifest = readManifest(dir);
-          const model = manifest === undefined ? undefined : modelIfItLoads(source);
+          const model = modelIfItLoads(source);
+          // A name is read as its element's id, and a reference naming no
+          // element is refused: impact by it would report no artifacts,
+          // which reads as "nothing depends on it" (barwise-5m9). Without
+          // the model it cannot be checked, and is read as an id.
+          const resolved = model === undefined
+            ? undefined
+            : resolveImpactElement(model, opts.element, manifest);
+          if (resolved?.found === "nothing") {
+            process.stderr.write(
+              `Error: no element in ${source} has the id or name "${opts.element}".\n`,
+            );
+            process.exitCode = 1;
+            return;
+          }
+          if (resolved?.found === "names") {
+            process.stderr.write(
+              `Error: "${opts.element}" names more than one element in ${source}; `
+                + `pass one of their ids: ${resolved.ids.join(", ")}.\n`,
+            );
+            process.exitCode = 1;
+            return;
+          }
           const report = analyzeImpact(
             manifest,
-            opts.element,
+            resolved?.id ?? opts.element,
             { sourceModel, modelsBeside: modelsBeside(dir) },
             model,
           );

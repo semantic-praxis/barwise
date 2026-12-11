@@ -115,6 +115,51 @@ export function analyzeImpact(
 }
 
 /**
+ * What an element reference given to impact names (barwise-5m9).
+ *
+ * - `id`: an id the model holds, a 3.x id its file stated, or an id an
+ *   export recorded (an element since deleted, whose exports are what
+ *   impact is asked about).
+ * - `name`: the name of exactly one object type or fact type; `id` is
+ *   its id. Under 4.0 a name without a space is its own id, so this is a
+ *   name such as "Order Line", whose id is Order_Line.
+ * - `names`: a name more than one element has; `ids` are theirs.
+ * - `nothing`: none of these. Impact by such a reference would report no
+ *   artifacts, which reads the same as "nothing depends on it", so a
+ *   caller refuses it instead.
+ */
+export type ElementResolution =
+  | { readonly found: "id"; readonly id: string; }
+  | { readonly found: "name"; readonly id: string; }
+  | { readonly found: "names"; readonly ids: readonly string[]; }
+  | { readonly found: "nothing"; };
+
+/**
+ * Resolve the element reference a person gives impact: an id, or an
+ * unambiguous object type or fact type name (barwise-5m9). An id wins
+ * over a name, as it is what `analyzeImpact` reads.
+ */
+export function resolveImpactElement(
+  model: OrmModel,
+  reference: string,
+  manifest?: LineageManifest,
+): ElementResolution {
+  const priorIds = model.priorIds;
+  const knownId = model.idKindsHolding(reference).length > 0
+    || (priorIds !== undefined && [...priorIds.values()].includes(reference))
+    || (manifest?.exports.some((exp) => exp.sources.some((src) => src.elementId === reference))
+      ?? false);
+  if (knownId) return { found: "id", id: reference };
+  const ids = [
+    ...model.objectTypes.filter((ot) => ot.name === reference).map((ot) => ot.id),
+    ...model.factTypes.filter((ft) => ft.name === reference).map((ft) => ft.id),
+  ];
+  if (ids.length === 1) return { found: "name", id: ids[0]! };
+  if (ids.length > 1) return { found: "names", ids };
+  return { found: "nothing" };
+}
+
+/**
  * The element's id in each generation an export can record (iri-identity
  * 6e, barwise-wcg.v5k), and the 3.x ids that cannot be read.
  *

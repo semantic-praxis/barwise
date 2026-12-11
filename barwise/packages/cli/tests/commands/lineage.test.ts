@@ -539,7 +539,7 @@ model:
       expect(JSON.parse(loaded.stdout)).not.toHaveProperty("modelDidNotLoad");
     });
 
-    it("says nothing about loading when there is no manifest, since no model is read", async () => {
+    it("says nothing about loading when there is no manifest", async () => {
       const modelPath = path.join(tempDir, "shop.orm.yaml");
       fs.writeFileSync(modelPath, SHOP_3X);
       const result = await runCli(["lineage", "impact", modelPath, "--element", "ot-1"]);
@@ -572,6 +572,87 @@ model:
         "1 artifact(s) were exported under 3.x ids, so whether they depend on it is unknown; "
           + "re-export them: schema.sql",
       );
+    });
+  });
+
+  describe("impact by name (barwise-5m9)", () => {
+    const LINES = `orm_version: "4.0"
+model:
+  name: Shop
+  object_types:
+    - { id: Order_Line, name: Order Line, kind: entity, reference_mode: nr }
+    - { id: Line_Item, name: Line Item, kind: entity, reference_mode: nr }
+  fact_types:
+    - id: Line_Entry
+      name: Line Item
+      roles:
+        - { id: Line_Entry.line, player: Order_Line, role_name: is listed }
+      readings: ["{0} is listed"]
+`;
+    const manifestHolding = (elementId: string) => ({
+      version: 2 as const,
+      sourceModel: "shop.orm.yaml",
+      sourceModelHash: "h",
+      exports: [{
+        artifact: "schema.sql",
+        format: "ddl",
+        exportedAt: "2026-12-11T00:00:00Z",
+        modelHash: "h",
+        sources: [{ elementId, elementType: "EntityType", elementName: "Order Line" }],
+        sourceModel: "shop.orm.yaml",
+      }],
+    });
+
+    it("reads a name with a space as its element's id", async () => {
+      const modelPath = path.join(tempDir, "shop.orm.yaml");
+      fs.writeFileSync(modelPath, LINES);
+      writeManifest(tempDir, manifestHolding("Order_Line"));
+      const byName = await runCli(["lineage", "impact", modelPath, "--element", "Order Line"]);
+      const byId = await runCli(["lineage", "impact", modelPath, "--element", "Order_Line"]);
+      expect(byName.exitCode).toBe(0);
+      expect(byName.stdout).toContain("1 artifact(s) affected");
+      expect(byName.stdout).toBe(byId.stdout);
+    });
+
+    it("refuses a reference no element has, rather than reporting no impact", async () => {
+      const modelPath = path.join(tempDir, "shop.orm.yaml");
+      fs.writeFileSync(modelPath, LINES);
+      writeManifest(tempDir, manifestHolding("Order_Line"));
+      const result = await runCli(["lineage", "impact", modelPath, "--element", "Order Lien"]);
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(
+        `no element in ${modelPath} has the id or name "Order Lien".`,
+      );
+    });
+
+    it("refuses an unknown reference with no manifest too", async () => {
+      const modelPath = path.join(tempDir, "shop.orm.yaml");
+      fs.writeFileSync(modelPath, LINES);
+      const result = await runCli(["lineage", "impact", modelPath, "--element", "Order Lien"]);
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout).not.toContain("No artifacts depend");
+    });
+
+    it("refuses a name two elements have, naming their ids", async () => {
+      const modelPath = path.join(tempDir, "shop.orm.yaml");
+      fs.writeFileSync(modelPath, LINES);
+      writeManifest(tempDir, manifestHolding("Line_Item"));
+      const result = await runCli(["lineage", "impact", modelPath, "--element", "Line Item"]);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain(
+        '"Line Item" names more than one element in '
+          + `${modelPath}; pass one of their ids: Line_Item, Line_Entry.`,
+      );
+    });
+
+    it("still reads an id only an export recorded, for an element since deleted", async () => {
+      const modelPath = path.join(tempDir, "shop.orm.yaml");
+      fs.writeFileSync(modelPath, LINES);
+      writeManifest(tempDir, manifestHolding("Gone"));
+      const result = await runCli(["lineage", "impact", modelPath, "--element", "Gone"]);
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toContain("1 artifact(s) affected");
     });
   });
 
