@@ -84,9 +84,26 @@ export class OrmYamlSerializer {
    *
    * The output includes the orm_version header and conforms to
    * the orm-model.schema.json schema.
+   *
+   * A model the 4.0 reader would refuse is refused here, with a
+   * `SerializationError` naming every problem, rather than written as a
+   * file barwise cannot open (barwise-942). The model's own constructors
+   * admit some values the file format does not -- a frequency `min` of 0
+   * is the one that was found -- and the validator reports them on the
+   * model in memory, so they stay constructible; what they must not do is
+   * reach disk. Decoding the document the writer just built is one check
+   * for every such value, where a guard in each constructor would be one
+   * per field, and it costs under a millisecond on the largest example
+   * model, about a third of the write.
+   *
+   * @param options.allowUnreadable - Write the text even so. For a caller
+   *   whose text is never read back as a file: `hashModel` hashes the
+   *   model a staleness check is given, which need not be one a file
+   *   could hold.
    */
-  serialize(model: OrmModel): string {
+  serialize(model: OrmModel, options?: { allowUnreadable?: boolean; }): string {
     const doc = this.toDocument(model);
+    if (!options?.allowUnreadable) refuseUnreadable(doc);
     return stringify(doc, { lineWidth: 0 });
   }
 
@@ -230,6 +247,38 @@ export class OrmYamlSerializer {
 
   private toDocument(model: OrmModel): OrmYamlDocument40 {
     return writeDocument40(model);
+  }
+}
+
+/**
+ * Error thrown when a model cannot be serialized because the file it would
+ * write is one the reader refuses (barwise-942).
+ */
+export class SerializationError extends Error {
+  constructor(
+    message: string,
+    readonly validationResult: SchemaValidationResult,
+  ) {
+    super(message);
+    this.name = "SerializationError";
+  }
+}
+
+/**
+ * Throw a `SerializationError` for a 4.0 document `deserialize` would
+ * refuse. The problems are the reader's own, in its words.
+ */
+function refuseUnreadable(doc: OrmYamlDocument40): void {
+  try {
+    decodeOrRefuse(doc, runDocument40Decode, "4.0");
+  } catch (err) {
+    if (!(err instanceof DeserializationError)) throw err;
+    throw new SerializationError(
+      `This model cannot be saved, because the file would not load back. ${
+        err.validationResult!.errors.map((e) => e.message.replace(/\r?\n/g, "\\n")).join(" ")
+      }`,
+      err.validationResult!,
+    );
   }
 }
 
