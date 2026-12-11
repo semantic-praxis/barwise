@@ -8,7 +8,13 @@
 
 import { OrmModel } from "@barwise/core";
 import type { AnnotationConstraintContext, CodeContext } from "../types.js";
-import { hasIdentifierMember, skippedByName, skippedWarning } from "./nonEntityNames.js";
+import {
+  hasIdentifierMember,
+  identifierMember,
+  skippedByName,
+  skippedWarning,
+  snakeIdName,
+} from "./nonEntityNames.js";
 
 /**
  * Build an ORM model from a JVM CodeContext.
@@ -73,7 +79,9 @@ export function buildModelFromJvmContext(
       if (model.getObjectTypeByName(type.name)) continue;
 
       const identified = hasIdentifierMember(type.name, type.members)
-        || context.annotations.some((a) => a.annotation === "Id" && a.className === type.name);
+        || context.annotations.some((a) =>
+          a.annotation === "Id" && a.className === type.name && a.filePath === type.filePath
+        );
       if (skippedByName(type.name, "jvm", identified)) {
         skipped.push(type.name);
         continue;
@@ -86,8 +94,6 @@ export function buildModelFromJvmContext(
       });
     }
   }
-  const skipWarning = skippedWarning(skipped, "jvm");
-  if (skipWarning) warnings.push(skipWarning);
 
   // 4. Type aliases with string literal unions become value types
   for (const type of context.types) {
@@ -172,6 +178,14 @@ export function buildModelFromJvmContext(
     }
   }
 
+  // A name skipped here can still have arrived since, as a value type or an enum,
+  // so the warning is built last and names only what the import left out.
+  const skipWarning = skippedWarning(
+    skipped.filter((n) => !model.getObjectTypeByName(n)),
+    "jvm",
+  );
+  if (skipWarning) warnings.push(skipWarning);
+
   if (context.types.length === 0 && context.annotations.length === 0) {
     warnings.push("No types or annotations found in scope");
   }
@@ -198,26 +212,11 @@ function inferReferenceMode(
     return idAnnotation.targetName;
   }
 
-  // Check member names
-  if (members) {
-    if (members.includes("id")) return "id";
-
-    const camelId = typeName.charAt(0).toLowerCase() + typeName.slice(1) + "Id";
-    if (members.includes(camelId)) return camelId;
-  }
-
-  return `${toSnakeCase(typeName)}_id`;
+  return identifierMember(typeName, members) ?? snakeIdName(typeName);
 }
 
 function toPascalCase(name: string): string {
   return name
     .replace(/[-_](\w)/g, (_, c: string) => c.toUpperCase())
     .replace(/^(\w)/, (_, c: string) => c.toUpperCase());
-}
-
-function toSnakeCase(name: string): string {
-  return name
-    .replace(/([A-Z])/g, "_$1")
-    .toLowerCase()
-    .replace(/^_/, "");
 }

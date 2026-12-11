@@ -371,4 +371,56 @@ describe("buildModelFromJvmContext: names on the non-entity list (barwise-tn4)",
     expect(model.getObjectTypeByName("Event")).toBeUndefined();
     expect(warnings.some((w) => w.includes("non-entity: Event."))).toBe(true);
   });
+
+  it("leaves out of the warning a name that a later step adds", () => {
+    // The class Event is skipped, but a type alias of the same name becomes
+    // a value type afterwards, so the model has an Event after all.
+    const warnings: string[] = [];
+    const model = buildModelFromJvmContext(
+      emptyContext({
+        types: [
+          cls("Event", ["occurredAt"]),
+          {
+            name: "Event",
+            kind: "type_alias",
+            members: ["CREATED", "SHIPPED"],
+            filePath: "Event.kt",
+            startLine: 1,
+            sourceText: "typealias Event = ...",
+          },
+        ],
+      }),
+      "Test",
+      warnings,
+    );
+
+    expect(model.getObjectTypeByName("Event")?.kind).toBe("value");
+    expect(warnings.some((w) => w.includes("non-entity"))).toBe(false);
+  });
+
+  it("does not let an @Id in another file of the same class name keep a type", () => {
+    const warnings: string[] = [];
+    const model = buildModelFromJvmContext(
+      emptyContext({
+        types: [cls("Event", ["occurredAt"])],
+        annotations: [
+          {
+            targetName: "id",
+            targetKind: "field",
+            className: "Event",
+            annotation: "Id",
+            parameters: {},
+            filePath: "other/Event.java",
+            line: 3,
+            sourceText: "@Id",
+          },
+        ],
+      }),
+      "Test",
+      warnings,
+    );
+
+    expect(model.getObjectTypeByName("Event")).toBeUndefined();
+    expect(warnings.some((w) => w.includes("non-entity: Event."))).toBe(true);
+  });
 });

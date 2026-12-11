@@ -307,4 +307,16 @@ export interface Order {
         + "or <name>_id) is kept unless its name only ends in a listed word.",
     );
   });
+
+  it("leaves out of the warning a name that becomes a value type later", async () => {
+    // The interface Event is skipped; a string union of the same name in
+    // another file becomes a value type, so the model has an Event after all.
+    writeFileSync(join(fixtureDir, "a.ts"), "export interface Event {\n  kind: string;\n}\n");
+    writeFileSync(join(fixtureDir, "b.ts"), 'export type Event = "created" | "shipped";\n');
+
+    const result = await importer.parseAsync!(fixtureDir);
+
+    expect(result.model.getObjectTypeByName("Event")?.kind).toBe("value");
+    expect(result.warnings.join("\n")).not.toMatch(/non-entit/);
+  });
 });

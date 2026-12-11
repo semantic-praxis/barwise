@@ -86,18 +86,32 @@ export function skippedByName(name: string, language: Language, identified: bool
   return SUFFIXES[language].some((s) => name.endsWith(s));
 }
 
+/** `<snake>_id` for a type name: `order_item_id` for `OrderItem`. */
+export function snakeIdName(name: string): string {
+  return `${name.replace(/([A-Z])/g, "_$1").toLowerCase().replace(/^_/, "")}_id`;
+}
+
 /**
- * Whether the collected members name an identifier for the type: `id`,
- * `<camel>Id` or `<snake>_id` (`eventId` or `event_id` for `Event`).
+ * The member that identifies the type, if the collected members have one:
+ * `id`, then `<camel>Id`, then `<snake>_id` (`eventId` or `event_id` for
+ * `Event`). Both builders read their reference mode from this as well, so
+ * the field that keeps a listed type is the field its reference mode names.
  */
+export function identifierMember(
+  name: string,
+  members: readonly string[] | undefined,
+): string | undefined {
+  if (!members) return undefined;
+  const camel = `${name.charAt(0).toLowerCase()}${name.slice(1)}Id`;
+  return ["id", camel, snakeIdName(name)].find((m) => members.includes(m));
+}
+
+/** Whether the collected members name an identifier for the type. */
 export function hasIdentifierMember(
   name: string,
   members: readonly string[] | undefined,
 ): boolean {
-  if (!members) return false;
-  const camel = `${name.charAt(0).toLowerCase()}${name.slice(1)}Id`;
-  const snake = `${name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase()}_id`;
-  return members.some((m) => m === "id" || m === camel || m === snake);
+  return identifierMember(name, members) !== undefined;
 }
 
 /** The one warning naming every type an import skipped, or undefined. */

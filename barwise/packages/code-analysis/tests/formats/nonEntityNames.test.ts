@@ -4,8 +4,10 @@
 import { describe, expect, it } from "vitest";
 import {
   hasIdentifierMember,
+  identifierMember,
   skippedByName,
   skippedWarning,
+  snakeIdName,
 } from "../../src/formats/nonEntityNames.js";
 
 describe("skippedByName", () => {
@@ -43,6 +45,20 @@ describe("hasIdentifierMember", () => {
   it("does not take another type's id or a missing member list", () => {
     expect(hasIdentifierMember("Event", ["shipmentId", "eventTimestamp"])).toBe(false);
     expect(hasIdentifierMember("Event", undefined)).toBe(false);
+  });
+});
+
+describe("identifierMember", () => {
+  it("returns the first of id, <camel>Id and <snake>_id that is present", () => {
+    expect(identifierMember("Event", ["event_id", "eventId", "id"])).toBe("id");
+    expect(identifierMember("Event", ["event_id", "eventId"])).toBe("eventId");
+    expect(identifierMember("OrderItem", ["order_item_id"])).toBe("order_item_id");
+    expect(identifierMember("Event", ["name"])).toBeUndefined();
+  });
+
+  it("names the same snake field the reference-mode fallback does", () => {
+    expect(snakeIdName("OrderItem")).toBe("order_item_id");
+    expect(snakeIdName("Event")).toBe("event_id");
   });
 });
 

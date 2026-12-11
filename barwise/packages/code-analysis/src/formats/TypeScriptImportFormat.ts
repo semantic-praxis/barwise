@@ -15,7 +15,13 @@ import { assembleTypeScriptContext } from "../context/ContextAssembler.js";
 import { LspManager } from "../lsp/LspManager.js";
 import { defaultTypeScriptConfig } from "../lsp/servers/typescript.js";
 import type { CodeContext, CodeImportOptions, LspSession, LspSessionProvider } from "../types.js";
-import { hasIdentifierMember, skippedByName, skippedWarning } from "./nonEntityNames.js";
+import {
+  hasIdentifierMember,
+  identifierMember,
+  skippedByName,
+  skippedWarning,
+  snakeIdName,
+} from "./nonEntityNames.js";
 
 /**
  * Import format for TypeScript projects.
@@ -139,8 +145,6 @@ function buildModelFromContext(
       });
     }
   }
-  const skipWarning = skippedWarning(skipped, "typescript");
-  if (skipWarning) warnings.push(skipWarning);
 
   // 3. Type aliases with string literal unions become value types
   for (const type of context.types) {
@@ -213,6 +217,14 @@ function buildModelFromContext(
     }
   }
 
+  // A name skipped here can still have arrived since, as a value type or an enum,
+  // so the warning is built last and names only what the import left out.
+  const skipWarning = skippedWarning(
+    skipped.filter((n) => !model.getObjectTypeByName(n)),
+    "typescript",
+  );
+  if (skipWarning) warnings.push(skipWarning);
+
   if (context.types.length === 0 && context.validations.length === 0) {
     warnings.push("No TypeScript types or validation functions found in scope");
   }
@@ -232,21 +244,7 @@ function inferReferenceMode(
   typeName: string,
   members: readonly string[] | undefined,
 ): string {
-  if (members) {
-    if (members.includes("id")) return "id";
-
-    const camelId = typeName.charAt(0).toLowerCase() + typeName.slice(1) + "Id";
-    if (members.includes(camelId)) return camelId;
-  }
-
-  return `${toSnakeCase(typeName)}_id`;
-}
-
-function toSnakeCase(name: string): string {
-  return name
-    .replace(/([A-Z])/g, "_$1")
-    .toLowerCase()
-    .replace(/^_/, "");
+  return identifierMember(typeName, members) ?? snakeIdName(typeName);
 }
 
 function toPascalCase(name: string): string {

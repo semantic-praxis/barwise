@@ -229,3 +229,13 @@ otherwise:
   before the exact one; either builder's warning dropped; the JVM `@Id`
   test removed; the `<snake>_id` form removed; the JVM builder reading
   the TypeScript list. A comment-only control was not caught.
+- After code review. Both builders now read their reference mode from
+  `identifierMember` in `nonEntityNames.ts`, so the field that keeps a
+  listed type is the field its reference mode names; the `<snake>_id`
+  spelling moved there with it, unchanged. The warning is built last, so
+  a skipped name that a later step adds as a value type is not named as
+  left out. The JVM `@Id` rescue also matches the annotation's file, so
+  a same-named class elsewhere cannot keep a type. Each of these was
+  mutated and caught. The review's other finding, that member collection
+  reads method bodies, is older than this change and is noted on
+  barwise-34o.
