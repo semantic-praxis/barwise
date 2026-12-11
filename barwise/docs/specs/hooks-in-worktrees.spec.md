@@ -5,6 +5,7 @@ Status: Draft -- not implemented
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-qma
+Plan-reviewed: 04dcd8ec (code-review, pr-review)
 Touches: +barwise/.githooks/run, +barwise/.githooks/pre-commit,
 +barwise/.githooks/pre-merge-commit, +barwise/.githooks/pre-push,
 +barwise/scripts/install-hooks.mjs,
