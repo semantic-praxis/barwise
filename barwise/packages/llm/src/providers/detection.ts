@@ -4,10 +4,12 @@
  * Its own module so the Ollama provider can name the variables in its
  * error without importing the factory, which imports it (barwise-ckt).
  * The error and `detectProvider` read the same list, so a provider added
- * here is named there too.
+ * here is named there too. `ProviderName` is declared here, not in the
+ * factory, so this module imports nothing and no cycle runs through it.
  */
 
-import type { ProviderName } from "./factory.js";
+/** The providers a call can name. */
+export type ProviderName = "anthropic" | "openai" | "ollama";
 
 /** The keyed providers, in the order auto-detection tries their variables. */
 export const KEYED_PROVIDERS: readonly {
