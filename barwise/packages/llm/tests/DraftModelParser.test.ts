@@ -156,6 +156,41 @@ describe("DraftModelParser", () => {
       );
     });
 
+    it("reads an object type whose kind was omitted as an entity, with its reference mode", () => {
+      // A model can leave kind out. It defaults to entity, and the entity
+      // needs a reference mode, or core refuses it and the parser drops it
+      // with every fact type that names it (barwise-edg).
+      const result = parseDraftModel(
+        makeResponse({
+          object_types: [
+            { name: "Supplier", reference_mode: "supplier_code", source_references: [] },
+            { name: "Invoice", source_references: [] },
+          ] as never,
+          fact_types: [
+            {
+              name: "Supplier fills Invoice",
+              roles: [
+                { player: "Supplier", role_name: "fills" },
+                { player: "Invoice", role_name: "is filled by" },
+              ],
+              readings: ["{0} fills {1}"],
+              source_references: [],
+            },
+          ] as never,
+        }),
+        "Test",
+      );
+
+      expect(result.warnings).toEqual([]);
+      const supplier = result.model.getObjectTypeByName("Supplier");
+      expect(supplier?.kind).toBe("entity");
+      expect(supplier?.referenceMode).toBe("supplier_code");
+      const order = result.model.getObjectTypeByName("Invoice");
+      expect(order?.kind).toBe("entity");
+      expect(order?.referenceMode).toBe("invoice_id");
+      expect(result.model.getFactTypeByName("Supplier fills Invoice")).toBeDefined();
+    });
+
     it("creates value types with data_type", () => {
       const result = parseDraftModel(
         makeResponse({

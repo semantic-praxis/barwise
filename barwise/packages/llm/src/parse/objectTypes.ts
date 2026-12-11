@@ -50,7 +50,11 @@ export function parseObjectTypes(
       model.addObjectType({
         name: ext.name,
         kind,
-        referenceMode: ext.kind === "entity"
+        // The defaulted kind, not the field: an object type whose kind the
+        // model omitted is an entity, and core refuses an entity with no
+        // reference mode, which lost it and every fact type naming it
+        // (barwise-edg).
+        referenceMode: isEntity
           ? (ext.reference_mode ?? `${camelCase(ext.name)}_id`)
           : undefined,
         definition: ext.definition,
