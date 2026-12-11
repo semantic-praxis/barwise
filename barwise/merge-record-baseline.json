@@ -8,6 +8,14 @@
       ],
       "status": "accepted-by-owner",
       "note": "Tracker-only PR (filing barwise-j9q and barwise-2ed) merged by hand without a review trailer after the v2.0.0 release. The owner accepted it on 2026-11-17 (barwise-nyd): no code changed, so nothing to revert."
+    },
+    "ce4e9327c5f9a43e08ab531d7d29823f46b4c8b4": {
+      "subject": "Merge PR #1028: an employer-derived example leaves the tree, and the installer tests pass behind a PATH wrapper",
+      "rules": [
+        "two-nonmerge-verdicts"
+      ],
+      "status": "accepted-by-owner",
+      "note": "The PR drew two verdicts other than merge (merge after on 7e7a9412, do not merge on 52f881ee), and an agent merged it after a later merge verdict on 28f28697 without the Owner-answer the rule asks for. The owner chose on 2026-12-11 to keep the merge and fix forward rather than revert: the spec the do-not-merge verdict was about left the PR before the merge, and the verdict on the merged head reports an independent review and /code-review with no correctness finding. The verdict comments that preceded it are barwise-dv5; the missing ask-owner enforcer is barwise-ym8.oof."
     }
   }
 }

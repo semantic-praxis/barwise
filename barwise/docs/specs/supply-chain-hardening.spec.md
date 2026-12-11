@@ -2,7 +2,7 @@
 
 Status: Implemented (WS1-WS4 landed with this spec)
 Created: 2026-08-26
-Last-updated: 2026-09-24
+Last-updated: 2026-12-11
 Tracking: `.github/workflows/ci.yml` carried the intent inline -- "Tighten
 to a blocking step once the backlog is cleared" -- against a
 `continue-on-error` audit step. This spec clears the backlog and removes
@@ -175,6 +175,14 @@ inference -- a clean build under the new `.npmrc` produced mode 644.
 `barwise/scripts/audit-gate.mjs` plus an `audit` npm script, with the
 `@vscode/test-cli` -> mocha -> `serialize-javascript` cluster as the sole
 declared exception.
+
+Update, 2026-12-11: the exception is gone. mocha 12 takes the fixed
+`serialize-javascript`, and `@vscode/test-cli` 0.0.16 is the first
+release that accepts mocha 12, so both moved and `ACCEPTED` is empty.
+This is not the `overrides` route rejected above: the new range is
+mocha's own declaration, not one forced past it. The integration suite
+that runs mocha still needs a VS Code download and was not run in the
+change that made the move.
 
 ### 4. Remove the escape hatch
 

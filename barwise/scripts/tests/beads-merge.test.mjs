@@ -685,20 +685,24 @@ test("a dependency on an issue the other side deleted is refused by pre-merge-co
 });
 
 test("a hook that cannot run the validator says so, with exit 2, rather than calling the file invalid", () => {
-  const uv = spawnSync("sh", ["-c", "command -v uv"], { encoding: "utf8" }).stdout.trim();
-  const uvDir = dirname(uv);
+  // Every directory on PATH that holds a uv is hidden, not only the first:
+  // a machine with two (a pinned one and a system one) would otherwise
+  // still find the second, run the validator, and exit 0.
+  const uvDirs = (process.env.PATH ?? "").split(":").filter((d) => d && existsSync(join(d, "uv")));
   const others = ["git", "node", "bash"].map((c) =>
     dirname(spawnSync("sh", ["-c", `command -v ${c}`], { encoding: "utf8" }).stdout.trim())
   );
+  assert.ok(uvDirs.length > 0, "no uv on PATH; this test needs one to hide");
+  const shared = uvDirs.filter((d) => others.includes(d));
   assert.ok(
-    uv && !others.includes(uvDir),
-    `uv shares a directory with git, node or bash (${uvDir}); cannot hide it`,
+    shared.length === 0,
+    `uv shares a directory with git, node or bash (${shared.join(", ")}); cannot hide it`,
   );
   const good = jsonl(issue("a"));
   const r = repo(good, { hooks: true });
   r.write(good + jsonl(issue("b")));
   r.git("add", ".beads/issues.jsonl");
-  const path = (process.env.PATH ?? "").split(":").filter((d) => d !== uvDir).join(":");
+  const path = (process.env.PATH ?? "").split(":").filter((d) => !uvDirs.includes(d)).join(":");
   const hook = spawnSync("sh", ["scripts/hooks/check-staged-tracker.sh"], {
     cwd: join(r.dir, "barwise"),
     encoding: "utf8",
