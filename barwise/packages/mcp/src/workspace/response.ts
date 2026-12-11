@@ -76,7 +76,7 @@ export function boundText(
     // `outputPath` that was small enough to come back inline used to be
     // written nowhere, so nothing on disk, and no lineage, recorded it
     // (barwise-ace).
-    if (opts.outputPath === undefined) return { result: textResult(text) };
+    if (!opts.outputPath) return { result: textResult(text) };
     return { result: textResult(text), writtenTo: writeSpillFile(text, opts) };
   }
 

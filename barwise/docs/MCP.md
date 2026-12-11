@@ -690,10 +690,13 @@ as `barwise export` records it, so `lineage_status` and
 `impact_analysis` see it. A final content block then says what the
 CLI says on stderr: that the format records no lineage, that older
 exports were recorded as this model's, or that the artifact was another
-model's export. An answer spilled into the cache is not an export and
-is not recorded, and neither is an inline source or a project's domain
-(lineage is kept per model file, and `barwise export` records no project
-export either).
+model's export. It also says when a write was not recorded, and why: an
+inline source names no model file; a project's domains are not recorded,
+as `barwise export` records no project export; a multi-file format
+(dbt, Avro) is written as its combined view, which is not the files the
+CLI records; and an editor buffer with unsaved changes is not the file
+lineage reads. An answer spilled into the cache is not an export and is
+not recorded.
 
 ---
 

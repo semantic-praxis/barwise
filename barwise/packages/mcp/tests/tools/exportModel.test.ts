@@ -347,7 +347,9 @@ model:
     process.env.BARWISE_MCP_INLINE_LIMIT = "50";
     const outputPath = join(ws.dir(), "out.sql");
     const result = executeExportModel(ringModel, "ddl", undefined, outputPath);
-    expect(result.content).toHaveLength(2);
+    expect(result.content).toHaveLength(3);
+    // The third says the inline source left nothing to record lineage for.
+    expect(result.content[2]!.text).toContain("not recorded in the lineage manifest");
     expect(result.content[0]!.text).toContain(`Full content written to: ${outputPath}`);
     expect(readFileSync(outputPath, "utf8")).toContain("CREATE TABLE");
     const report = result.content[1]!.text;
@@ -410,6 +412,35 @@ model:
     expect(isSpilled(result)).toBe(false);
     expect(readFileSync(outputPath, "utf8")).toBe(result.content[0]!.text);
     expect(readFileSync(lineageFile(), "utf8")).toContain(`artifact: ${outputPath}`);
+  });
+
+  it("records an editor buffer only when it matches the file", () => {
+    const source = join(ws.dir(), "shop.orm.yaml");
+    writeFileSync(source, model);
+    const outputPath = join(ws.dir(), "shop.sql");
+    const edited = model.replace("name: Shop", "name: Shop2");
+    const unsaved = executeExportModel(
+      { path: source, content: edited },
+      "ddl",
+      undefined,
+      outputPath,
+    );
+    expect(unsaved.content.at(-1)!.text).toBe(
+      `${outputPath} was written, but not recorded in the lineage manifest: `
+        + `${source} has unsaved changes, and lineage reads the file.`,
+    );
+    expect(existsSync(lineageFile())).toBe(false);
+    executeExportModel({ path: source, content: model }, "ddl", undefined, outputPath);
+    expect(readFileSync(lineageFile(), "utf8")).toContain(`artifact: ${outputPath}`);
+  });
+
+  it("does not record a multi-file format's combined view as its artifact", () => {
+    const source = join(ws.dir(), "shop.orm.yaml");
+    writeFileSync(source, model);
+    const outputPath = join(ws.dir(), "dbt.txt");
+    const result = executeExportModel(source, "dbt", undefined, outputPath);
+    expect(result.content.at(-1)!.text).toContain("dbt is several files");
+    expect(existsSync(lineageFile())).toBe(false);
   });
 
   it("records nothing when a large answer spills into the cache", () => {

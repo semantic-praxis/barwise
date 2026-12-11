@@ -14,6 +14,7 @@ import { hashModel, type ManifestExport, recordExport } from "@barwise/core/line
 import { registerDbtFormats } from "@barwise/dbt";
 import { formatConstraintReport, registerStandardFormats } from "@barwise/formats";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { readFileSync } from "node:fs";
 import { z } from "zod";
 import {
   modelLocation,
@@ -23,6 +24,7 @@ import {
 } from "../workspace/lineageIo.js";
 import {
   isProjectSource,
+  readSource,
   resolveModels,
   type SourceInput,
   sourcePath,
@@ -206,11 +208,9 @@ export function executeExportModel(
  * Record an export written to `artifact` in the lineage manifest beside
  * its model, as `barwise export` does, so the lineage tools on every
  * surface see it (barwise-ace). Returns what the caller should be told:
- * the same things the CLI says on stderr. Inline YAML has no model file
- * to record against, and a project's domain is not recorded, as the CLI
- * records no project export: lineage is keyed to one model file. A
- * failure here does not undo the write it follows, so it
- * is reported as a note rather than as the call's error.
+ * the same things the CLI says on stderr, or why the write was not
+ * recorded. A failure here does not undo the write it follows, so it is
+ * reported as a note rather than as the call's error.
  */
 function recordLineage(
   source: SourceInput,
@@ -219,14 +219,36 @@ function recordLineage(
   result: ExportResult,
   artifact: string,
 ): string[] {
+  const notRecorded = (why: string) =>
+    `${artifact} was written, but not recorded in the lineage manifest: ${why}.`;
   const path = sourcePath(source);
-  if (path === undefined || isProjectSource(source)) return [];
+  if (path === undefined) return [notRecorded("inline YAML names no model file to record it for")];
+  // Lineage is kept per model file, and the CLI records no project export.
+  if (isProjectSource(source)) {
+    return [notRecorded("a project's domains are not recorded, as barwise export records none")];
+  }
+  // The CLI writes and records the files; this writes their combined view,
+  // which is not that artifact (surface-mirroring WS2 writes the files).
+  if (result.files && result.files.length > 0) {
+    return [
+      notRecorded(
+        `${format} is several files, and this wrote their combined view, not the files `
+          + "barwise export writes and records",
+      ),
+    ];
+  }
   const notes: string[] = [];
   // An empty sources list reads as "depends on nothing" (barwise-ofb, R3).
   if (!result.lineage) {
     notes.push(`The ${format} format records no lineage; lineage impact cannot see ${artifact}.`);
   }
   try {
+    // An editor passes its buffer with the file's path. Lineage compares an
+    // export with the file on disk, so a buffer with unsaved changes would
+    // record a model the file does not hold.
+    if (readSource(source) !== readFileSync(path, "utf-8")) {
+      return [...notes, notRecorded(`${path} has unsaved changes, and lineage reads the file`)];
+    }
     const { dir, sourceModel } = modelLocation(path);
     const entry: ManifestExport = {
       artifact,
