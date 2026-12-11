@@ -31,3 +31,16 @@ Observed (2026-09-26), on the rows this issue classifies:
 Each is a generator gap (`trial/lib`) or an importer gap
 (`@barwise/dbt`). Which one has not been traced yet; each should become
 its own issue once it is.
+
+## Traced (2026-12-11)
+
+Every row above now has an issue of its own:
+
+- C03 `actuarial-analyst`: barwise-tjg, the multi-column reference
+  (PR #1075).
+- C03 Subrogation-Contact and C04 `Seller` and Order-Buyer: barwise-h06. These are
+  not importer gaps. The skin made `stg_contact`, `stg_buyer` and
+  `stg_seller` keyless, the importer drops a keyless model as designed,
+  and the persona checks are not told.
+- C03's deontic rule: barwise-96i, a test with `severity: warn`.
+- C11's ring: barwise-swz, a singular test.
