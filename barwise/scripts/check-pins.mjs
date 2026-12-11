@@ -23,7 +23,13 @@
  *     .nvmrc`, or with `node-version`;
  *   - the session hook not reading .nvmrc;
  *   - a `.python-version` missing at the root or beside pyproject.toml, or
- *     naming more than a minor (decision 2: uv did not enforce a patch).
+ *     naming more than a minor (decision 2: uv did not enforce a patch);
+ *   - `uv.lock` missing, or forking its resolution by Python version
+ *     (`resolution-markers` that name one), so that one commit installs
+ *     other libraries on another Python: the
+ *     lock once installed numpy 2.4.6 locally and 2.5.2 in CI
+ *     (barwise-915). A pinned minor holds the interpreter; a single
+ *     resolution holds what it installs (barwise-g32).
  * Refusals, exit 2 (docs/adr/gate-refusal-contract.md):
  *   - the Node running this on another major than .nvmrc;
  *   - the Python `uv python find` resolves for the project on another
@@ -78,6 +84,27 @@ export function workflowFindings(workflows) {
 export function pythonPinProblem(text) {
   const v = text.trim();
   return MINOR.test(v) ? null : `names "${v}", not a minor such as 3.13`;
+}
+
+/**
+ * The 1-based lines where `uv.lock`'s text forks its resolution by Python
+ * version. uv writes a `resolution-markers` key, at the top and on each
+ * package it resolved more than once, when one environment needs other
+ * versions than another. A fork by platform alone (`sys_platform`) is not
+ * counted: the pin cannot hold that, and Python is the same on both sides.
+ */
+export function lockForks(text) {
+  const lines = text.split("\n");
+  const forks = [];
+  lines.forEach((line, i) => {
+    if (!/^resolution-markers\s*=/.test(line)) return;
+    // The markers run to the line that closes the array, the key's own line
+    // when it is written inline.
+    let end = i;
+    while (end < lines.length - 1 && !/\]\s*$/.test(lines[end])) end++;
+    if (/\bpython(_full)?_version\b/.test(lines.slice(i, end + 1).join("\n"))) forks.push(i + 1);
+  });
+  return forks;
 }
 
 /** A Node version's [major, minor, patch], with or without a leading v. */
@@ -237,6 +264,23 @@ function main(argv) {
     if (problem) findings.push(`${label} ${problem}`);
   }
 
+  const lock = join(barwise, "uv.lock");
+  if (!existsSync(lock)) {
+    findings.push(
+      "uv.lock is missing beside pyproject.toml, so nothing fixes what Python installs",
+    );
+  } else {
+    const forks = lockForks(readFileSync(lock, "utf8"));
+    if (forks.length > 0) {
+      findings.push(
+        `uv.lock forks its resolution by Python version (resolution-markers at line ${
+          forks.join(", ")
+        }), `
+          + "so another Python installs other libraries; re-lock to one resolution",
+      );
+    }
+  }
+
   // The uv first: read what runs before anything else, so the summary names
   // it whatever else fails. A missing installer or VERSION line is a fact
   // about the tree, so a finding; a uv that cannot run, or runs another
@@ -298,7 +342,7 @@ function main(argv) {
     ? ""
     : " (Node patch differs from .nvmrc; printed, not refused)";
   say(
-    `${workflows.length} workflows read Node from .nvmrc, both .python-version files pin a minor; ${ran}${patch}. OK`,
+    `${workflows.length} workflows read Node from .nvmrc, both .python-version files pin a minor, uv.lock does not fork by Python; ${ran}${patch}. OK`,
   );
   return 0;
 }

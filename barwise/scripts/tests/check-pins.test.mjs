@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import {
   hookReadsNvmrc,
   installerVersion,
+  lockForks,
   pythonPinProblem,
   runningProblem,
   uvVersionProblem,
@@ -97,6 +98,53 @@ test("the uv that runs is held to install-uv.sh's VERSION [adr:python-from-the-l
   assert.match(uvVersionProblem({ pinned, reported: "garbage" }), /"garbage" is running/);
 });
 
+const ONE_RESOLUTION =
+  'version = 1\nrevision = 3\nrequires-python = ">=3.13"\n\n[[package]]\nname = "numpy"\n';
+// The head of the lock barwise-915 found, before c5d82b1d re-locked it.
+const FORKED = `version = 1
+revision = 3
+requires-python = ">=3.11"
+resolution-markers = [
+    "python_full_version >= '3.12'",
+    "python_full_version < '3.12'",
+]
+
+[[package]]
+name = "numpy"
+version = "2.4.6"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version < '3.12'",
+]
+`;
+
+test("a lock that resolves twice is read at each fork, and one that resolves once at none [adr:pinned-runtimes#python-minor]", () => {
+  assert.deepEqual(lockForks(FORKED), [4, 13]);
+  assert.deepEqual(lockForks(ONE_RESOLUTION), []);
+  // A fork by platform alone is not one by Python, whether written over
+  // lines or inline; a marker on a dependency is not a fork, and neither is
+  // the key's name inside a value.
+  assert.deepEqual(
+    lockForks(
+      `requires-python = ">=3.13"\nresolution-markers = [\n    "sys_platform == 'darwin'",\n    "sys_platform != 'darwin'",\n]\n`
+        + `[[package]]\nresolution-markers = ["sys_platform == 'win32'"]\nname = "x"\n`
+        // A later Python marker on a dependency does not belong to the fork above it.
+        + `dependencies = [\n    { name = "y", marker = "python_full_version < '3.14'" },\n]\n`,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    lockForks(`[[package]]\nresolution-markers = ["python_version < '3.14'"]\nversion = "1"\n`),
+    [2],
+  );
+  assert.deepEqual(
+    lockForks(
+      '[[package]]\ndependencies = [\n    { name = "x", marker = "sys_platform == \'linux\'" },\n]\nnote = "resolution-markers = []"\n',
+    ),
+    [],
+  );
+});
+
 /**
  * A tree holding what the gate reads, and a stand-in uv answering
  * `--version` with `uvVersion` (as the real one does: "uv 0.12.7 (target)")
@@ -113,6 +161,7 @@ function tree(
     uv = "3.13.4",
     uvVersion = "0.12.7",
     installer = 'set -euo pipefail\nVERSION="0.12.7"\n',
+    lock = ONE_RESOLUTION,
   } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), "barwise-pins-"));
@@ -132,6 +181,7 @@ function tree(
   writeFileSync(join(dir, ".claude", "hooks", "session-start.sh"), `#!/bin/sh\n${hook}\n`);
   mkdirSync(join(dir, "barwise"));
   if (copy !== null) writeFileSync(join(dir, "barwise", ".python-version"), `${copy}\n`);
+  if (lock !== null) writeFileSync(join(dir, "barwise", "uv.lock"), lock);
   if (installer !== null) {
     mkdirSync(join(dir, "barwise", "scripts"));
     writeFileSync(join(dir, "barwise", "scripts", "install-uv.sh"), installer);
@@ -240,6 +290,18 @@ test("the gate: a deleted session hook is a finding, and an unreadable pin a ref
   const odd = run(dir);
   assert.equal(odd.status, 2, odd.stderr);
   assert.match(odd.stderr, /cannot answer/);
+});
+
+test("the gate: a forked or missing uv.lock fails [adr:pinned-runtimes#python-minor]", (t) => {
+  const forked = run(tree(t, { lock: FORKED }));
+  assert.equal(forked.status, 1, forked.stderr);
+  assert.match(
+    forked.stderr,
+    /uv\.lock forks its resolution by Python version \(resolution-markers at line 4, 13\)/,
+  );
+  const missing = run(tree(t, { lock: null }));
+  assert.equal(missing.status, 1, missing.stderr);
+  assert.match(missing.stderr, /uv\.lock is missing beside pyproject\.toml/);
 });
 
 test("a finding outranks a refusal", (t) => {
