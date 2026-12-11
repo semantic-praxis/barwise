@@ -4,6 +4,7 @@ Status: Draft -- no workstream implemented
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-o5y
+Plan-reviewed: 78721d8e (code-review, pr-review)
 Touches: barwise/packages/cli/src/cli.ts,
 barwise/packages/cli/src/index.ts,
 barwise/packages/cli/src/bundle-entry.ts,
