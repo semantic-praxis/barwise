@@ -16,6 +16,15 @@ personas:
     wants: Events, properties and sessions come back from the Kotlin code as the sealed hierarchy declares them, tenant-scoped.
     acceptance: personas/founding-engineer.gym.yaml
     judges: [backend-kotlin]
+    not_expressible:
+      - artifact_kind: code
+        check: { factType: "Event carries EventProperty with PropertyValue", constraint: internal_uniqueness }
+        reason: >-
+          Kotlin has no n-ary fact type or objectification: the ternary is a
+          data class with event, eventProperty and propertyValue properties,
+          which a faithful importer reads as three binaries on that class.
+          Uniqueness over Event and EventProperty survives only as a path
+          through it (barwise-y6a, as for C06's TypeScript booking).
   - id: data-platform-lead
     name: Amara Osei
     role: Data platform lead

@@ -145,6 +145,12 @@ export interface CodeContext {
 /**
  * A type definition found in source code.
  */
+/** A property and its declared type, as the source spells the type. */
+export interface TypedProperty {
+  readonly name: string;
+  readonly type: string;
+}
+
 export interface TypeDefinitionContext {
   readonly name: string;
   readonly kind: "enum" | "interface" | "type_alias" | "class";
@@ -154,6 +160,15 @@ export interface TypeDefinitionContext {
   readonly sourceText: string;
   /** Members/fields of the type. */
   readonly members?: readonly string[];
+  /**
+   * Properties whose declared type the collector could read, as written
+   * (`Tenant`, `List<EventProperty>`, `String?`). Only the Kotlin
+   * collector fills this today, from primary-constructor `val`/`var`
+   * parameters; a builder that finds it absent falls back to `members`.
+   */
+  readonly properties?: readonly TypedProperty[];
+  /** Supertype names the declaration lists, without type arguments or call arguments. */
+  readonly supertypes?: readonly string[];
   /** Symbols that reference this type (from LSP find-references). */
   readonly referencedBy: readonly SymbolReference[];
 }
