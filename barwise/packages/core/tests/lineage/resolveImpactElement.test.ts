@@ -91,7 +91,10 @@ describe("resolveImpactElement (barwise-5m9)", () => {
   it("does not count an id only another model's export recorded", () => {
     const manifest = recording("Gone");
     const exp = { ...manifest.exports[0]!, sourceModel: "other.orm.yaml" };
-    const scope = { sourceModel: "shop.orm.yaml", modelsBeside: ["other.orm.yaml"] };
+    const scope = {
+      sourceModel: "shop.orm.yaml",
+      modelsBeside: ["other.orm.yaml", "shop.orm.yaml"],
+    };
     expect(resolveImpactElement(shop(), "Gone", { ...manifest, exports: [exp] }, scope)).toEqual({
       found: "nothing",
     });
@@ -99,9 +102,18 @@ describe("resolveImpactElement (barwise-5m9)", () => {
     expect(
       resolveImpactElement(shop(), "Gone", { ...manifest, exports: [exp] }, {
         sourceModel: "shop.orm.yaml",
-        modelsBeside: [],
+        modelsBeside: ["shop.orm.yaml"],
       }),
     ).toEqual({ found: "id", id: "Gone" });
+  });
+
+  it("refuses a scope analyzeImpact would refuse, before reading the reference", () => {
+    expect(() =>
+      resolveImpactElement(shop(), "Order Lien", recording("Order_Line"), {
+        sourceModel: "link.orm.yaml",
+        modelsBeside: ["shop.orm.yaml"],
+      })
+    ).toThrow('"link.orm.yaml" is not one of the model files beside its manifest');
   });
 
   it("reads an id the 3.x file stated as an id", () => {

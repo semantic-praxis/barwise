@@ -17,7 +17,8 @@ export function registerImpactAnalysisTool(server: McpServer): void {
       title: "Analyze Impact",
       description: "Analyze the impact of changing a model element. "
         + "Given an element ID, or the name of an object type or fact type, returns which "
-        + "exported artifacts depend on that element.",
+        + "exported artifacts depend on that element; a reference that names no element is "
+        + "refused.",
       inputSchema: {
         source: sourceInputSchema(
           "File path to .orm.yaml (needed to find project directory)",

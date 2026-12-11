@@ -153,6 +153,9 @@ export function resolveImpactElement(
   manifest?: LineageManifest,
   scope?: ModelScope,
 ): ElementResolution {
+  // A scope analyzeImpact would refuse is refused first, so its error is
+  // not hidden behind "names nothing".
+  if (scope) checkScope(scope);
   const priorIds = model.priorIds;
   const knownId = model.idKindsHolding(reference).length > 0
     || (priorIds !== undefined && [...priorIds.values()].includes(reference))
