@@ -10,6 +10,7 @@ import type { OrmModel } from "@barwise/core";
 import { describe, expect, it } from "vitest";
 import { importDbtProject } from "../src/DbtProjectImporter.js";
 import { parseDbtSchema } from "../src/DbtSchemaParser.js";
+import { mapDbtToOrm } from "../src/DbtToOrmMapper.js";
 
 const PERIOD = `models:
   - name: policy
@@ -264,7 +265,7 @@ ${columns}`;
     }`]);
     expect(allFacts(viaTests.model)).toEqual(allFacts(importDbtProject([claim()]).model));
     expect(viaTests.report.entries.map((e) => e.message)).toContain(
-      `Columns (policy_id, term_number) together reference the key (policy_id, term_number) of model "policy_period": imported as one reference.`,
+      `Columns (policy_id, term_number) together name the key (policy_id, term_number) of model "policy_period": read as one foreign key over those columns.`,
     );
   });
 
@@ -280,7 +281,7 @@ ${columns}`;
     // Each column stands beside the key field it names, so an export writes
     // columns and to_columns in pairs that agree.
     expect(report.entries.map((e) => e.message)).toContain(
-      `Columns (policy_id, term_number) together reference the key (policy_id, term_number) of model "policy_period": imported as one reference.`,
+      `Columns (policy_id, term_number) together name the key (policy_id, term_number) of model "policy_period": read as one foreign key over those columns.`,
     );
   });
 
@@ -334,7 +335,7 @@ ${columns}`;
       "Claim",
       "TermNumber",
     ]);
-    expect(report.entries.map((e) => e.message).filter((m) => /together reference/.test(m)))
+    expect(report.entries.map((e) => e.message).filter((m) => /together name/.test(m)))
       .toEqual([]);
   });
 
@@ -349,6 +350,88 @@ ${columns}`;
     );
   });
 
+  it("as the whole of its model's key, gives the one-to-one reference the constraint gives", () => {
+    // The shape the first review of barwise-tjg found broken: a key that is
+    // one reference is read only where every phase sees a foreign key.
+    const key = `    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [policy_id, term_number]
+`;
+    const viaTests = importDbtProject([
+      `${PERIOD}${
+        perColumn("period_detail", period("policy_id") + period("term_number") + plain("note"), key)
+      }`,
+    ]);
+    const viaConstraint = importDbtProject([
+      `${PERIOD}${
+        perColumn(
+          "period_detail",
+          plain("policy_id") + plain("term_number") + plain("note"),
+          FK + key,
+        )
+      }`,
+    ]);
+    expect(allFacts(viaTests.model)).toEqual(allFacts(viaConstraint.model));
+    expect(factsOf(viaTests.model, "PeriodDetail").map((f) => f.players)).toContainEqual([
+      "PolicyPeriod",
+      "PeriodDetail",
+    ]);
+  });
+
+  it("is not read as a reference to the key of a target identified by one column", () => {
+    // policy_period here has its own identifier; (policy_id, term_number)
+    // is only an alternate uniqueness, so tests naming it stay per column.
+    const withId = PERIOD.replace(
+      "    columns:\n      - name: policy_id\n        data_tests: [not_null, { relationships",
+      () =>
+        "    columns:\n      - name: policy_period_id\n        data_tests: [unique, not_null]\n      - name: policy_id\n        data_tests: [not_null, { relationships",
+    );
+    expect(withId).not.toBe(PERIOD);
+    const { report } = importDbtProject([`${withId}${
+      perColumn(
+        "claim",
+        "      - name: claim_id\n        data_tests: [unique, not_null]\n"
+          + period("policy_id") + period("term_number"),
+      )
+    }`]);
+    expect(report.entries.map((e) => e.message).filter((m) => /together name/.test(m)))
+      .toEqual([]);
+  });
+
+  it("is read as one reference when the target declares the composite key beside a unique column", () => {
+    // A declared key wins over a column both unique and not_null, as it does
+    // when analyzeModels chooses the target's identifier.
+    const declared = PERIOD.replace(
+      "  - name: policy_period\n",
+      () =>
+        "  - name: policy_period\n    constraints:\n      - type: primary_key\n        columns: [policy_id, term_number]\n",
+    ).replace(
+      "      - name: starts\n",
+      () =>
+        "      - name: period_code\n        data_tests: [unique, not_null]\n      - name: starts\n",
+    );
+    expect(declared).toContain("period_code");
+    expect(declared).toContain("primary_key");
+    const { report } = importDbtProject([`${declared}${
+      perColumn(
+        "claim",
+        "      - name: claim_id\n        data_tests: [unique, not_null]\n"
+          + period("policy_id") + period("term_number"),
+      )
+    }`]);
+    expect(report.entries.map((e) => e.message).filter((m) => /together name/.test(m)))
+      .toHaveLength(1);
+  });
+
+  it("leaves the parsed project it is given unchanged", () => {
+    const doc = parseDbtSchema([
+      `${PERIOD}${perColumn("claim", period("policy_id") + period("term_number"))}`,
+    ]);
+    const before = JSON.stringify(doc);
+    mapDbtToOrm(doc);
+    expect(JSON.stringify(doc)).toBe(before);
+  });
+
   it("reports nothing merged for one test to a model keyed by one column", () => {
     const { report } = importDbtProject([`${PERIOD}${
       perColumn(
@@ -359,7 +442,7 @@ ${columns}`;
           }]\n`,
       )
     }`]);
-    expect(report.entries.map((e) => e.message).filter((m) => /together reference/.test(m)))
+    expect(report.entries.map((e) => e.message).filter((m) => /together name/.test(m)))
       .toEqual([]);
   });
 
@@ -375,7 +458,7 @@ ${columns}`;
           + plain("term_number"),
       )
     }`]);
-    expect(report.entries.map((e) => e.message).filter((m) => /together reference/.test(m)))
+    expect(report.entries.map((e) => e.message).filter((m) => /together name/.test(m)))
       .toEqual([]);
   });
 });

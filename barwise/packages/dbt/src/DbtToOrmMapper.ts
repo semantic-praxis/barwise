@@ -34,6 +34,7 @@ import { reportColumnRenames } from "./dbtMapping/exportedColumns.js";
 import { createFactTypes } from "./dbtMapping/factTypes.js";
 import { createIdentifierTypes } from "./dbtMapping/identifierTypes.js";
 import { indexSourceDataTypes } from "./dbtMapping/sourceTypes.js";
+import { foldTestedReferences } from "./dbtMapping/testedReferences.js";
 import { createUniqueness } from "./dbtMapping/uniqueness.js";
 import { createValueTypes } from "./dbtMapping/valueTypes.js";
 import type { DbtProjectDocument } from "./DbtSchemaTypes.js";
@@ -64,7 +65,18 @@ export interface DbtMapResult {
  * Map a parsed dbt project document into an OrmModel with a gap report.
  */
 export function mapDbtToOrm(doc: DbtProjectDocument): DbtMapResult {
-  const ctx = createContext(doc);
+  const { doc: read, folded } = foldTestedReferences(doc);
+  const ctx = createContext(read);
+  for (const f of folded) {
+    ctx.report.info(
+      "relationship",
+      f.model,
+      `Columns (${f.columns.join(", ")}) together name the key (${
+        f.key.join(", ")
+      }) of model "${f.to}": read as one foreign key over those columns.`,
+      f.columns[0],
+    );
+  }
   indexSourceDataTypes(ctx);
   analyzeModels(ctx);
   analyzeComposites(ctx);

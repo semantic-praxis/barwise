@@ -189,6 +189,26 @@ const cases: { name: string; ddl: string; dbt: string; }[] = [
     }`,
   },
   {
+    // A key that is exactly one reference, stated by per-column tests: an
+    // entity with a one-to-one reference, as the constraint reads it
+    // (barwise-tjg, first review).
+    name: "relationships tests per column that are the whole key",
+    ddl: `${periodDdl}
+      CREATE TABLE period_detail (
+        policy_id INT NOT NULL, term_number INT NOT NULL, note VARCHAR(20) NOT NULL,
+        PRIMARY KEY (policy_id, term_number),
+        FOREIGN KEY (policy_id, term_number) REFERENCES policy_period (policy_id, term_number));`,
+    dbt: `models:\n${periodDbt()}${
+      keyed(
+        "period_detail",
+        ["policy_id", "term_number"],
+        ref("policy_id", "policy_period", "policy_id")
+          + ref("term_number", "policy_period", "term_number")
+          + "      - name: note\n        data_type: varchar(20)\n        data_tests: [not_null]\n",
+      )
+    }`,
+  },
+  {
     // With another column beside it, the foreign key is a reference of the
     // objectifier: one, not one per column (C03's claim shape).
     name: "a multi-column foreign key outside the key, beside other columns",
