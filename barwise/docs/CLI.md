@@ -131,6 +131,10 @@ Options:
   multi-file formats like `dbt`; defaults to stdout
 - `--no-annotate` -- exclude TODO/NOTE annotations
 - `--strict` -- fail on validation errors
+  (without it, the export goes ahead and records them: as a comment
+  block in `ddl` and `dbt` output and in the `avro` text on stdout, but
+  not in the `.avsc` files; and in `openapi` as
+  `info.x-barwise-validation-errors`, so the file stays JSON)
 - `--no-examples` -- exclude population example data
 - `--surrogate-keys` -- for `ddl` and `dbt`: give every table keyed
   on several columns a generated key (`<table>_key`, `VARCHAR(32)`, the

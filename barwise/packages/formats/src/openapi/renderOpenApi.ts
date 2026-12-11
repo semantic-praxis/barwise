@@ -57,6 +57,8 @@ export interface OpenApiSpec {
   readonly info: {
     readonly title: string;
     readonly version: string;
+    /** OpenAPI's extension fields (`x-...`), which every reader ignores. */
+    readonly [extension: `x-${string}`]: unknown;
   };
   readonly paths: Record<string, unknown>;
   readonly components: {

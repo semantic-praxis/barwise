@@ -4,6 +4,8 @@
  * Wraps the existing renderOpenApi() function as an ExportFormat, adding:
  * - Validation with strict mode support
  * - Annotation support (x-barwise-annotations extension fields)
+ * - Validation errors, in non-strict mode, as an x-barwise-validation-errors
+ *   extension on `info`
  * - ExportResult structure with annotations array
  * - Option forwarding (title, version, basePath)
  */
@@ -79,18 +81,26 @@ export class OpenApiExportFormat implements ExportFormatAdapter {
       injectAnnotationExtensions(spec, annotations);
     }
 
-    // Serialize to JSON.
-    const text = openApiToJson(spec);
-
-    // Include validation diagnostics as a comment if present and not strict.
-    const validationWarnings = errors.length > 0
-      ? `/* Validation warnings:\n${
-        errors.map((e) => ` * ERROR: ${e.message}`).join("\n")
-      }\n */\n\n`
-      : "";
+    // The validation errors a non-strict export goes ahead with, in the
+    // document. They used to be a /* comment */ above it, which made the
+    // .json file unreadable as JSON: barwise's own importer read it as no
+    // schemas and wrote an empty model with exit 0 (barwise-sxh). An
+    // extension field is JSON, and OpenAPI tools ignore it.
+    const document = errors.length > 0
+      ? {
+        ...spec,
+        info: {
+          ...spec.info,
+          "x-barwise-validation-errors": errors.map((e) => ({
+            severity: "error",
+            message: e.message,
+          })),
+        },
+      }
+      : spec;
 
     return {
-      text: validationWarnings + text,
+      text: openApiToJson(document),
       // What each artifact was built from, for `lineage impact`. No format
       // set it, so every manifest recorded `sources: []` (barwise-ofb).
       lineage: generateDdlLineage(model, schema),
