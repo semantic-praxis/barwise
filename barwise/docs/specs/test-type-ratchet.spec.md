@@ -20,6 +20,7 @@ Touches: +barwise/packages/core/tsconfig.tests.json,
 +barwise/test-types-baseline.json,
 barwise/scripts/tests/gates-contract.test.mjs,
 barwise/scripts/tests/expected-counts.json,
+barwise/scripts/lib/ci-gates.mjs,
 barwise/package.json,
 package.json,
 .github/workflows/ci.yml,
@@ -58,25 +59,31 @@ In scope:
 - When the baseline records a row the run no longer produces, or a
   count above what the run produces, the gate shall exit 1, name the
   rows, and say to lower the baseline with `--write`.
-- When tsc cannot be started, prints a first line that is neither a
-  diagnostic, a continuation of one (an indented line, which belongs to
-  the diagnostic above it) nor blank, reports an error with no file, or
-  exits non-zero with no diagnostic; or when git lists no tracked test
-  file, or a baseline row has an empty `note`; or when a
+- When tsc cannot be started, is ended by a signal, prints an
+  unindented line that is neither a diagnostic nor blank (an indented
+  line continues the diagnostic above it), reports an error with no
+  file, or exits non-zero with no diagnostic; or when git lists no
+  tracked test file, or a baseline row has an empty `note`; or when a
   package with tracked files under `tests/` has no `tsconfig.tests.json`
-  and is not `vscode`; or when a workspace package that a checked
-  package depends on has no `dist` yet; the gate shall exit 2 and say
-  which.
-- When run with `--write`, the gate shall lower counts and remove rows
-  the run no longer produces, through `lib/baseline-merge.mjs`, keeping
-  each surviving row's `note`, and shall refuse (exit 2, nothing
-  written) when the run has a row or a count above the baseline. Only
-  `--write --accept-new=<reason>` records those, with the reason as
-  each new row's `note` and appended to a raised row's note; an
-  empty reason is refused. So the command
-  that lowers the baseline cannot also raise it, and a raise carries a
-  reason in the diff. The first baseline is written that way, with the
-  reason `recorded at the ratchet's start (barwise-944)`.
+  and is not `vscode`; or when any workspace package but `vscode` has
+  no `dist` yet; the gate shall exit 2 and say which.
+- When run with `--write` and a baseline exists, the gate shall lower
+  counts and remove rows the run no longer produces, through
+  `lib/baseline-merge.mjs`, keeping each surviving row's `note`, and
+  shall refuse (exit 2, nothing written) when the run has a row or a
+  count above the baseline. With no baseline file, `--write` records
+  every row with the note `recorded at the ratchet's start
+  (barwise-944)`; that is the only write that raises. A raise after it
+  is a hand edit of the JSON with a note saying why, which the diff
+  shows and the owner reviews, so the command that lowers cannot also
+  raise.
+- When run with `--write`, the gate shall also refuse while a file under
+  a checked package's `src/` or `tests/` is untracked
+  (`refuseUntrackedInput`, since tsc reads the disk and not the index),
+  or while a package's `dist` is older than the newest file in its
+  `src/`, since counts measured against a stale build are not the ones
+  CI will see. The default check names untracked inputs
+  (`noteUntrackedInput`) and goes on.
 - CI runs the gate after `build` (tsc reads the dependencies' `dist`),
   skipped on a docs-only change like the other build-reading steps;
   `ci:local` and the fault matrix pick it up from `ci.yml`.
@@ -136,9 +143,9 @@ packages/<pkg>/tsconfig.tests.json       (11 packages; vscode excluded)
   noEmit, incremental false
   rootDir ../..        (tests import across packages; TS6059 otherwise)
   include src/**, tests/** (.ts and .tsx)
-  exclude dist, tests/types/**/*.test-d.ts (vitest's typecheck mode
-          runs those; core/tests/types/wiring.test.ts is an ordinary
-          test and is checked)
+  exclude dist, tests/types/** (core's .test-d.ts files have vitest's
+          typecheck mode; wiring.test.ts there imports vitest.config,
+          which belongs to workstream 3)
 
 scripts/check-test-types.mjs
   root, files = lib/tracked.mjs (REPO_ROOT, trackedFiles), so a broken
@@ -155,14 +162,15 @@ scripts/check-test-types.mjs
   row id    = <pkg>::<file>::TS<code>; no line number and no message, so
               an edit above an error does not move its row and a
               TypeScript upgrade that rewords a message does not either
-  row       = { package, file, code, count, note, messages }
-              messages: the run's first lines, for display only; not
-              compared
+  row       = { package, file, code, count, note }
+  output    a failing row is printed with the run's messages for it, read
+              from the run, never stored
   compare   new or higher -> 1; gone or lower -> 1 (stale); cannot read
               -> 2; a row with an empty note -> 2
-  --write   lowers counts and drops gone rows, notes kept; a raise
-              refuses (2) unless --accept-new=<reason>, which becomes the
-              raised rows' note
+  --write   first write records all rows; after that it only lowers
+              counts and drops gone rows, notes kept, and refuses (2) a
+              raise, untracked input under src/ or tests/, or a dist
+              older than its src
 
 barwise/test-types-baseline.json   { "$comment", "errors": { <id>: row } }
 ci.yml      run: npm run check:test-types   after build, docs_only skip
@@ -191,6 +199,11 @@ ci.yml      run: npm run check:test-types   after build, docs_only skip
   file and code with a count keeps the ids stable, and the cancelling
   case is named under Risks.
 - **Key by line number.** Exact, and moved by every edit above an error.
+- **A raise flag on `--write` that takes a reason.** Considered in the
+  plan's first revision and dropped in its review: any change could then
+  raise the baseline with one typed word, which is the ratchet the owner
+  asked for with a door in it. A hand edit is rarer and shows in the
+  diff just the same.
 - **A baseline file per package.** Eleven files to keep in step; one
   file matches the other ratchets (`audit-baseline.json`,
   `correction-baseline.json`).
@@ -209,19 +222,19 @@ that refuse when git answers emptily or fails.
 Tests in `scripts/tests/check-test-types.test.mjs`, with their count
 recorded in `scripts/tests/expected-counts.json`: the diagnostic parser
 on tsc's real output shapes (a file diagnostic, a global error, a
-continuation line, a path printed relative to a package directory); the
-comparison (new, higher, stale, lower, equal, empty note); `--write`
-lowering, refusing a raise, and raising only with a non-empty
-`--accept-new` reason; and one run of the script's per-package step
-over a temporary package with a planted `const n: number = "x"`, which
-must produce that row.
+continuation line, an unindented stray line, a path printed relative to
+a package directory); the comparison (new, higher, stale, lower, equal,
+empty note); `--write` on no baseline, lowering, and refusing a raise;
+a tsc ended by a signal refusing; and one run of the script's
+per-package step over a temporary package with a planted
+`const n: number = "x"`, which must produce that row.
 
-The planted-error probe barwise-944 asks for runs through
-`scripts/mutate.mjs`: it plants a type error in a real test file and
-runs the gate, which must report the mutant caught, read from mutate's
-own verdict rather than through a pipe. The command is pinned in
-`check-test-types.test.mjs` as a skipped-by-default case named in
-Implementation notes, so the probe can be rerun and not only read.
+The planted-error probe barwise-944 asks for runs once by hand through
+`scripts/mutate.mjs --expect-exit 1`, which plants a type error in a
+real test file, runs the gate, and counts the mutant caught only on
+exit 1, so a refusal cannot pass for a catch. The command and mutate's
+verdict go in Implementation notes; the temporary-package test above is
+the part that keeps running.
 
 Root `CLAUDE.md` gains one line under Monorepo Commands: tests are
 type-checked by `check:test-types` against `test-types-baseline.json`,
@@ -247,8 +260,9 @@ them as ES modules, as barwise-944's third instance asks.
   fixes one fails until `--write` lowers the baseline in the same
   change, which is the point of the stale check.
 - A TypeScript upgrade can reword messages without moving any row,
-  since the key has no message. One that adds or drops errors raises or
-  lowers counts like any other change.
+  since the key has no message. One that drops errors lowers counts
+  through `--write`; one that adds errors fails until they are fixed or
+  the baseline is raised by hand with a reason.
 
 ## Open decisions (for review)
 
@@ -261,7 +275,7 @@ them as ES modules, as barwise-944's third instance asks.
   would put the matrix past the three minutes
   `docs/adr/gate-refusal-contract.md` states, so the packages run in
   parallel. If the measured parallel run still takes the matrix past
-  that bound, the gate takes a `MATRIX_EXCEPTIONS` entry with the
+  that bound, the gate takes a `MATRIX_EXCEPTIONS` entry (`scripts/lib/ci-gates.mjs`, listed in Touches for that case) with the
   measured reason in this change, and the exception is the recorded
   decision; the ADR's bound is not edited to fit.
 - **Cross-package test helpers.** Recommended: the errors they cause
@@ -275,9 +289,9 @@ them as ES modules, as barwise-944's third instance asks.
   Implementation notes.
 - The row key's blind spot: an error fixed and another of the same code
   added in the same file, in one change, leaves the count equal and
-  passes. The gate shows each row's messages, so a reviewer of a diff
-  that touches such a file can see it, but the gate does not catch it.
-  Accepted for ids that survive renames and upgrades.
+  passes, and nothing in the diff shows it. Accepted for ids that
+  survive renames and upgrades; workstream 2 shrinks it, since each
+  row it clears to zero closes the blind spot for that file and code.
 - Shared helpers: an error in `core/tests/helpers/ModelBuilder.ts` is
   reported under each package that imports it, as a row of that
   package, since the row key includes the package.
