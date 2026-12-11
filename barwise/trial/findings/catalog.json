@@ -103,10 +103,10 @@
     },
     {
       "id": "merge-rename-structural-error",
-      "issue": "barwise-nqd",
+      "issue": "barwise-hex",
       "severity": "S3",
       "step": "^merge:\\d+:rename_fact_type$",
-      "note": "merge exits 1 with 'Merge produced 1 structural error(s)' on a fact-type rename and does not say which error (barwise-nqd)."
+      "note": "merge refuses a fact-type rename on C05 because the base file's own subset constraint names a role no fact type has (barwise-hex). The refusal is correct, and merge now names the error."
     },
     {
       "id": "acceptance-key-through-entity",
