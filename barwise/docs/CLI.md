@@ -541,7 +541,10 @@ barwise import model flights.ontology.yaml --format ossie
 
 Options:
 
-- `--format <ddl|openapi|norma|ossie>` -- source format (required).
+- `--format <ddl|openapi|sql|norma|ossie>` -- source format (required).
+  The directory formats are their own subcommands (`import dbt`,
+  `import typescript`, `import java`, `import kotlin`), and naming one
+  here says so.
   `ossie` reads an Apache Ossie ontology document at version
   `0.2.0.dev0` and refuses any other version; each construct it cannot
   carry is a warning (`docs/specs/ossie-ontology-format.spec.md`), and so

@@ -4,9 +4,11 @@
  * descriptors (no LLM, no LSP, no dbt subprocess required for these
  * connectors).
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { getImporter, listImporters } from "@barwise/core";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runCli } from "../workspace/run.js";
 
@@ -124,6 +126,9 @@ describe("barwise import model", () => {
     const result = await runCli(["import", "model", file, "--format", "not-a-format"]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('Unknown format "not-a-format"');
+    // The formats it offers are ones this command runs (barwise-1075).
+    expect(result.stderr).toMatch(/Available: .*\bddl\b/);
+    expect(result.stderr).not.toMatch(/Available: .*\bdbt\b/);
   });
 
   it("errors when the source file is empty", async () => {
@@ -135,13 +140,87 @@ describe("barwise import model", () => {
     expect(result.stderr).toContain("Source file is empty");
   });
 
-  it("errors when the format does not support text input (directory-only format)", async () => {
-    const file = join(dir, "irrelevant.txt");
-    writeFileSync(file, "not empty");
+  it("sends a directory format to its own subcommand, before reading the source", async () => {
+    // Given the directory the format reads, the answer used to be EISDIR
+    // from reading it as a file (barwise-1075).
+    const project = join(dir, "project");
+    mkdirSync(project);
 
-    const result = await runCli(["import", "model", file, "--format", "dbt"]);
+    const result = await runCli(["import", "model", project, "--format", "dbt"]);
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("does not support text input");
+    expect(result.stderr).not.toContain("EISDIR");
+    expect(result.stderr).toContain("Use 'barwise import dbt <dir>'");
+  });
+
+  it("sends a text format given a directory to its subcommand (sql reads one)", async () => {
+    const models = join(dir, "models");
+    mkdirSync(models);
+
+    const result = await runCli(["import", "model", models, "--format", "sql"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).not.toContain("EISDIR");
+    expect(result.stderr).toContain("Use 'barwise import sql <dir>'");
+  });
+
+  it("asks for a file when the format's own subcommand takes a file (norma)", async () => {
+    // `import norma` reads a file, so pointing a directory at it only moved
+    // the EISDIR one command along.
+    const result = await runCli(["import", "model", dir, "--format", "norma"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("is a directory. Give it a file.");
+    expect(result.stderr).not.toContain("barwise import norma");
+  });
+
+  it("names only subcommands that, followed, do not fail on the directory", async () => {
+    for (const format of ["dbt", "sql"]) {
+      const project = join(dir, `follow-${format}`);
+      mkdirSync(project);
+      const advice = await runCli(["import", "model", project, "--format", format]);
+      expect(advice.stderr).toContain(`Use 'barwise import ${format} <dir>'`);
+
+      const followed = await runCli(["import", format, project]);
+      expect(followed.stderr).not.toMatch(/EISDIR|illegal operation on a directory/);
+    }
+  });
+
+  it("asks for a file when a format with no directory subcommand is given a directory", async () => {
+    const result = await runCli(["import", "model", dir, "--format", "ddl"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).not.toContain("EISDIR");
+    expect(result.stderr).toContain("is a directory. Give it a file.");
+  });
+
+  it("lists in --help only the formats it can run, and every other importer has its own subcommand", async () => {
+    const help = await runCli(["import", "model", "--help"]);
+    const listed = /Format: one of ([\s\S]*?)\n\s*--/.exec(help.stdout)?.[1]
+      ?.split(",")
+      .map((s) => s.trim());
+    expect(listed, help.stdout).toBeDefined();
+    expect(listed).toContain("ddl");
+    for (const name of ["dbt", "typescript", "java", "kotlin"]) {
+      expect(listed, name).not.toContain(name);
+    }
+    for (const name of listed!) {
+      expect(typeof getImporter(name)?.parse, name).toBe("function");
+    }
+    const subcommands =
+      /Commands:\n([\s\S]*)/.exec((await runCli(["import", "--help"])).stdout)?.[1] ?? "";
+    for (const { name } of listImporters()) {
+      if (listed!.includes(name)) continue;
+      // Commander's command column: two spaces, then the name.
+      expect(subcommands, `${name} is reachable from no import command`).toMatch(
+        new RegExp(`^ {2}${name}\\b`, "m"),
+      );
+    }
+
+    // docs/CLI.md lists the same formats, in the same order.
+    const cliDoc = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), "../../../../docs/CLI.md"),
+      "utf8",
+    );
+    const section = cliDoc.slice(cliDoc.indexOf("### import model"));
+    const documented = /`--format <([^>]+)>`/.exec(section)?.[1]?.split("|");
+    expect(documented).toEqual(listed);
   });
 
   it("uses --name to override the default model name", async () => {
