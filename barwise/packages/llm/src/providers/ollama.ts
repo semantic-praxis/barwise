@@ -104,9 +104,13 @@ const NOTHING_LISTENING = new Set([
  * "fetch failed" with cause "unknown scheme": `localhost:11434` parses
  * with `localhost:` as the scheme.
  *
- * Any userinfo in a URL is cut from the text, because the text reaches
- * stderr, MCP responses and the call log, and fetch refuses such a URL
- * anyway, so it always ends up here.
+ * A base URL with a user name or password before its host is reported
+ * with that part cut, and without fetch's error as the cause: the text
+ * reaches stderr, MCP responses and the call log, and fetch's own message
+ * for it repeats the whole URL. fetch refuses such a URL whatever else is
+ * wrong with it, so that is the one thing worth saying. The cut runs to
+ * the last "@" before the path, as URL parsing does, so a password with
+ * an "@" in it goes too.
  */
 function requestError(baseUrl: string, error: unknown): Error {
   const cause = error instanceof Error ? error.cause : undefined;
@@ -116,9 +120,16 @@ function requestError(baseUrl: string, error: unknown): Error {
     : undefined;
   const message = error instanceof Error ? error.message : String(error);
   const causeMessage = cause instanceof Error ? cause.message : message;
-  const say = (text: string) => new Error(text.replace(/\/\/[^\s/@]*@/g, "//"), { cause: error });
+  const say = (text: string) => new Error(text, { cause: error });
 
-  if (!/^https?:\/\//i.test(baseUrl)) {
+  const withoutUserinfo = baseUrl.replace(/^(\s*[a-z][a-z0-9+.-]*:\/\/)?[^/]*@/i, "$1");
+  if (withoutUserinfo !== baseUrl) {
+    return new Error(
+      `Ollama's base URL ${withoutUserinfo} carries a user name or password, `
+        + "which this client cannot send.",
+    );
+  }
+  if (!/^\s*https?:\/\//i.test(baseUrl)) {
     return say(`Ollama's base URL ${baseUrl} is not an http or https address (${causeMessage}).`);
   }
   if (code === "ERR_INVALID_URL") {

@@ -408,17 +408,31 @@ describe("OllamaLlmClient when the server cannot be reached", () => {
     );
   });
 
-  it("cuts credentials in the base url out of the message", async () => {
-    // The message reaches stderr, MCP responses and the call log; fetch
-    // refuses such a URL, so it always lands here, and its own message
-    // repeats the URL.
+  it.each([
+    ["http://user:s3cret@box:11434", "http://box:11434"],
+    ["http://user:s3@cret@box:11434", "http://box:11434"],
+    ["user:s3cret@localhost:11434", "localhost:11434"],
+  ])("keeps the credentials in %s out of the error", async (baseUrl, shown) => {
+    // The message reaches stderr, MCP responses and the call log, and
+    // fetch's own error, which would be the cause, repeats the URL.
     globalThis.fetch = realFetch;
-    const error = await new OllamaLlmClient({ baseUrl: "http://user:s3cret@box:11434" })
+    const error = await new OllamaLlmClient({ baseUrl })
       .complete({ systemPrompt: "s", userMessage: "u" })
       .then(() => undefined, (e: unknown) => e as Error);
 
-    expect(error?.message).toContain("Ollama at http://box:11434");
-    expect(error?.message).not.toMatch(/s3cret|user:/);
+    expect(error?.message).toBe(
+      `Ollama's base URL ${shown} carries a user name or password, `
+        + "which this client cannot send.",
+    );
+    expect(error?.cause).toBeUndefined();
+  });
+
+  it("reads past leading whitespace as URL parsing does", async () => {
+    fetchMock.mockRejectedValueOnce(refused());
+    await expect(
+      new OllamaLlmClient({ baseUrl: " http://box:9999" })
+        .complete({ systemPrompt: "s", userMessage: "u" }),
+    ).rejects.toThrow("Could not reach Ollama at  http://box:9999 (fetch failed: ECONNREFUSED)");
   });
 
   it("names the variables auto-detection reads, from the list it reads them from", async () => {
