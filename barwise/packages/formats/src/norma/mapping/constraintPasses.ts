@@ -102,7 +102,8 @@ function addSimpleMandatoryConstraints(ctx: NormaMappingContext): void {
  * the per-fact reference used to attach these, so a file without it lost
  * every one, with exit 0 and no warning, while the mandatory on the same
  * role survived (barwise-nm4). A constraint whose roles no single fact type
- * holds is not internal, and is left to the passes for its kind.
+ * holds is still dropped, and still without a warning: the importer has no
+ * path from here to ImportResult.warnings.
  */
 function addUnreferencedInternalConstraints(ctx: NormaMappingContext): void {
   const { doc, model, processedRefs } = ctx;
@@ -304,16 +305,17 @@ function addUnlessHeld(
   mapped: Constraint,
 ): void {
   const candidate = withModality(nc, mapped);
+  // A duplicate an entity names as its identifier, or that NORMA marks
+  // IsPreferred, stays, as phase 1 spares one: dropping it would drop the
+  // identifier with it. That holds for an internal uniqueness too, which
+  // reaches here when no fact lists it (barwise-nm4).
+  const identifies = ctx.namedIdentifiers.has(nc.id)
+    || (nc.type === "uniqueness" && nc.isPreferred);
   if (isExternalConstraint(candidate)) {
-    // A duplicate an entity names as its identifier, or that NORMA marks
-    // IsPreferred, stays, as the internal pass spares one: dropping it
-    // would drop the identifier with it.
-    const identifies = ctx.namedIdentifiers.has(nc.id)
-      || (nc.type === "uniqueness" && nc.isPreferred);
     if (!identifies && holdsSame(ctx.model.constraints, candidate)) return;
     ctx.model.addConstraint({ ...candidate, id: ctx.constraintIds.claim(nc) });
   } else {
-    if (holdsSame(ft.internalConstraints, candidate)) return;
+    if (!identifies && holdsSame(ft.internalConstraints, candidate)) return;
     ft.addConstraint({ ...candidate, id: ctx.constraintIds.claim(nc) });
   }
 }

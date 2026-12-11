@@ -13,16 +13,22 @@ import { parseNormaXml } from "../src/norma/NormaXmlParser.js";
 import { mapUnderNormaIds } from "./helpers/underNormaIds.js";
 
 const SUBJECT_ROLE = "_00000143-0000-4000-8000-000000000000";
+const SCREENED_ROLE = "_00000153-0000-4000-8000-000000000000";
 const ARM_ROLE = "_00000144-0000-4000-8000-000000000000";
 
 /** One binary fact type; `constraints` goes in the model-level section, `refs` in the fact's. */
-function file(constraints: string, refs = "", arm = ""): string {
+function file(constraints: string, refs = "", arm = "", second = false): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <ormRoot:ORM2 xmlns:orm="http://schemas.neumont.edu/ORM/2006-04/ORMCore" xmlns:ormRoot="http://schemas.neumont.edu/ORM/2006-04/ORMRoot">
   <orm:ORMModel id="_00000001-0000-4000-8000-000000000000" Name="Randomization">
     <orm:Objects>
       <orm:EntityType id="_00000007-0000-4000-8000-000000000000" Name="Arm" _ReferenceMode="arm_code">${arm}</orm:EntityType>
       <orm:EntityType id="_0000000C-0000-4000-8000-000000000000" Name="RandomizedSubject" _ReferenceMode="usubjid" />
+      ${
+    second
+      ? `<orm:EntityType id="_0000000D-0000-4000-8000-000000000000" Name="Site" _ReferenceMode="site_code" />`
+      : ""
+  }
     </orm:Objects>
     <orm:Facts>
       <orm:Fact id="_00000142-0000-4000-8000-000000000000" _Name="RandomizedSubject is assigned to Arm">
@@ -42,6 +48,7 @@ function file(constraints: string, refs = "", arm = ""): string {
         </orm:ReadingOrders>
         ${refs ? `<orm:InternalConstraints>${refs}</orm:InternalConstraints>` : ""}
       </orm:Fact>
+      ${second ? SECOND_FACT : ""}
     </orm:Facts>
     <orm:Constraints>
       ${constraints}
@@ -49,6 +56,25 @@ function file(constraints: string, refs = "", arm = ""): string {
   </orm:ORMModel>
 </ormRoot:ORM2>`;
 }
+
+/** RandomizedSubject was screened at Site: a second fact type for a constraint to span. */
+const SECOND_FACT =
+  `<orm:Fact id="_00000152-0000-4000-8000-000000000000" _Name="RandomizedSubject was screened at Site">
+        <orm:FactRoles>
+          <orm:Role id="${SCREENED_ROLE}" Name="was screened at">
+            <orm:RolePlayer ref="_0000000C-0000-4000-8000-000000000000" />
+          </orm:Role>
+          <orm:Role id="_00000154-0000-4000-8000-000000000000" Name="screened">
+            <orm:RolePlayer ref="_0000000D-0000-4000-8000-000000000000" />
+          </orm:Role>
+        </orm:FactRoles>
+        <orm:ReadingOrders>
+          <orm:ReadingOrder id="_00000155-0000-4000-8000-000000000000">
+            <orm:Readings><orm:Reading id="_00000156-0000-4000-8000-000000000000"><orm:Data>{0} was screened at {1}</orm:Data></orm:Reading></orm:Readings>
+            <orm:RoleSequence><orm:Role ref="${SCREENED_ROLE}" /><orm:Role ref="_00000154-0000-4000-8000-000000000000" /></orm:RoleSequence>
+          </orm:ReadingOrder>
+        </orm:ReadingOrders>
+      </orm:Fact>`;
 
 function uniqueness(id: string, roles: string[], extra = ""): string {
   return `<orm:UniquenessConstraint id="${id}" Name="IUC${
@@ -101,8 +127,14 @@ describe("internal constraints declared at model level only (barwise-nm4)", () =
 
   // The trial's legacy generator omits every per-fact reference, the
   // preferred identifier's included, so the identifier must still resolve.
+  // Arm is identified by the subject assigned to it: one-to-one, with the
+  // uniqueness on the identifying role named as the identifier.
+  const ONE_TO_ONE = uniqueness(UC, [SUBJECT_ROLE])
+    + uniqueness("_0000014A-0000-4000-8000-000000000000", [ARM_ROLE])
+    + `<orm:MandatoryConstraint id="_0000014B-0000-4000-8000-000000000000" Name="MC2" IsSimple="true"><orm:RoleSequence><orm:Role ref="${ARM_ROLE}" /></orm:RoleSequence></orm:MandatoryConstraint>`;
+
   it("keeps one an entity names as its preferred identifier, as that identifier", () => {
-    const xml = file(uniqueness(UC, [SUBJECT_ROLE]), "", `<orm:PreferredIdentifier ref="${UC}" />`);
+    const xml = file(ONE_TO_ONE, "", `<orm:PreferredIdentifier ref="${UC}" />`);
     const model = mapUnderNormaIds(parseNormaXml(xml));
     const arm = model.getObjectTypeByName("Arm")!;
     const id = model.preferredIdentifierOf(arm.id);
@@ -113,14 +145,38 @@ describe("internal constraints declared at model level only (barwise-nm4)", () =
     });
   });
 
-  // Attached to the fact type holding all its roles, or not at all: one
-  // holding only some of them would keep a narrower constraint than the
-  // file states, which allows tuples the source forbids.
-  it("leaves one whose roles no single fact type holds", () => {
-    const cs = constraintsOf(
-      file(uniqueness(UC, [SUBJECT_ROLE, "_000001FF-0000-4000-8000-000000000000"])),
+  // A copy the fact does list, not marked preferred, must not crowd out
+  // the unlisted one the entity names: the identifier would name nothing.
+  it("keeps the named identifier beside an identical uniqueness the fact lists", () => {
+    const listed = "_0000014C-0000-4000-8000-000000000000";
+    const xml = file(
+      ONE_TO_ONE + uniqueness(listed, [SUBJECT_ROLE]),
+      `<orm:UniquenessConstraint ref="${listed}" />`,
+      `<orm:PreferredIdentifier ref="${UC}" />`,
     );
-    expect(cs.filter((c) => c.type === "internal_uniqueness")).toEqual([]);
+    const model = mapUnderNormaIds(parseNormaXml(xml));
+    const id = model.preferredIdentifierOf(model.getObjectTypeByName("Arm")!.id);
+    expect(id).toBeDefined();
+    expect(model.getConstraint(id!)).toMatchObject({
+      type: "internal_uniqueness",
+      roleIds: [SUBJECT_ROLE],
+    });
+  });
+
+  // Attached to the fact type holding all its roles, or not at all: one
+  // holding only some of them would keep a uniqueness over fewer roles than
+  // the file states, which forbids tuples the source allows.
+  it.each([
+    ["two fact types", [SUBJECT_ROLE, SCREENED_ROLE]],
+    ["a fact type and a role no fact holds", [
+      SUBJECT_ROLE,
+      "_000001FF-0000-4000-8000-000000000000",
+    ]],
+  ])("leaves one whose roles span %s", (_label, roles) => {
+    const model = mapUnderNormaIds(parseNormaXml(file(uniqueness(UC, roles), "", "", true)));
+    const internal = model.factTypes.flatMap((ft) => ft.internalConstraints)
+      .filter((c) => c.type === "internal_uniqueness");
+    expect(internal).toEqual([]);
   });
 
   // The referenced path is unchanged: one constraint, not a second copy
