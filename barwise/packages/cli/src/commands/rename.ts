@@ -68,8 +68,10 @@ export function registerRenameCommand(program: Command): void {
       "--role-position <n>",
       "With --fact-type: the role to rename, by its position (0-based)",
     )
-    // Checked in the action, not by commander: a missing --to must exit 2
-    // (could not answer), never commander's 1, which --check uses.
+    // Checked in the action, not with requiredOption: a missing --to is then
+    // an outcome like any other failed rename, in --format json too, which
+    // commander's message is not. Either way it exits 2, never --check's 1
+    // (docs/specs/cli-usage-exit-code.spec.md).
     .option("--to <name>", "The new name (required)")
     .option("--project <manifest>", "A .orm-project.yaml; the rename follows into its other files")
     .option("--domain <context>", "With --project: the domain that holds the element")

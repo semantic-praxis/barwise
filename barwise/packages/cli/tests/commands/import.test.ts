@@ -95,7 +95,8 @@ describe("barwise import batch", () => {
     writeFileSync(join(tmpDir, "test.md"), "Some transcript");
 
     const result = await runCli(["import", "batch", tmpDir]);
-    expect(result.exitCode).toBe(1);
+    // A rejected command line, not a failed combination (docs/specs/cli-usage-exit-code.spec.md).
+    expect(result.exitCode).toBe(2);
   });
 
   it("reports empty transcripts as failures", async () => {

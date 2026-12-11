@@ -82,7 +82,11 @@ npx tsc --noEmit            # type-check only
 - Output goes to stdout by default. `--output` writes to a file.
 - `--format json` is available on most commands for machine-readable
   output.
-- Exit code 1 for validation errors or failures; 0 for success.
+- Exit code 0 for success, 1 for a finding (validation errors, a
+  `--check` that would rewrite, a failed combination), 2 when the command
+  could not answer. A command line commander rejects exits 2 on every
+  command, set once in `createProgram` (docs/specs/cli-usage-exit-code.spec.md),
+  so a command need not check its own options for that.
 - **Never reach for `import.meta` in shared command code.** The CLI
   ships two ways: a tsc build whose bin entry reads its own
   package.json, and an esbuild CJS bundle where `import.meta` is empty
@@ -108,6 +112,11 @@ npx tsc --noEmit            # type-check only
   threshold. That is how `llm-usage` shipped seven green tests covering
   11% of the file. In process is also ~200x faster here, which is the
   smaller reason.
+  The exception is a test of what only the shipped entry or a fresh
+  process shows -- `cli/tests/bootRegistration.test.ts`,
+  `releaseBundle.test.ts`, the entry case in `usageExitCode.test.ts` --
+  which runs a child, adds no coverage and is not meant to, and says why
+  in its header.
 - **`prompt eval` is rehearsed offline, against a fake server rather
   than a fake client.** `tests/workspace/fakeOllama.ts` answers
   `/api/chat` on loopback with the recorded fixtures, so
