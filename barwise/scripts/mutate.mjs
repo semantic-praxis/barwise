@@ -93,11 +93,12 @@ function sha256(text) {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
+const FLAGS = ["file", "old", "new", "count", "occurrence", "expect-exit", "backup-dir"];
+
 /**
  * Split argv at the first bare `--`. Everything after it is the command,
  * verbatim -- no shell, so a quoted argument stays one argument.
  */
-const FLAGS = ["file", "old", "new", "count", "occurrence", "expect-exit", "backup-dir"];
 
 function parseArgs(argv) {
   const flags = {};
@@ -116,6 +117,9 @@ function parseArgs(argv) {
     if (!FLAGS.includes(name)) refuse(`unknown option --${name}`);
     const value = argv[i + 1];
     if (value === undefined || value === "--") refuse(`--${name} needs a value`);
+    // Same hazard as an unknown option: a sweep template that leaves an
+    // earlier `--occurrence` in place would report on the wrong site.
+    if (Object.hasOwn(flags, name)) refuse(`--${name} given twice`);
     flags[name] = value;
     i++;
   }
@@ -132,7 +136,7 @@ if (!command || command.length === 0) {
 }
 
 const expected = flags.count === undefined ? 1 : Number(flags.count);
-if (!Number.isInteger(expected) || expected < 1) {
+if (flags.count !== undefined && !(/^\d+$/.test(flags.count) && expected >= 1)) {
   refuse(`--count must be a positive integer, got "${flags.count}"`);
 }
 
@@ -142,7 +146,11 @@ if (occurrenceRaw !== undefined && !(/^\d+$/.test(occurrenceRaw) && occurrence >
   refuse(`--occurrence must be a positive integer, got "${occurrenceRaw}"`);
 }
 if (occurrence !== null && occurrence > expected) {
-  refuse(`--occurrence ${occurrence} is beyond --count ${expected}`);
+  refuse(
+    flags.count === undefined
+      ? `--occurrence ${occurrence} needs --count to state how many times the anchor occurs`
+      : `--occurrence ${occurrence} is beyond --count ${expected}`,
+  );
 }
 
 const expectRaw = flags["expect-exit"];
@@ -155,6 +163,10 @@ const target = isAbsolute(flags.file) ? flags.file : resolve(REPO_ROOT, flags.fi
 if (!existsSync(target)) {
   refuse(`no such file: ${target}\n  (paths resolve against the repo root, not the cwd)`);
 }
+
+// An empty anchor splits the file into characters, so --occurrence would
+// insert --new at a character offset rather than replace anything.
+if (flags.old === "") refuse("--old is empty; there is nothing to replace");
 
 const original = readFileSync(target, "utf8");
 const originalHash = sha256(original);
@@ -175,6 +187,9 @@ if (flags.new === flags.old) {
   refuse("--new is identical to --old; a no-op mutation proves nothing");
 }
 
+// Which site was mutated, for the report: with --occurrence the anchor
+// text is the same for every index, so it alone does not say.
+const site = occurrence === null ? "" : ` (occurrence ${occurrence} of ${expected})`;
 const parts = original.split(flags.old);
 const mutated = occurrence === null
   ? parts.join(flags.new)
@@ -389,7 +404,7 @@ if (status === 2 && expectExit !== null && expectExit !== 2) {
 if (status !== 0 && expectExit !== null && status !== expectExit) {
   process.stdout.write(
     `mutate: UNCAUGHT -- the command failed with exit ${status}, not the expected ${expectExit}.\n`
-      + `  ${flags.file}: "${flags.old}" -> "${flags.new}"\n`
+      + `  ${flags.file}: "${flags.old}" -> "${flags.new}"${site}\n`
       + `  It failed, but not the way asked for, so this is not the catch.\n`,
   );
   process.exit(1);
@@ -397,14 +412,14 @@ if (status !== 0 && expectExit !== null && status !== expectExit) {
 
 if (status !== 0) {
   process.stdout.write(
-    `mutate: CAUGHT -- the command failed (exit ${status}) with the mutation applied.\n`,
+    `mutate: CAUGHT -- the command failed (exit ${status}) with the mutation applied${site}.\n`,
   );
   process.exit(0);
 }
 
 process.stdout.write(
   `mutate: UNCAUGHT -- the command PASSED with the mutation applied.\n`
-    + `  ${flags.file}: "${flags.old}" -> "${flags.new}"\n`
+    + `  ${flags.file}: "${flags.old}" -> "${flags.new}"${site}\n`
     + `  Nothing in that command distinguishes the mutated file from the original.\n`,
 );
 process.exit(1);

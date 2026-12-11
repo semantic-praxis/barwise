@@ -240,3 +240,17 @@ covered by its tests.
   relaxed to 0, the unknown-option refusal removed, and the
   `occurrence === null` branch forced, were each CAUGHT. A comment-only
   control was UNCAUGHT, as it should be.
+- Code review of the implementation found four more ways for a run to
+  report on a site other than the one asked for, all now refused with
+  exit 2 and tested: a repeated option (the last value used to win
+  silently), an empty `--old` (it splits the file into characters, so
+  `--occurrence` would insert rather than replace), a `--count` that is
+  not a plain integer (`0x3` and `1e0` were read as numbers while the
+  same forms of `--occurrence` were refused), and `--occurrence` above 1
+  with no `--count` (refused before, but with a message naming a flag
+  the caller never typed). The CAUGHT and UNCAUGHT lines now name the
+  occurrence, since the anchor text is the same for every index. The
+  five new assertions failed against the first version, and each new
+  branch was mutated and CAUGHT. No existing caller is affected:
+  `adr-probes.mjs` passes no `--count`, and none of its 54 probes has an
+  empty anchor.

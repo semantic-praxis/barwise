@@ -1188,12 +1188,15 @@ test("mutate --occurrence changes only the Nth occurrence of the anchor", () => 
     const second = occurrenceRun(dir, "--count", "3", "--occurrence", "2");
     assert.equal(second.status, 0, `expected CAUGHT:\n${second.stdout}${second.stderr}`);
     assert.equal(lastSeen(dir), "a = GOOD\nb = BAD\nc = GOOD\n");
+    // The anchor text is the same for every index, so the report names it.
+    assert.match(second.stdout, /CAUGHT .*\(occurrence 2 of 3\)/);
 
     // The first occurrence is not the one the checker reads, so it is missed;
     // that it changed the first and only the first is the point.
     const first = occurrenceRun(dir, "--count", "3", "--occurrence", "1");
     assert.equal(first.status, 1, `expected UNCAUGHT:\n${first.stdout}${first.stderr}`);
     assert.equal(lastSeen(dir), "a = BAD\nb = GOOD\nc = GOOD\n");
+    assert.match(first.stdout, /"GOOD" -> "BAD" \(occurrence 1 of 3\)/);
 
     const third = occurrenceRun(dir, "--count", "3", "--occurrence", "3");
     assert.equal(third.status, 1, third.stdout + third.stderr);
@@ -1218,6 +1221,12 @@ test("mutate --occurrence still asserts the total, and refuses an index outside 
     assert.equal(beyond.status, 2, beyond.stdout + beyond.stderr);
     assert.match(beyond.stderr, /--occurrence 4 is beyond --count 3/);
 
+    // --count defaults to 1, and the refusal says so rather than naming a
+    // flag the caller never typed.
+    const implicit = occurrenceRun(dir, "--occurrence", "2");
+    assert.equal(implicit.status, 2, implicit.stdout + implicit.stderr);
+    assert.match(implicit.stderr, /--occurrence 2 needs --count/);
+
     for (const bad of ["0", "-1", "1.5", "x"]) {
       const r = occurrenceRun(dir, "--count", "3", "--occurrence", bad);
       assert.equal(r.status, 2, `--occurrence ${bad} is refused`);
@@ -1238,6 +1247,42 @@ test("mutate refuses an option it does not know, so a misspelt --occurrence is n
     const r = occurrenceRun(dir, "--count", "3", "--occurence", "2");
     assert.equal(r.status, 2, r.stdout + r.stderr);
     assert.match(r.stderr, /unknown option --occurence/);
+    assert.throws(() => readFileSync(join(dir, "seen.txt"), "utf8"), /ENOENT/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mutate refuses a repeated option, an empty anchor, and a --count that is not a plain integer", () => {
+  const dir = occurrenceRepo();
+  try {
+    // A template that leaves an earlier index in place used to report on
+    // whichever came last.
+    const twice = occurrenceRun(dir, "--count", "3", "--occurrence", "2", "--occurrence", "3");
+    assert.equal(twice.status, 2, twice.stdout + twice.stderr);
+    assert.match(twice.stderr, /--occurrence given twice/);
+
+    // Split on "", the file is its characters, and --occurrence inserts.
+    const empty = mutate(dir, [
+      "--file",
+      "subject.txt",
+      "--old",
+      "",
+      "--new",
+      "BAD",
+      "--",
+      process.execPath,
+      "check.mjs",
+    ]);
+    assert.equal(empty.status, 2, empty.stdout + empty.stderr);
+    assert.match(empty.stderr, /--old is empty/);
+
+    // --count bounds --occurrence, so it is read the same way.
+    for (const bad of ["0x3", "3.0", "1e0", " 3"]) {
+      const r = occurrenceRun(dir, "--count", bad, "--occurrence", "2");
+      assert.equal(r.status, 2, `--count ${JSON.stringify(bad)} is refused`);
+      assert.match(r.stderr, /--count must be a positive integer/);
+    }
     assert.throws(() => readFileSync(join(dir, "seen.txt"), "utf8"), /ENOENT/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
