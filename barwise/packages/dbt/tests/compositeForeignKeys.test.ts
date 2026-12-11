@@ -8,6 +8,7 @@
  */
 import type { OrmModel } from "@barwise/core";
 import { describe, expect, it } from "vitest";
+import { foldTestedReferences } from "../src/dbtMapping/testedReferences.js";
 import { importDbtProject } from "../src/DbtProjectImporter.js";
 import { parseDbtSchema } from "../src/DbtSchemaParser.js";
 import { mapDbtToOrm } from "../src/DbtToOrmMapper.js";
@@ -517,6 +518,43 @@ ${columns}`;
       .toEqual([
         `Columns (prior_policy_id, prior_term_number) together name the key (policy_id, term_number) of model "policy_period": read as one foreign key over those columns.`,
       ]);
+  });
+
+  it("folds them when the model's combination test is no key, since one column identifies it", () => {
+    // claim is identified by claim_id; (coverage_code, policy_id) is only an
+    // alternate uniqueness, so policy_id lying inside it does not count.
+    const { report } = importDbtProject([`${PERIOD}${
+      perColumn(
+        "claim",
+        "      - name: claim_id\n        data_tests: [unique, not_null]\n" + plain("coverage_code")
+          + period("policy_id") + period("term_number"),
+        `    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [coverage_code, policy_id]
+`,
+      )
+    }`]);
+    expect(report.entries.map((e) => e.message).filter((m) => /together name/.test(m)))
+      .toHaveLength(1);
+  });
+
+  it("removes only the folded test from a column, and keeps two models of one name", () => {
+    const claimWith = (extra: string) =>
+      perColumn(
+        "claim",
+        `      - name: policy_id\n        data_tests: [${rel("policy_period", "policy_id")}, ${
+          rel("policy", "policy_id")
+        }]\n` + period("term_number") + extra,
+      );
+    const doc = parseDbtSchema([`${PERIOD}${claimWith("")}${claimWith(plain("note"))}`]);
+    const read = foldTestedReferences(doc).doc.models.filter((m) => m.name === "claim");
+    expect(read.map((m) => m.columns.map((c) => c.name))).toEqual([
+      ["policy_id", "term_number"],
+      ["policy_id", "term_number", "note"],
+    ]);
+    expect(read[0]!.columns[0]!.tests).toEqual([
+      { type: "relationships", to: "policy", field: "policy_id" },
+    ]);
   });
 
   it("leaves the parsed project it is given unchanged", () => {

@@ -49,26 +49,28 @@ export function foldTestedReferences(doc: DbtProjectDocument): {
 } {
   const folded: FoldedReference[] = [];
   const conflicts: FoldedReference[] = [];
-  const byName = new Map(doc.models.map((m) => [m.name, m]));
-  const done = new Map<string, DbtModel>();
-  const visiting = new Set<string>();
+  // A target is looked up as analyzeModels does, the first model of the
+  // name; each model is cached by itself, so two of one name stay two.
+  const byName = (name: string) => doc.models.find((m) => m.name === name);
+  const done = new Map<DbtModel, DbtModel>();
+  const visiting = new Set<DbtModel>();
   const foldOf = (m: DbtModel): DbtModel => {
-    const cached = done.get(m.name);
+    const cached = done.get(m);
     if (cached) return cached;
     // A reference cycle: the model as written, as before this step.
-    if (visiting.has(m.name)) return m;
-    visiting.add(m.name);
+    if (visiting.has(m)) return m;
+    visiting.add(m);
     const out = foldModel(
       m,
       (to) => {
-        const t = byName.get(to);
+        const t = byName(to);
         return t ? foldOf(t) : undefined;
       },
       folded,
       conflicts,
     );
-    visiting.delete(m.name);
-    done.set(m.name, out);
+    visiting.delete(m);
+    done.set(m, out);
     return out;
   };
   return { doc: { ...doc, models: doc.models.map(foldOf) }, folded, conflicts };
@@ -84,8 +86,11 @@ function foldModel(
     const t = findRelationshipTest(c);
     return t ? [{ column: c.name, to: t.to, field: t.field }] : [];
   });
-  const own = compositeKeyOf(m);
-  const fold = new Set<string>();
+  // The model's own composite key as analyzeModels reads it: none when one
+  // unique, not_null column identifies it.
+  const own = compositeIdentifierOf(m);
+  /** Each folded column, with the target whose test on it is removed. */
+  const fold = new Map<string, string>();
   const added: { columns: string[]; to: string; toColumns: string[]; }[] = [];
   for (const to of new Set(tested.map((t) => t.to))) {
     const tests = tested.filter((t) => t.to === to);
@@ -110,20 +115,25 @@ function foldModel(
       added.push({ columns, to, toColumns: [...key] });
       folded.push(reference);
     }
-    for (const c of columns) fold.add(c);
+    for (const c of columns) fold.set(c, to);
   }
   if (fold.size === 0) return m;
   return {
     ...m,
     columns: m.columns.map((c) =>
-      fold.has(c.name) ? { ...c, tests: c.tests.filter((x) => x.type !== "relationships") } : c
+      fold.has(c.name)
+        ? {
+          ...c,
+          tests: c.tests.filter((x) => x.type !== "relationships" || x.to !== fold.get(c.name)),
+        }
+        : c
     ),
     foreignKeys: [...m.foreignKeys, ...added],
   } satisfies DbtModel;
 }
 
 /**
- * The target's identifier when it is a composite key, as `analyzeModels`
+ * A model's identifier when it is a composite key, as `analyzeModels`
  * chooses one. `compositeKeyOf` already defers to a declared key; what it
  * does not see is the column both unique and not_null that identifies an
  * undeclared model first, and a model so identified has no composite key,
