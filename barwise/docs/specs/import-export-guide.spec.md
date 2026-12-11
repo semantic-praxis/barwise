@@ -11,6 +11,7 @@ barwise/packages/cli/tests/docs/gettingStartedDocs.test.ts,
 barwise/trial/loss-sets/ddl.json, barwise/trial/loss-sets/norma.json,
 barwise/trial/loss-sets/openapi.json, barwise/trial/loss-sets/dbt.json,
 .beads/issues.jsonl
+Plan-reviewed: be904389 (code-review, pr-review)
 
 ## Principle
 
