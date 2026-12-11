@@ -32,7 +32,7 @@
     "measure-comparison.test.mjs": 42,
     "merge-guard.test.mjs": 35,
     "merge-record.test.mjs": 41,
-    "package-roots.test.mjs": 2,
+    "package-roots.test.mjs": 3,
     "plan-scope.test.mjs": 8,
     "pr-open-guard.test.mjs": 27,
     "pushed-tree.test.mjs": 12,

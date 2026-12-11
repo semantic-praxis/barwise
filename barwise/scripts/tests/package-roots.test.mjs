@@ -8,27 +8,63 @@
  * Twelve vitest.config.ts files restated one test shape for the life of the
  * repository until barwise-960 moved it into vitest.shared.ts. This test is
  * what keeps a thirteenth from restating it again.
+ *
+ * The config is read as TypeScript, not as text: its default export must be
+ * the shared call itself, so a comment cannot satisfy the check and a
+ * `mergeConfig` or a spread around the call cannot override the shape.
  */
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
 const BARWISE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PACKAGES = join(BARWISE, "packages");
 
-/** Every workspace package, by directory name. */
-const packages = readdirSync(PACKAGES)
-  .filter((name) => existsSync(join(PACKAGES, name, "package.json")))
-  .sort();
+/** Every workspace package, from the package graph's authority. */
+const packages = Object.keys(require("../lib/intended.cjs")).sort();
 
 test("the package list is the workspace's", () => {
-  // Every assertion below is a loop over this list, so an empty list would
-  // pass them all.
-  assert.ok(packages.length >= 12, `found ${packages.length} packages: ${packages.join(", ")}`);
+  // Every assertion below is a loop over this list, so an empty or wrong
+  // list would pass them all.
   assert.ok(packages.includes("core") && packages.includes("vscode"), packages.join(", "));
+  for (const pkg of packages) {
+    assert.ok(existsSync(join(PACKAGES, pkg, "package.json")), `${pkg}: no package.json`);
+  }
 });
+
+/** Why a config's default export is not `defineConfig(barwiseVitestConfig("<pkg>", ...))`, or null. */
+function configProblem(pkg, text) {
+  const source = ts.createSourceFile("vitest.config.ts", text, ts.ScriptTarget.Latest, true);
+  const defaults = source.statements.filter(ts.isExportAssignment);
+  if (defaults.length !== 1) return `${defaults.length} default exports`;
+  const imported = source.statements.some((s) =>
+    ts.isImportDeclaration(s)
+    && s.moduleSpecifier.text === "../../vitest.shared.js"
+    && s.importClause?.namedBindings?.elements?.some((e) => e.name.text === "barwiseVitestConfig")
+  );
+  if (!imported) return "does not import barwiseVitestConfig from ../../vitest.shared.js";
+  const outer = defaults[0].expression;
+  const isCall = (node, name) =>
+    ts.isCallExpression(node) && ts.isIdentifier(node.expression)
+    && node.expression.text === name && node.arguments.length >= 1;
+  if (!isCall(outer, "defineConfig") || outer.arguments.length !== 1) {
+    return "default export is not defineConfig(<one argument>)";
+  }
+  const inner = outer.arguments[0];
+  if (!isCall(inner, "barwiseVitestConfig")) {
+    return "defineConfig's argument is not barwiseVitestConfig(...)";
+  }
+  const name = inner.arguments[0];
+  if (!ts.isStringLiteral(name) || name.text !== pkg) {
+    return `barwiseVitestConfig is called for ${name.getText(source)}, not "${pkg}"`;
+  }
+  return null;
+}
 
 test("every package's vitest.config.ts takes its shape from vitest.shared.ts", () => {
   const problems = [];
@@ -38,18 +74,40 @@ test("every package's vitest.config.ts takes its shape from vitest.shared.ts", (
       problems.push(`${pkg}: no vitest.config.ts`);
       continue;
     }
-    const text = readFileSync(file, "utf8");
-    if (!/^import \{ barwiseVitestConfig \} from "\.\.\/\.\.\/vitest\.shared\.js";$/m.test(text)) {
-      problems.push(`${pkg}: does not import barwiseVitestConfig from vitest.shared`);
-    }
-    // The default export is the shared shape for this package, and the file
-    // states no test block of its own beside it.
-    if (!text.includes(`export default defineConfig(barwiseVitestConfig("${pkg}", {`)) {
-      problems.push(`${pkg}: its default export is not barwiseVitestConfig("${pkg}", ...)`);
-    }
-    if (/\btest\s*:\s*\{/.test(text)) {
-      problems.push(`${pkg}: states a test block of its own`);
+    const problem = configProblem(pkg, readFileSync(file, "utf8"));
+    if (problem) problems.push(`${pkg}: ${problem}`);
+    // A script that points vitest at another config skips this one.
+    const scripts = JSON.parse(readFileSync(join(PACKAGES, pkg, "package.json"), "utf8")).scripts;
+    for (const [name, command] of Object.entries(scripts ?? {})) {
+      if (/\bvitest\b/.test(command) && /(?:^|\s)(?:--config|-c)(?:[\s=]|$)/.test(command)) {
+        problems.push(`${pkg}: script ${name} runs vitest with its own config`);
+      }
     }
   }
   assert.deepEqual(problems, []);
+});
+
+test("the config reader refuses what it was written to refuse", () => {
+  const good = 'import { defineConfig } from "vitest/config";\n'
+    + 'import { barwiseVitestConfig } from "../../vitest.shared.js";\n'
+    + 'export default defineConfig(barwiseVitestConfig("dbt", { coverage: { kind: "whole-src" } }));\n';
+  assert.equal(configProblem("dbt", good), null);
+  const cases = {
+    "the shared call only in a comment": good.replace(
+      /export default .*\n/,
+      '// export default defineConfig(barwiseVitestConfig("dbt", {}));\n'
+        + "export default defineConfig({ test: { testTimeout: 5000 } });\n",
+    ),
+    "the shared call wrapped in mergeConfig": good.replace(
+      /export default (.*);\n/,
+      "export default mergeConfig($1, { test: { testTimeout: 5000 } });\n",
+    ),
+    "a second default export after the shared one": good
+      + "export default defineConfig({ test: { testTimeout: 5000 } });\n",
+    "another package's shape": good.replace('"dbt"', '"core"'),
+    "the import from elsewhere": good.replace("../../vitest.shared.js", "./local.js"),
+  };
+  for (const [label, text] of Object.entries(cases)) {
+    assert.notEqual(configProblem("dbt", text), null, label);
+  }
 });
