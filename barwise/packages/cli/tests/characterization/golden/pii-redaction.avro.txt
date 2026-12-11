@@ -104,13 +104,6 @@
       "doc": "Primary key"
     },
     {
-      "name": "has_employee_id_employee_id",
-      "type": [
-        "null",
-        "string"
-      ]
-    },
-    {
       "name": "reviewer_name",
       "type": [
         "null",

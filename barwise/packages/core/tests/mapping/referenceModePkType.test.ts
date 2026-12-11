@@ -71,6 +71,55 @@ describe("referenceModePkType: an entity with no preferred identifying binary", 
 
     expect(keyType(mapper.map(model), "order")).toBe("INTEGER");
   });
+
+  it("maps the binary that typed the key once, as the key", () => {
+    // The binary is not marked preferred, so before barwise-1074 phase 2
+    // mapped it a second time: `has_order_id` beside `order_id`.
+    const model = new ModelBuilder("Once")
+      .withEntityType("Order", { referenceMode: "order_id" })
+      .withValueType("OrderId", { dataType: { name: "integer" } })
+      .withValueType("OrderTotal", { dataType: { name: "decimal", length: 10, scale: 2 } })
+      .withBinaryFactType("Order has OrderId", {
+        role1: { player: "Order", name: "has" },
+        role2: { player: "OrderId", name: "is of" },
+        uniqueness: "both",
+      })
+      .withBinaryFactType("Order has OrderTotal", {
+        role1: { player: "Order", name: "has" },
+        role2: { player: "OrderTotal", name: "is of" },
+        uniqueness: "role1",
+      })
+      .build();
+
+    const order = mapper.map(model).tables.find((t) => t.name === "order");
+    expect(order?.columns.map((c) => c.name)).toEqual(["order_id", "order_total"]);
+  });
+
+  it("keeps that binary as a column where an objectification keys the table", () => {
+    // Employment is keyed on the fact type it objectifies, so its
+    // reference mode types no key and the binary is not spent: dropping it
+    // too would lose employment_id altogether.
+    const model = new ModelBuilder("Absorbed")
+      .withEntityType("Company", { referenceMode: "company_id" })
+      .withEntityType("Person", { referenceMode: "person_id" })
+      .withEntityType("Employment", { referenceMode: "employment_id" })
+      .withValueType("EmploymentId", { dataType: { name: "integer" } })
+      .withBinaryFactType("Company employs Person", {
+        role1: { player: "Company", name: "employs" },
+        role2: { player: "Person", name: "works for" },
+      })
+      .withObjectifiedFactType("Company employs Person", "Employment")
+      .withBinaryFactType("Employment has EmploymentId", {
+        role1: { player: "Employment", name: "has" },
+        role2: { player: "EmploymentId", name: "is of" },
+        uniqueness: "both",
+      })
+      .build();
+
+    const employment = mapper.map(model).tables.find((t) => t.name === "employment");
+    expect(employment?.primaryKey.columnNames).toEqual(["company_id", "person_id"]);
+    expect(employment?.columns.map((c) => c.name)).toContain("employment_id");
+  });
 });
 
 describe("referenceModePkType over this repository's models", () => {
@@ -100,12 +149,28 @@ describe("referenceModePkType over this repository's models", () => {
   // what every per-model test recorded.
   const typedFromValueType: string[] = [];
   let fallbackKeys = 0;
+  // A column outside the key that traces to the same role as a key
+  // column is that key mapped a second time (barwise-1074).
+  const keyMappedTwice: string[] = [];
 
   it.each(files)("classifies the keys of %s", (file) => {
     const model = load(file);
     if (!model) return;
     const asText = mapper.map(model);
     const asInteger = mapper.map(model, { preferredIdentifierStrategy: "integer" });
+    for (const t of asText.tables) {
+      const keyRoles = new Set(
+        t.columns
+          .filter((c) => t.primaryKey.columnNames.includes(c.name) && c.sourceRoleId)
+          .map((c) => c.sourceRoleId),
+      );
+      for (const c of t.columns) {
+        if (t.primaryKey.columnNames.includes(c.name)) continue;
+        if (c.sourceRoleId && keyRoles.has(c.sourceRoleId)) {
+          keyMappedTwice.push(`${file}: ${t.name}.${c.name}`);
+        }
+      }
+    }
     // Keys this function does not type: an objectified entity's comes
     // from the fact type it objectifies, a subtype's from its supertype.
     const elsewhere = new Set([
@@ -140,5 +205,9 @@ describe("referenceModePkType over this repository's models", () => {
       ]
     `);
     expect(fallbackKeys).toBeGreaterThan(0);
+  });
+
+  it("maps no key a second time as an attribute", () => {
+    expect(keyMappedTwice).toEqual([]);
   });
 });

@@ -53,7 +53,6 @@ CREATE TABLE finding (
 CREATE TABLE reviewer (
   -- barwise:v1 {"kind":"column","table":"reviewer","column":"employee_id","factType":"Reviewer has EmployeeId","readings":["{0} has {1}","{1} identifies {0}"],"roles":[{"name":"has employee id","player":"Reviewer"},{"name":"identifies","player":"EmployeeId"}],"rowRole":0,"valueDefinition":"Identifier for a reviewer (employee)."}
   employee_id VARCHAR(20) NOT NULL,
-  has_employee_id_employee_id VARCHAR(20),
   -- barwise:v1 {"kind":"column","table":"reviewer","column":"reviewer_name","factType":"Reviewer has ReviewerName","readings":["{0} has name {1}","{1} is name of {0}"],"roles":[{"name":"has name","player":"Reviewer"},{"name":"is name of","player":"ReviewerName"}],"rowRole":0,"valueDefinition":"Reviewer's full name."}
   reviewer_name VARCHAR(100),
   -- NOTE(barwise): Value constraint available: ['standard', 'elevated', 'restricted']. Consider adding an accepted_values test.

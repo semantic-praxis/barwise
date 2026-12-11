@@ -2107,10 +2107,6 @@
           "employee_id": {
             "type": "string"
           },
-          "has_employee_id_employee_id": {
-            "type": "string",
-            "nullable": true
-          },
           "reviewer_name": {
             "type": "string",
             "nullable": true
