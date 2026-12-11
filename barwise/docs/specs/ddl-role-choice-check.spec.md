@@ -9,18 +9,18 @@ Touches: barwise/packages/core/src/mapping/constraintRouting.ts,
 barwise/packages/core/tests/mapping/ConstraintRouting.test.ts,
 barwise/packages/cli/tests/docs/whyOrmExample.test.ts,
 barwise/packages/cli/tests/characterization/golden/,
-barwise/packages/formats/tests/,
-barwise/packages/vscode/tests/unit/exportDdlCommand.test.ts,
 README.md
 
-When every role of an exclusive-or, a disjunctive mandatory (inclusive-or)
-or an exclusion maps to its own single column in the common player's
-table, the constraint router shall write the rule as one `CHECK` on that
+When an exclusive-or, a disjunctive mandatory (inclusive-or) or an
+exclusion names at least two distinct roles, and every one of them maps to
+its own single column in one common table, the table of the roles'
+player, the constraint router shall write the rule as one `CHECK` on that
 table, through the dialect's CHECK channel, instead of spilling it as "not
-expressible in SQL DDL". Every other shape keeps spilling as today. The
-README's own showcase (an order is shipped to an address or collected from
-a store, never both and never neither) is the case: today the export
-writes that rule as a comment above two nullable columns.
+expressible in SQL DDL". Every other shape keeps spilling exactly as today:
+the same reason, at the same table. The README's own showcase (an order is
+shipped to an address or collected from a store, never both and never
+neither) is the case: today the export writes that rule as a comment above
+two nullable columns.
 
 ## Principle
 
@@ -53,19 +53,21 @@ The eight in scope are in `examples/models/order-handover.orm.yaml`,
 `test-plan/fixtures/constraints-showcase.orm.yaml`,
 `packages/core/tests/integration/fixtures/phase2Constraints.orm.yaml`,
 `docs/auction.orm.yaml`, the auction project's `catalog` and `payments`
-domains, and the trial's C02 bank kernel. The scan is a throwaway script
-over `RelationalMapper` and the constraint operands; the count is a
-snapshot, not a check.
+domains, and the trial's C02 bank kernel. All eight span fact types, so
+all reach `routeAcross`; none is nested in one fact type. The scan is a
+throwaway script over `RelationalMapper` and the constraint operands; the
+count is a snapshot, not a check.
 
 ## Scope
 
-In scope, all in `routeAll` in `core/src/mapping/constraintRouting.ts`:
+In scope, all in `routeAcross` in `core/src/mapping/constraintRouting.ts`:
 
 - When an `exclusive_or`, `disjunctive_mandatory` or `exclusion` names
-  roles (not subtype facts), each role is in a fact type of arity 2 or
-  more, and each role is carried by exactly one column of its own player's
-  table (the test `mandatoryGap` already uses), the router shall route one
-  CHECK on that table through `route("check", ...)`.
+  roles (not subtype facts), names at least two distinct roles, each role
+  is in a fact type of arity 2 or more, each role is carried by exactly
+  one column of its own player's table (the test `mandatoryGap` already
+  uses), and those tables are one table, the router shall route one CHECK
+  on that table through `route("check", ...)`.
 - The predicate, with `p(r)` meaning "`r`'s column IS NOT NULL":
   - disjunctive mandatory: `CHECK (p(a) OR p(b) ...)`;
   - exclusion: `CHECK (n(a) + n(b) ... <= 1)`;
@@ -74,38 +76,55 @@ In scope, all in `routeAll` in `core/src/mapping/constraintRouting.ts`:
     same for two roles or ten.
 - When the dialect has no CHECK (snowflake, bigquery, redshift) the
   constraint spills as `route` spills every CHECK: "CHECK is not supported
-  by <dialect>", at the same table. The three schema-only exports (OpenAPI,
-  Avro, dbt) see the same, through their profiles with `check: "absent"`,
-  so their reports do not change except for that reason text.
+  by <dialect>", at the table the CHECK would have gone on. That is the
+  common player's table, which can differ from where the comment sits
+  today (`nearestTable`: the first spanned fact type's table, or its first
+  entity player's). A test covers a model where the two differ.
+- The three schema-only exports (OpenAPI, Avro, dbt) report only the
+  constraint, not the reason (`unreportedConstraintSpecs` and
+  `routeUniqueOnly` drop it), so their output does not change.
 - The constraint is placed on the table for DDL lineage, as every routed
   clause is.
-- When the constraint is nested in a fact type (all its roles in one fact
-  type), the same rule applies: today such a constraint reaches the
-  `default` spill, and it goes through the same helper instead.
 
 Out of scope:
 
+- Constraints nested in one fact type. They reach the switch's `default`
+  and keep spilling there. None qualifies in practice: two roles of one
+  fact type are rarely both single columns of one player's table, and the
+  scan found none.
 - Reading the CHECK back on DDL import. The importer names a CHECK it
   cannot read ("is not imported"), so the round trip loses the rule as it
-  does today, where it is a comment. Filed as its own issue; it belongs
+  does today, where it is a comment. Filed as barwise-v1f; it belongs
   with `ddl-round-trip-fixed-point.spec.md`'s grammar.
 - Roles stored in another table, roles with a composite (multi-column)
   foreign key, unary roles (a flag column, where "plays the role" is the
-  flag's value, not whether it is null), and constraints over subtypes.
-  They spill as today, each with its own reason.
+  flag's value, not whether it is null), a repeated role, and constraints
+  over subtypes. They spill exactly as today.
 - Quoting reserved column names. PR 1044 (barwise-rck), not yet merged,
   adds an identifier function to `routeConstraints`; whichever lands second
   applies it to these columns too.
+- Where Databricks takes a CHECK. Its profile says `check: "native"` and
+  the exporter writes the CHECK inside CREATE TABLE, which Databricks
+  refuses: its CREATE TABLE takes only PRIMARY KEY, UNIQUE and FOREIGN KEY,
+  and a CHECK goes in `ALTER TABLE ... ADD CONSTRAINT` afterwards. That is
+  true today for every value-constraint CHECK; this change adds more of
+  the same. Filed as barwise-f0n; the fix is in the profile and the
+  exporter, not here.
 
 ## Inventory
 
-| Module                                                           | Current state                                                                       | Verdict                                                                              |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `core/src/mapping/constraintRouting.ts`                          | the three kinds spill "not expressible in SQL DDL" from `routeAcross`/`default`     | one helper, `roleChoiceColumns`, and a branch in both places                         |
-| `core/tests/mapping/ConstraintRouting.test.ts`                   | no test for these kinds                                                             | tests per kind, per spilled shape, and for a dialect without CHECK                   |
-| `cli/tests/docs/whyOrmExample.test.ts`, `README.md`              | pin the limitation "does not yet generate that CHECK"                               | the test now pins the CHECK per dialect; the README paragraph says barwise writes it |
-| `cli/tests/characterization/golden/constraints-showcase.ddl.txt` | the exclusive-or is a comment                                                       | regenerated: a CHECK on `person`                                                     |
-| `formats/tests/`, `vscode/tests/unit/exportDdlCommand.test.ts`   | some assertions use an exclusive-or or exclusion as their "not expressible" example | re-read each: keep the assertion's intent with a constraint that still spills        |
+| Module                                                           | Current state                                                            | Verdict                                                                                                          |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `core/src/mapping/constraintRouting.ts`                          | the three kinds spill "not expressible in SQL DDL" from `routeAcross`    | one helper, `roleChoiceColumns`, called from `routeAcross` before its last spill                                 |
+| `core/tests/mapping/ConstraintRouting.test.ts`                   | no test for these kinds                                                  | tests per kind, per refused shape, and for a dialect without CHECK                                               |
+| `cli/tests/docs/whyOrmExample.test.ts`, `README.md`              | pin the limitation "does not yet generate that CHECK"                    | the test pins the CHECK on the four dialects with one and the "not supported" comment on the other three; README |
+| `cli/tests/characterization/golden/constraints-showcase.ddl.txt` | the exclusive-or is a comment                                            | regenerated: a CHECK on `person`                                                                                 |
+| `formats/tests/`, `vscode/tests/`                                | their "not expressible" assertions use a ring or a cross-table exclusion | unchanged: those shapes still spill with the same reason                                                         |
+
+The README paragraph says barwise writes the rule as a CHECK, quotes the
+predicate barwise emits (the count form, not the hand-written pairwise
+form it shows today), and says that snowflake, bigquery and redshift get
+the comment, because they have no CHECK.
 
 `renderDdl` and the DDL exporter need no change: they inject routed
 clauses and spilled comments already.
@@ -113,24 +132,26 @@ clauses and spilled comments already.
 ## Target architecture
 
 ```ts
-// constraintRouting.ts, inside routeAll
-const routeRoleChoice = (inView: ConstraintInView): boolean => {
-  const [c] = inView; // exclusive_or | disjunctive_mandatory | exclusion, over roles
-  const cols = roleChoiceColumns(c.roleIds, model, schema);
-  if (typeof cols === "string") return false; // the caller spills, with this reason
+// constraintRouting.ts, in routeAcross, after the subtype branch and the
+// unique branch, before the last spill
+const choice = roleChoiceColumns(c, model, schema);
+if (choice !== undefined) {
   route(
     "check",
-    `CHECK (${choicePredicate(c.type, cols.columns)})`,
-    cols.table,
+    `CHECK (${choicePredicate(c.type, choice.columns)})`,
+    choice.table,
     inView,
   );
-  return true;
-};
+  return;
+}
+spill(inView, "not expressible in SQL DDL", nearestTable(inView));
 ```
 
-`roleChoiceColumns` returns `{ table, columns }` or a reason string naming
-the first shape that rules it out; the caller spills with that reason, so
-the comment says why rather than "not expressible in SQL DDL".
+`roleChoiceColumns` takes the constraint and returns `{ table, columns }`
+when the shape qualifies, and `undefined` otherwise. It checks the kind
+itself and reads `roleIds` only for a kind that names roles, so a caller
+cannot pass it a constraint over subtypes or with no roles. A refused shape
+falls through to the spill that is there today.
 
 ## Alternatives considered
 
@@ -138,6 +159,13 @@ The owner was not available to ask, and the instruction for this run was to
 take the simpler shape where a choice is open and say so. Each choice below
 was taken that way and can be revisited in review.
 
+- **A reason per refused shape** ("a role is stored in another table",
+  "a role has a composite key"). More useful in the comment, but it
+  rewords the DDL of every model with a refused shape (11 constraints in
+  the scan) and the tests that pin "not expressible in SQL DDL". Lost to
+  keeping refused shapes exactly as they are; worth its own change.
+- **Also route constraints nested in one fact type.** No model has one
+  that qualifies, so the branch would add code and tests for no output.
 - **The README's hand-written form for two roles**
   (`(a IS NOT NULL AND b IS NULL) OR (a IS NULL AND b IS NOT NULL)`). Reads
   well for two and grows as n squared; a second form for n > 2 doubles
@@ -154,20 +182,21 @@ was taken that way and can be revisited in review.
 
 ### 1. Route the three kinds as a CHECK when their columns share a table
 
-The whole change, in one PR: the helper and both call sites, the tests, the
-README paragraph and its test, and the golden and assertions that used one
-of these kinds as their example of a spill. It touches only the router;
-everything downstream already handles a routed CHECK.
+The whole change, in one PR: the helper and its call in `routeAcross`, the
+tests, the README paragraph and its test, and the golden. It touches only
+the router; everything downstream already handles a routed CHECK.
 
 ## API and migration impact
 
 - No public API changes. `routeConstraints` returns one more clause and one
   fewer spill for these models.
-- DDL output changes for any model with the shape: a CHECK where a comment
-  was, on the four dialects with CHECK; a reworded comment on the three
-  without. Anyone who applied the DDL by hand added this CHECK themselves
-  or not at all; re-applying may now refuse rows that break the rule, which
-  is the point.
+- DDL output changes only for a model with the shape: a CHECK where a
+  comment was, on the four dialects with CHECK; on the three without, the
+  comment's reason becomes "CHECK is not supported by <dialect>", and it
+  may move to the common player's table. Anyone who applied the DDL by
+  hand added this CHECK themselves or not at all; re-applying may now
+  refuse rows that break the rule, which is the point.
+- Every other model's DDL is unchanged.
 
 ## Open decisions (for review)
 
@@ -180,9 +209,14 @@ None.
   database (`node:sqlite`, part of the pinned Node, so no dependency) and
   inserts every null/non-null combination of two and of three columns,
   comparing what the database accepts with the rule.
-- Each spilled shape keeps its spill, with a test per shape.
+- Each refused shape keeps its spill, with its reason and table, with a
+  test per shape: a role in another table, a composite key, a unary role,
+  a repeated role, and roles in two different player tables.
+- A dialect without CHECK gets the "not supported" comment at the common
+  player's table, tested on a model where `nearestTable` names another.
 - Mutations through `scripts/mutate.mjs`: swap `= 1` for `<= 1`; drop the
-  "own player's table" test; drop the multi-column refusal.
+  "own player's table" test; drop the multi-column refusal; drop the
+  distinct-roles test.
 - The trial lane's `model-roundtrip:ddl` rows are graded on the diff of the
   round trip, which loses the rule before and after; run `trial:offline`
   to confirm no row changes.
