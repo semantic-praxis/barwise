@@ -69,6 +69,32 @@ interface OllamaChatChunk {
 }
 
 /**
+ * The error for a server that could not be reached at all.
+ *
+ * Ollama is what auto-detection falls back to with no key set, so this
+ * is the first error a new user meets, and fetch's own text for it is a
+ * bare "fetch failed" (barwise-ckt). It names the URL that was tried and
+ * the variables that pick another provider. The cause's code
+ * (ECONNREFUSED and the like) stays in the message: the eval lane's
+ * retry classifier and the call log read the message to tell a
+ * connection failure from a terminal one.
+ */
+function unreachable(baseUrl: string, error: unknown): Error {
+  const cause = error instanceof Error ? error.cause : undefined;
+  const code = typeof cause === "object" && cause !== null && "code" in cause
+      && typeof cause.code === "string"
+    ? cause.code
+    : undefined;
+  const detail = code ?? (error instanceof Error ? error.message : String(error));
+  return new Error(
+    `Could not reach Ollama at ${baseUrl} (${detail}). Ollama is the provider used when `
+      + "neither ANTHROPIC_API_KEY nor OPENAI_API_KEY is set: start Ollama at that address, "
+      + "or set one of those variables to use another provider.",
+    { cause: error },
+  );
+}
+
+/**
  * LlmClient implementation using a local Ollama server.
  */
 export class OllamaLlmClient implements LlmClient {
@@ -108,11 +134,16 @@ export class OllamaLlmClient implements LlmClient {
     };
 
     const start = Date.now();
-    const response = await fetch(`${this.baseUrl}/api/chat`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${this.baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      throw unreachable(this.baseUrl, error);
+    }
 
     if (!response.ok) {
       // The status rides on the error so the eval lane's retry

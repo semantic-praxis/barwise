@@ -48,8 +48,8 @@ The provider is picked from the environment:
 `--provider` and `--model` override the choice. Keys are read only from the
 environment; the CLI refuses `--api-key`, because a key on the command line
 ends up in shell history and CI logs. If an LLM command fails with
-`fetch failed`, the usual cause is that no key was set and no Ollama server
-was running.
+"Could not reach Ollama", no key was set and no Ollama server was running at
+the address the error names.
 
 ## 3. Start a model
 

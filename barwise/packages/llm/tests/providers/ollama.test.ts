@@ -303,3 +303,68 @@ describe("OllamaLlmClient model attribution", () => {
     expect(result.modelUsed).toBe("llama3.1");
   });
 });
+
+describe("OllamaLlmClient when the server cannot be reached", () => {
+  // fetch's own error for this is a bare "fetch failed", and Ollama is
+  // what auto-detection falls back to with no key set: the first error a
+  // new user meets (barwise-ckt).
+  function refused(): TypeError {
+    const cause = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:11434"), {
+      code: "ECONNREFUSED",
+    });
+    return new TypeError("fetch failed", { cause });
+  }
+
+  it("names the URL it tried and the variables that pick another provider", async () => {
+    const original = refused();
+    fetchMock.mockRejectedValueOnce(original);
+    const client = new OllamaLlmClient();
+
+    const error = await client.complete({ systemPrompt: "s", userMessage: "u" }).then(
+      () => undefined,
+      (e: unknown) => e as Error,
+    );
+
+    expect(error?.message).toBe(
+      "Could not reach Ollama at http://localhost:11434 (ECONNREFUSED). "
+        + "Ollama is the provider used when neither ANTHROPIC_API_KEY nor OPENAI_API_KEY "
+        + "is set: start Ollama at that address, or set one of those variables to use "
+        + "another provider.",
+    );
+    expect(error?.cause).toBe(original);
+  });
+
+  it("names a configured base url", async () => {
+    fetchMock.mockRejectedValueOnce(refused());
+    const client = new OllamaLlmClient({ baseUrl: "http://box:9999/" });
+
+    await expect(client.complete({ systemPrompt: "s", userMessage: "u" })).rejects.toThrow(
+      "Could not reach Ollama at http://box:9999 (ECONNREFUSED)",
+    );
+  });
+
+  it("keeps fetch's own message when the cause carries no code", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    const client = new OllamaLlmClient();
+
+    await expect(client.complete({ systemPrompt: "s", userMessage: "u" })).rejects.toThrow(
+      "Could not reach Ollama at http://localhost:11434 (fetch failed)",
+    );
+  });
+
+  it("reads the code from the error a real refused connection gives", async () => {
+    // The mocks above assume undici's shape: a TypeError whose cause has
+    // the code. This checks the shape against a port nothing listens on.
+    globalThis.fetch = realFetch;
+    const { createServer } = await import("node:net");
+    const server = createServer();
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as { port: number; };
+    await new Promise<void>((done) => server.close(() => done()));
+    const client = new OllamaLlmClient({ baseUrl: `http://127.0.0.1:${port}` });
+
+    await expect(client.complete({ systemPrompt: "s", userMessage: "u" })).rejects.toThrow(
+      `Could not reach Ollama at http://127.0.0.1:${port} (ECONNREFUSED)`,
+    );
+  });
+});

@@ -3,6 +3,7 @@
  * the sleep is injected, so a backoff schedule is asserted by recording
  * the waits rather than by serving them.
  */
+import { OllamaLlmClient } from "@barwise/llm";
 import { describe, expect, it } from "vitest";
 import { classifyFailure, withRetry } from "../src/index.js";
 
@@ -52,6 +53,27 @@ describe("classifyFailure", () => {
     expect(classifyFailure(new TypeError("terminated"))).toBe("transient");
     expect(classifyFailure(new Error("other side closed"))).toBe("transient");
     expect(classifyFailure(new TypeError("fetch failed"))).toBe("transient");
+  });
+
+  it("retries Ollama's unreachable-server error as it retried fetch's own", async () => {
+    // The provider rewords "fetch failed" so a new user is told what to
+    // do (barwise-ckt). A server that is still starting is worth a retry,
+    // so the new wording must keep the class the old one had.
+    const realFetch = globalThis.fetch;
+    const cause = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:11434"), {
+      code: "ECONNREFUSED",
+    });
+    globalThis.fetch =
+      (() => Promise.reject(new TypeError("fetch failed", { cause }))) as unknown as typeof fetch;
+    try {
+      const error = await new OllamaLlmClient()
+        .complete({ systemPrompt: "s", userMessage: "u" })
+        .then(() => undefined, (e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(classifyFailure(error)).toBe("transient");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   it("keeps auth wording terminal even when it says terminated", () => {
