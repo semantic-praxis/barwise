@@ -8,6 +8,7 @@
 
 import { OrmModel } from "@barwise/core";
 import type { AnnotationConstraintContext, CodeContext } from "../types.js";
+import { hasIdentifierMember, skippedByName, skippedWarning } from "./nonEntityNames.js";
 
 /**
  * Build an ORM model from a JVM CodeContext.
@@ -63,11 +64,20 @@ export function buildModelFromJvmContext(
     });
   }
 
-  // 3. Interfaces and classes (non-entity, non-utility) become entity types
+  // 3. Interfaces and classes without @Entity become entity types, unless the
+  // name marks them as non-entities; each skip is named below
+  // (docs/specs/code-import-non-entity-names.spec.md).
+  const skipped: string[] = [];
   for (const type of context.types) {
     if (type.kind === "interface" || type.kind === "class") {
-      if (isUtilityType(type.name)) continue;
       if (model.getObjectTypeByName(type.name)) continue;
+
+      const identified = hasIdentifierMember(type.name, type.members)
+        || context.annotations.some((a) => a.annotation === "Id" && a.className === type.name);
+      if (skippedByName(type.name, "jvm", identified)) {
+        skipped.push(type.name);
+        continue;
+      }
 
       model.addObjectType({
         name: type.name,
@@ -76,6 +86,8 @@ export function buildModelFromJvmContext(
       });
     }
   }
+  const skipWarning = skippedWarning(skipped, "jvm");
+  if (skipWarning) warnings.push(skipWarning);
 
   // 4. Type aliases with string literal unions become value types
   for (const type of context.types) {
@@ -195,49 +207,6 @@ function inferReferenceMode(
   }
 
   return `${toSnakeCase(typeName)}_id`;
-}
-
-const UTILITY_TYPES = new Set([
-  "Props",
-  "State",
-  "Config",
-  "Options",
-  "Params",
-  "Args",
-  "Result",
-  "Response",
-  "Request",
-  "Error",
-  "Event",
-  "Handler",
-  "Callback",
-  "Listener",
-  "Logger",
-  "Context",
-  "Middleware",
-  "Controller",
-  "Service",
-  "Repository",
-  "Dto",
-  "DTO",
-  "Mapper",
-  "Builder",
-  "Factory",
-  "Exception",
-  "Application",
-]);
-
-function isUtilityType(name: string): boolean {
-  return UTILITY_TYPES.has(name)
-    || name.endsWith("Props")
-    || name.endsWith("Config")
-    || name.endsWith("Controller")
-    || name.endsWith("Service")
-    || name.endsWith("Repository")
-    || name.endsWith("Dto")
-    || name.endsWith("DTO")
-    || name.endsWith("Mapper")
-    || name.endsWith("Exception");
 }
 
 function toPascalCase(name: string): string {

@@ -242,3 +242,69 @@ export interface Customer { id: string; }
     });
   });
 });
+
+describe("TypeScriptImportFormat: names on the non-entity list (barwise-tn4)", () => {
+  const importer = new TypeScriptImportFormat();
+  let fixtureDir: string;
+
+  beforeEach(() => {
+    fixtureDir = join(tmpdir(), `barwise-ts-tn4-${Date.now()}`);
+    mkdirSync(fixtureDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    rmSync(fixtureDir, { recursive: true, force: true });
+  });
+
+  it("keeps a class named Event that has an identifier field", async () => {
+    // C06's logistics repository, from trial/findings/barwise-tn4/.
+    writeFileSync(
+      join(fixtureDir, "event.ts"),
+      `/** A timestamped occurrence recorded against a shipment, container or vehicle. */
+export class Event {
+  eventId: string;
+  eventTimestamp: string;
+}`,
+    );
+
+    const result = await importer.parseAsync!(fixtureDir);
+
+    const event = result.model.getObjectTypeByName("Event");
+    expect(event?.kind).toBe("entity");
+    expect(event?.referenceMode).toBe("eventId");
+    expect(result.warnings.join("\n")).not.toMatch(/non-entit/);
+  });
+
+  it("skips listed names with no identifier, and names each one", async () => {
+    writeFileSync(
+      join(fixtureDir, "app.ts"),
+      `export interface Props {
+  title: string;
+}
+
+export interface UserConfig {
+  id: string;
+}
+
+export class Event {
+  kind: string;
+}
+
+export interface Order {
+  id: string;
+}`,
+    );
+
+    const result = await importer.parseAsync!(fixtureDir);
+
+    expect(result.model.getObjectTypeByName("Order")).toBeDefined();
+    for (const name of ["Props", "UserConfig", "Event"]) {
+      expect(result.model.getObjectTypeByName(name)).toBeUndefined();
+    }
+    expect(result.warnings).toContain(
+      "Skipped 3 classes or interfaces whose names mark them as non-entities: "
+        + "Event, Props, UserConfig. A type with an identifier (a field id, <name>Id "
+        + "or <name>_id) is kept unless its name only ends in a listed word.",
+    );
+  });
+});

@@ -325,3 +325,50 @@ describe("buildModelFromJvmContext", () => {
     });
   });
 });
+
+describe("buildModelFromJvmContext: names on the non-entity list (barwise-tn4)", () => {
+  function cls(name: string, members: string[]): CodeContext["types"][number] {
+    return {
+      name,
+      kind: "class",
+      members,
+      filePath: `${name}.java`,
+      startLine: 1,
+      endLine: 1,
+      sourceText: `class ${name} { ... }`,
+      referencedBy: [],
+    };
+  }
+
+  it("keeps an exact name with an identifier, even one that is also a suffix", () => {
+    // `Service` is both an exact name and a suffix on the JVM list. The
+    // exact test runs first, so an identified Service is kept; OrderService
+    // only ends in the word, so its id does not keep it.
+    const warnings: string[] = [];
+    const model = buildModelFromJvmContext(
+      emptyContext({ types: [cls("Service", ["id", "name"]), cls("OrderService", ["id"])] }),
+      "Test",
+      warnings,
+    );
+
+    expect(model.getObjectTypeByName("Service")?.kind).toBe("entity");
+    expect(model.getObjectTypeByName("OrderService")).toBeUndefined();
+    expect(warnings).toContain(
+      "Skipped 1 class or interface whose name marks it as a non-entity: OrderService. "
+        + "A type with an identifier (a field id, <name>Id or <name>_id, or an @Id field) "
+        + "is kept unless its name only ends in a listed word.",
+    );
+  });
+
+  it("skips Event with no identifier and names it", () => {
+    const warnings: string[] = [];
+    const model = buildModelFromJvmContext(
+      emptyContext({ types: [cls("Event", ["occurredAt"])] }),
+      "Test",
+      warnings,
+    );
+
+    expect(model.getObjectTypeByName("Event")).toBeUndefined();
+    expect(warnings.some((w) => w.includes("non-entity: Event."))).toBe(true);
+  });
+});

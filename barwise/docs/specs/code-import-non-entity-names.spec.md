@@ -1,6 +1,6 @@
 # Code import keeps a class with an identifier, whatever it is called
 
-Status: Draft -- no workstream implemented
+Status: Implemented (see Implementation notes)
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-tn4
@@ -160,8 +160,9 @@ otherwise:
 - TypeScript: `export class Event { eventId: string; eventTimestamp:
   string; }` imports `Event` as an entity type with reference mode
   `eventId`; `interface Props { title: string }` is skipped and named
-  in the warning; `class OrderService { repo: Repo }` is skipped and
-  named.
+  in the warning; `interface UserConfig { id: string }` is skipped,
+  since a suffix match ignores the identifier, and named. (`OrderService`
+  is not on the TypeScript list, and imports as it does today.)
 - Java: `public class Event { private Long eventId; ... }` imports
   `Event`; `public class Request { @Id private String requestNo; }`
   imports `Request` (the `@Id` rule); `public class OrderService` is
@@ -213,3 +214,18 @@ otherwise:
 
 - No change to which suffixes are skipped.
 - No LLM pass; the deterministic builder only.
+
+## Implementation notes
+
+- Implemented as planned. The plan's TypeScript acceptance first named
+  `class OrderService` as skipped; the TypeScript list has no `Service`
+  suffix and never skipped it, so the case became
+  `interface UserConfig { id: string }`, which also shows that a suffix
+  match ignores an identifier.
+- A type that already exists in the model (an enum of the same name)
+  is checked before the name, so the warning names only types the
+  import left out.
+- Mutations, each caught: the identifier rescue removed; the suffix test
+  before the exact one; either builder's warning dropped; the JVM `@Id`
+  test removed; the `<snake>_id` form removed; the JVM builder reading
+  the TypeScript list. A comment-only control was not caught.
