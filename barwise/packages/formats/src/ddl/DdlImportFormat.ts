@@ -54,6 +54,7 @@ import {
 } from "./barwiseAnnotation.js";
 import { bareName, headNoun, sameUpToNumber } from "./nameMatching.js";
 import {
+  alterTableStatements,
   blankComments,
   findCreateTables,
   IDENT,
@@ -817,7 +818,34 @@ export class DdlImportFormat implements ImportFormat {
         `CREATE TABLE ${name} has no column list (a PARTITION OF, LIKE or AS SELECT table); not imported.`,
       );
     }
+    // A foreign key added once both tables exist: how barwise writes a
+    // reference in a cycle (barwise-cwg), and how many tools write every one.
+    // A statement is read whole or not at all: one whose actions are not
+    // all added foreign keys (`ADD COLUMN`, a second kind of change) stays
+    // in the "not imported" count below, rather than being counted as read
+    // with part of it dropped.
+    let read = 0;
+    for (const { table, actions } of alterTableStatements(input)) {
+      const clauses = this.splitTableParts(actions).map((a) => a.trim());
+      const fks = clauses.map((a) => ADD_FOREIGN_KEY.exec(a)?.[1]);
+      if (fks.some((fk) => fk === undefined)) continue;
+      read++;
+      const name = lastPart(table);
+      const i = tables.findIndex((t) => tableKey(t.name) === tableKey(name));
+      if (i === -1) {
+        warnings.push(
+          `ALTER TABLE ${name} adds a foreign key to a table the file does not create; not imported.`,
+        );
+        continue;
+      }
+      const t = tables[i]!;
+      const parsed = fks.map((fk) => this.parseForeignKey(fk!)!);
+      tables[i] = { ...t, foreignKeys: [...t.foreignKeys, ...parsed] };
+    }
     const others = otherStatements(input);
+    const alters = (others.get("ALTER TABLE") ?? 0) - read;
+    if (alters > 0) others.set("ALTER TABLE", alters);
+    else others.delete("ALTER TABLE");
     if (others.size > 0) {
       const list = [...others].map(([kind, n]) => `${kind} (${n})`).join(", ");
       warnings.push(`Statements not imported: ${list}.`);
@@ -1749,6 +1777,17 @@ const COLUMN_NAME = new RegExp(`^(${IDENT})\\s+`);
 const COLUMN_LIST = `((?:"[^"]*"|[^)"])*)`;
 const FOREIGN_KEY = new RegExp(
   `FOREIGN\\s+KEY\\s*\\(${COLUMN_LIST}\\)\\s*REFERENCES\\s+(${QUALIFIED})\\s*\\(${COLUMN_LIST}\\)`,
+  "i",
+);
+
+/**
+ * One action of an `ALTER TABLE`: `ADD [CONSTRAINT name] FOREIGN KEY (...)
+ * REFERENCES r (...)`, then any trailing words (`NOT ENFORCED`,
+ * `ON DELETE CASCADE`, `DEFERRABLE`), capturing the clause
+ * `parseForeignKey` reads.
+ */
+const ADD_FOREIGN_KEY = new RegExp(
+  `^ADD\\s+(?:CONSTRAINT\\s+${IDENT}\\s+)?(${FOREIGN_KEY.source})(?:\\s+\\w+)*$`,
   "i",
 );
 

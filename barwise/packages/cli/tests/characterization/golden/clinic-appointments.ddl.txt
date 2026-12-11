@@ -1,17 +1,3 @@
--- Table: patient
--- Source: Patient (Patient)
--- Definition: A person who books appointments at the clinic, identified by a medical record number assigned at registration.
--- NOTE(barwise): Definition available from ORM model: "A person who books appointments at the clinic, identified by a medical record..."
--- barwise:v1 {"kind":"table","table":"patient","entity":"Patient","referenceMode":"medical_record_number","definition":"A person who books appointments at the clinic, identified by a medical record number assigned at registration.","supertypes":[]}
-CREATE TABLE patient (
-  -- barwise:v1 {"kind":"column","table":"patient","column":"medical_record_number","factType":"Patient has MedicalRecordNumber","readings":["{0} has {1}","{1} identifies {0}"],"roles":[{"name":"has","player":"Patient"},{"name":"identifies","player":"MedicalRecordNumber"}],"rowRole":0,"valueDefinition":"The unique identifier assigned to a patient at registration."}
-  medical_record_number VARCHAR(20) NOT NULL,
-  -- barwise:v1 {"kind":"column","table":"patient","column":"provider_id","factType":"Patient has primary Doctor","readings":["{0} has {1} as primary doctor","{1} is primary doctor of {0}"],"roles":[{"name":"has primary","player":"Patient"},{"name":"is primary doctor of","player":"Doctor"}],"rowRole":0}
-  provider_id VARCHAR(20) NOT NULL,
-  PRIMARY KEY (medical_record_number),
-  FOREIGN KEY (provider_id) REFERENCES doctor (provider_id)
-);
-
 -- Table: doctor
 -- Source: Doctor (Doctor)
 -- Definition: A medical provider at the clinic, identified by a state-issued provider ID.
@@ -25,6 +11,20 @@ CREATE TABLE doctor (
   specialty VARCHAR(30) NOT NULL,
   PRIMARY KEY (provider_id),
   CHECK (specialty IN ('cardiology', 'dermatology', 'family medicine', 'orthopedics', 'pediatrics'))
+);
+
+-- Table: patient
+-- Source: Patient (Patient)
+-- Definition: A person who books appointments at the clinic, identified by a medical record number assigned at registration.
+-- NOTE(barwise): Definition available from ORM model: "A person who books appointments at the clinic, identified by a medical record..."
+-- barwise:v1 {"kind":"table","table":"patient","entity":"Patient","referenceMode":"medical_record_number","definition":"A person who books appointments at the clinic, identified by a medical record number assigned at registration.","supertypes":[]}
+CREATE TABLE patient (
+  -- barwise:v1 {"kind":"column","table":"patient","column":"medical_record_number","factType":"Patient has MedicalRecordNumber","readings":["{0} has {1}","{1} identifies {0}"],"roles":[{"name":"has","player":"Patient"},{"name":"identifies","player":"MedicalRecordNumber"}],"rowRole":0,"valueDefinition":"The unique identifier assigned to a patient at registration."}
+  medical_record_number VARCHAR(20) NOT NULL,
+  -- barwise:v1 {"kind":"column","table":"patient","column":"provider_id","factType":"Patient has primary Doctor","readings":["{0} has {1} as primary doctor","{1} is primary doctor of {0}"],"roles":[{"name":"has primary","player":"Patient"},{"name":"is primary doctor of","player":"Doctor"}],"rowRole":0}
+  provider_id VARCHAR(20) NOT NULL,
+  PRIMARY KEY (medical_record_number),
+  FOREIGN KEY (provider_id) REFERENCES doctor (provider_id)
 );
 
 -- Constraint (not expressible in SQL DDL): If Appointment in Appointment has FollowUpNote then Appointment in Appointment has AppointmentStatus.

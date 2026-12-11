@@ -122,6 +122,26 @@ export function otherStatements(input: string): Map<string, number> {
 }
 
 /**
+ * Each `ALTER TABLE` statement: the table it names and the text of its
+ * actions, up to the `;`. It reads the same text, and anchors at the same
+ * statement start, as `otherStatements` counts: comments and literal
+ * contents blanked, so `VALUES ('ALTER TABLE a ...')` is data, not an
+ * ALTER, and a statement read here is one counted there (barwise-cwg).
+ */
+export function alterTableStatements(
+  input: string,
+): { table: string; actions: string; }[] {
+  const alter = new RegExp(
+    `(?:^|;)\\s*ALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?(${QUALIFIED})\\s+([^;]*)`,
+    "gim",
+  );
+  return [...blankNonCode(input).matchAll(alter)].map((m) => ({
+    table: m[1]!,
+    actions: m[2]!,
+  }));
+}
+
+/**
  * The index of the `)` closing the `(` at `open`, or -1. Parentheses inside
  * a string literal or a quoted name do not count.
  */

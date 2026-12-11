@@ -3,9 +3,6 @@
  * back (ddl-round-trip-fixed-point.spec.md, workstream 4).
  */
 import { type OrmModel, OrmYamlSerializer } from "@barwise/core";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   type ColumnAnnotation,
@@ -16,29 +13,7 @@ import {
 } from "../src/ddl/barwiseAnnotation.js";
 import { DdlExportFormat } from "../src/ddl/DdlExportFormat.js";
 import { DdlImportFormat } from "../src/ddl/DdlImportFormat.js";
-
-const repo = fileURLToPath(new URL("../../../", import.meta.url));
-
-/** Every model the round trip is pinned over: the trial kernels and the examples. */
-function corpus(): { name: string; model: OrmModel; }[] {
-  const files: string[] = [];
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir)) {
-      const path = join(dir, entry);
-      if (statSync(path).isDirectory()) walk(path);
-      else if (entry.endsWith(".orm.yaml")) files.push(path);
-    }
-  };
-  walk(join(repo, "examples"));
-  for (const customer of readdirSync(join(repo, "trial/customers"))) {
-    files.push(join(repo, "trial/customers", customer, "kernel.orm.yaml"));
-  }
-  const serializer = new OrmYamlSerializer();
-  return files.map((path) => ({
-    name: path.slice(repo.length),
-    model: serializer.deserialize(readFileSync(path, "utf8")),
-  }));
-}
+import { exampleCorpus } from "./helpers/exampleCorpus.js";
 
 describe("the annotation line", () => {
   it("carries a definition with a quote, a colon and a newline on one line", () => {
@@ -430,7 +405,7 @@ describe("a fact-type table's line", () => {
 describe("over the trial kernels and the examples", () => {
   it("every annotated element reads back as it was written", () => {
     let checked = 0;
-    for (const { name, model: original } of corpus()) {
+    for (const { name, model: original } of exampleCorpus()) {
       const text = new DdlExportFormat().export(original).text;
       const { columns, tables } = readAnnotations(text, []);
       const { model, warnings } = new DdlImportFormat().parse(text);
@@ -503,7 +478,7 @@ describe("over the trial kernels and the examples", () => {
         .sort();
     };
     let checked = 0;
-    for (const { name, model: original } of corpus()) {
+    for (const { name, model: original } of exampleCorpus()) {
       const text = new DdlExportFormat().export(original).text;
       const expected = keys(original);
       expect(keys(new DdlImportFormat().parse(text).model), name).toEqual(expected);

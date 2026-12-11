@@ -1,3 +1,14 @@
+-- Table: building
+-- Source: Building (Building)
+-- TODO(barwise): No model description. Add a definition to the entity type.
+-- barwise:v1 {"kind":"table","table":"building","entity":"Building","referenceMode":"building_code","supertypes":[]}
+CREATE TABLE building (
+  -- TODO(barwise): No column description. Add a definition to the value type.
+  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
+  building_code TEXT NOT NULL,
+  PRIMARY KEY (building_code)
+);
+
 -- Table: room
 -- Source: Room (Room)
 -- TODO(barwise): No model description. Add a definition to the entity type.
@@ -17,15 +28,4 @@ CREATE TABLE room (
   PRIMARY KEY (room_id),
   FOREIGN KEY (building_code) REFERENCES building (building_code),
   UNIQUE (building_code, room_number)
-);
-
--- Table: building
--- Source: Building (Building)
--- TODO(barwise): No model description. Add a definition to the entity type.
--- barwise:v1 {"kind":"table","table":"building","entity":"Building","referenceMode":"building_code","supertypes":[]}
-CREATE TABLE building (
-  -- TODO(barwise): No column description. Add a definition to the value type.
-  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
-  building_code TEXT NOT NULL,
-  PRIMARY KEY (building_code)
 );
