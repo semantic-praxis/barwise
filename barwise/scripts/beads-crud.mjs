@@ -19,8 +19,14 @@
 //   node scripts/beads-crud.mjs list [--status s] [--type t] [--priority p]
 //   node scripts/beads-crud.mjs update <id> [--title ...] [--description ...]
 //     [--status ...] [--priority N] [--type ...] [--owner ...] [--design ...]
-//     [--acceptance-criteria ...] [--notes ...] [--depends-on ID[:TYPE]]
+//     [--acceptance-criteria ...] [--notes ...] [--append-notes ...]
+//     [--depends-on ID[:TYPE]] [--remove-depends-on ID]
 //     [--allow-empty]   (update only: permit blanking a non-empty field)
+//   Every field flag on update REPLACES the field. --append-notes adds a
+//   line to the notes instead (barwise-1055). --depends-on adds one edge;
+//   --remove-depends-on ID takes away every edge from <id> to ID but the
+//   parent link; ID:TYPE takes away only that type's edge, parent-child
+//   included (barwise-1042). A flag given twice is refused.
 //   node scripts/beads-crud.mjs close <id> [--reason "..."]
 //   node scripts/beads-crud.mjs delete <id> [--force]
 
@@ -93,6 +99,9 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a.startsWith("--")) {
       const key = a.slice(2);
+      // A flag holds one value, so a repeat used to replace the first
+      // silently: two --depends-on in one update kept only the second edge.
+      if (Object.hasOwn(flags, key)) fail(`--${key} given twice; each flag takes one value`);
       const next = argv[i + 1];
       if (next === undefined || next.startsWith("--")) {
         flags[key] = true;
@@ -278,6 +287,9 @@ function cmdUpdate(positional, flags) {
   for (const [flag, field] of Object.entries(UPDATABLE_FIELDS)) {
     if (flags[flag] === undefined) continue;
     let value = flags[flag];
+    // A flag with no value parses as true: --notes alone would have written
+    // notes: true over the history, and --priority alone priority 1.
+    if (value === true) fail(`--${flag} needs a value`);
     if (field === "priority") {
       value = Number(value);
       if (!Number.isInteger(value) || value < 0 || value > 4) {
@@ -301,7 +313,40 @@ function cmdUpdate(positional, flags) {
     changed = true;
   }
 
+  if (flags["append-notes"] !== undefined) {
+    if (flags.notes !== undefined) {
+      fail("--notes replaces the notes and --append-notes adds to them; pass one, not both");
+    }
+    const line = flags["append-notes"];
+    if (typeof line !== "string" || isBlank(line)) fail("--append-notes needs text");
+    r.obj.notes = isBlank(r.obj.notes) ? line : `${r.obj.notes}\n${line}`;
+    changed = true;
+  }
+
   const touchedIds = [id];
+  if (flags["remove-depends-on"] !== undefined) {
+    const spec = flags["remove-depends-on"];
+    if (typeof spec !== "string") fail("--remove-depends-on needs an issue id");
+    // ID removes every edge to ID but the parent link, which create
+    // --parent wrote and the child's id still spells; ID:TYPE removes the
+    // edges of that one type, parent-child included when named.
+    const typed = spec.includes(":");
+    const { id: target, type } = parseDependsOn(spec);
+    const goes = (d) =>
+      d.depends_on_id === target && (typed ? d.type === type : d.type !== "parent-child");
+    const before = r.obj.dependencies ?? [];
+    const kept = before.filter((d) => !goes(d));
+    if (kept.length === before.length) {
+      fail(`${id} has no ${typed ? `${type} ` : ""}dependency on ${target}`);
+    }
+    // An issue with no edges carries no dependencies key, as create writes it.
+    if (kept.length > 0) r.obj.dependencies = kept;
+    else delete r.obj.dependencies;
+    // The other end's dependent_count is computed, so it has to be
+    // recomputed too; a target that no longer exists has nothing to count.
+    if (records.some((x) => x.obj.id === target)) touchedIds.push(target);
+    changed = true;
+  }
   if (flags["depends-on"]) {
     const { id: dependsOnId, type } = parseDependsOn(flags["depends-on"]);
     findOrFail(records, dependsOnId);
@@ -318,7 +363,11 @@ function cmdUpdate(positional, flags) {
     changed = true;
   }
 
-  if (!changed) fail("update requires at least one field flag or --depends-on");
+  if (!changed) {
+    fail(
+      "update requires at least one field flag, --append-notes, --depends-on or --remove-depends-on",
+    );
+  }
 
   // Reopening through `update --status` must drop the closure stamps, or
   // the row reads as open and closed at once (barwise-1064 was reopened
@@ -405,7 +454,14 @@ const ACCEPTED_FLAGS = {
   // have refused them -- turning a silent drop into a hard refusal of
   // something that worked. The allowlist has to match what the function
   // reads, not what one table in it happens to hold.
-  update: [...Object.keys(UPDATABLE_FIELDS), "depends-on", "created-by", "allow-empty"],
+  update: [
+    ...Object.keys(UPDATABLE_FIELDS),
+    "append-notes",
+    "depends-on",
+    "remove-depends-on",
+    "created-by",
+    "allow-empty",
+  ],
   close: ["reason"],
   delete: ["force"],
 };

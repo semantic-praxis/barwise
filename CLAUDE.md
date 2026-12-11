@@ -474,7 +474,12 @@ are `create`, `show`, `list`, `update`, `close`, `delete`
 (`docs/specs/beads-issue-crud-scripts.spec.md`); `create` takes
 `--title`, `--type`, `--priority`, `--status`, `--description`,
 `--design`, `--acceptance-criteria`, `--notes`, `--labels`,
-`--depends-on`, `--parent`, and the rest. `scripts/check-beads.sh`
+`--depends-on`, `--parent`, and the rest. A field flag on `update`
+replaces the field: `--notes` erased an issue's history once
+(barwise-1055), so add a note with `--append-notes`, and take a wrong
+edge away with `--remove-depends-on <id>` (barwise-1042). A flag
+given twice is refused, so add edges one call at a time.
+`scripts/check-beads.sh`
 validates the JSONL.
 
 The core loop is unchanged in shape: `list` to find work, `show <id>`
