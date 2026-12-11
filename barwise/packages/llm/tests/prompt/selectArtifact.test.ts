@@ -241,6 +241,7 @@ describe("shipped-only", () => {
     "cli/src/commands/export.ts": "records the exported file in the lineage manifest",
     "cli/src/commands/lineage.ts": "reports stale and affected exported files",
     "core/src/export/types.ts": "the lineage export entry type",
+    "core/src/lineage/attribution.ts": "records an exported file under the model that owns it",
     "core/src/lineage/generate.ts": "lineage manifest generation",
     "core/src/lineage/impact.ts": "impact analysis over exported files",
     "core/src/lineage/manifest.ts": "lineage manifest merge",
