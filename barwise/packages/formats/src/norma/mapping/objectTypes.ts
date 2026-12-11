@@ -105,6 +105,7 @@ const normaKindToConceptual: Record<string, ConceptualDataTypeName> = {
   // Numeric types
   signed_integer_numeric: "integer",
   unsigned_integer_numeric: "integer",
+  unsigned_tiny_integer_numeric: "integer",
   signed_small_integer_numeric: "integer",
   unsigned_small_integer_numeric: "integer",
   signed_large_integer_numeric: "integer",
@@ -118,6 +119,7 @@ const normaKindToConceptual: Record<string, ConceptualDataTypeName> = {
 
   // Boolean
   true_or_false_logical: "boolean",
+  yes_or_no_logical: "boolean",
 
   // Date/time types
   date_and_time_temporal: "datetime",
@@ -137,6 +139,7 @@ const normaKindToConceptual: Record<string, ConceptualDataTypeName> = {
 
   // Row counter (NORMA-specific, treat as auto_counter)
   row_counter_numeric: "auto_counter",
+  row_id_other: "auto_counter",
 };
 
 /**
