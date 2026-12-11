@@ -94,16 +94,14 @@ model:
     expect(r.stdout).toContain("UNIQUE (email)");
   });
 
-  it("prints exactly what export --format ddl --no-annotate --no-examples prints", async () => {
+  it("prints exactly what the command its deprecation notice names prints", async () => {
+    // The notice's own words are run, so a notice that names a format or a
+    // flag export does not take fails here (barwise-zir).
     const schema = await runCli(["schema", `${fixtures}/ring.orm.yaml`]);
-    const exported = await runCli([
-      "export",
-      `${fixtures}/ring.orm.yaml`,
-      "--format",
-      "ddl",
-      "--no-annotate",
-      "--no-examples",
-    ]);
+    const named = /Use 'barwise (export[^']*)'/.exec(schema.stderr)?.[1];
+    expect(named, schema.stderr).toBe("export --format ddl --no-annotate --no-examples");
+    const exported = await runCli([...named!.split(" "), `${fixtures}/ring.orm.yaml`]);
+    expect(exported.exitCode, exported.stderr).toBe(0);
     expect(schema.stdout).toBe(exported.stdout);
   });
 

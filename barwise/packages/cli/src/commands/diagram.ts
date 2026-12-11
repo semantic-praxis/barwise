@@ -31,11 +31,6 @@ export function registerDiagramCommand(program: Command): void {
     )
     .action(
       async (file: string, opts: { output?: string; domain?: string; annotate: boolean; }) => {
-        // Print deprecation notice to stderr.
-        process.stderr.write(
-          "Note: 'barwise diagram' is deprecated. Use 'barwise export --format svg' instead (when available).\n\n",
-        );
-
         try {
           if (isProjectFile(file)) {
             if (opts.domain) {

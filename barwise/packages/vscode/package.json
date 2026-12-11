@@ -349,7 +349,7 @@
           "schema",
           "ddl"
         ],
-        "modelDescription": "Generate a relational schema from an ORM 2 model. Maps object types and fact types to tables, columns, and keys. Output can be DDL SQL or JSON mapping. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
+        "modelDescription": "DEPRECATED: Use barwise_export_model with format 'ddl' instead. This tool will be removed in a future version. Generate a relational schema from an ORM 2 model. Maps object types and fact types to tables, columns, and keys. Output can be DDL SQL or JSON mapping. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
         "inputSchema": {
           "type": "object",
           "properties": {

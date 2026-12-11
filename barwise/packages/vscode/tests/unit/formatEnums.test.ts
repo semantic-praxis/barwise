@@ -24,6 +24,7 @@ registerCodeFormats();
 
 interface Tool {
   readonly name: string;
+  readonly modelDescription?: string;
   readonly inputSchema?: { properties?: { format?: { enum?: readonly string[]; }; }; };
 }
 
@@ -45,5 +46,28 @@ describe("language-model tool format enums", () => {
 
   it("barwise_export_model lists exactly the registered exporters [adr:connector-packages#core-no-interop] [adr:connector-packages#explicit-registration]", () => {
     expect(formatEnum("barwise_export_model")).toEqual(listExporters().map((f) => f.name).sort());
+  });
+});
+
+describe("deprecation notices", () => {
+  // A deprecated tool names its replacement in its description; the format
+  // it names must be one barwise_export_model offers. MCP's generate_diagram
+  // once named an 'svg' format no connector registers (barwise-0wa.ymj).
+  const NOTICE = /DEPRECATED: Use barwise_export_model with format '([^']+)'/;
+  const replacements = Object.fromEntries(
+    manifest.contributes.languageModelTools.flatMap((t) => {
+      const format = NOTICE.exec(t.modelDescription ?? "")?.[1];
+      return format === undefined ? [] : [[t.name, format]];
+    }),
+  );
+
+  it("are on barwise_generate_schema only, as on MCP", () => {
+    expect(replacements).toEqual({ barwise_generate_schema: "ddl" });
+  });
+
+  it("name a format barwise_export_model accepts", () => {
+    for (const [tool, format] of Object.entries(replacements)) {
+      expect(formatEnum("barwise_export_model"), tool).toContain(format);
+    }
   });
 });

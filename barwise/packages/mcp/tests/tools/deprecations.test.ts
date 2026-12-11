@@ -1,0 +1,67 @@
+/**
+ * A deprecated tool's description names its replacement, and an agent
+ * that follows it must reach a call that works. generate_diagram's
+ * notice sent agents to export_model with format 'svg', which no
+ * connector registers, so following it failed (barwise-0wa.ymj).
+ *
+ * The descriptions are read from the server's own listTools, and each
+ * named format is called through export_model, so a notice that names a
+ * format export_model refuses fails here whichever tool carries it.
+ * export_model reports a refusal as `{ "error": ... }` text without
+ * setting isError, so the refusal is read from the text.
+ */
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createServer } from "../../src/server.js";
+
+const FIXTURE = resolve(dirname(fileURLToPath(import.meta.url)), "../fixtures/simple.orm.yaml");
+const NOTICE = /DEPRECATED: Use export_model with format='([^']+)'/;
+
+/** export_model's refusal message, when the text is one. */
+function refusalIn(text: string): unknown {
+  try {
+    return (JSON.parse(text) as { error?: unknown; }).error;
+  } catch {
+    return undefined; // an artifact, not a JSON refusal
+  }
+}
+
+let client: Client;
+let replacements: Record<string, string>;
+
+beforeAll(async () => {
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  client = new Client({ name: "deprecations-test", version: "0.0.0" });
+  await Promise.all([client.connect(clientTransport), createServer().connect(serverTransport)]);
+  const { tools } = await client.listTools();
+  replacements = Object.fromEntries(
+    tools.flatMap((t) => {
+      const format = NOTICE.exec(t.description ?? "")?.[1];
+      return format === undefined ? [] : [[t.name, format]];
+    }),
+  );
+});
+
+afterAll(async () => {
+  await client.close();
+});
+
+describe("deprecation notices", () => {
+  it("are on generate_schema only; generate_diagram has no exporter to point at", () => {
+    expect(replacements).toEqual({ generate_schema: "ddl" });
+  });
+
+  it("name a format export_model accepts", async () => {
+    for (const [tool, format] of Object.entries(replacements)) {
+      const result = await client.callTool({
+        name: "export_model",
+        arguments: { source: FIXTURE, format },
+      });
+      const text = (result.content as Array<{ text?: string; }>)[0]?.text ?? "";
+      expect(refusalIn(text), `${tool} -> export_model format '${format}'`).toBeUndefined();
+    }
+  });
+});

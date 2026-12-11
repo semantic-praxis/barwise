@@ -268,6 +268,12 @@ The `--artifacts` row hides a boundary within the CLI: `prompt eval`,
 run sent stays recoverable (`docs/adr/production-prompt-resolution.md`).
 Trying a candidate against a live model is `barwise prompt run`.
 
+`schema` is deprecated on all three surfaces in favour of export with
+format `ddl`, which prints the same DDL
+(`docs/specs/schema-ddl-routing.spec.md`). `diagram` is not deprecated on
+any surface: no exporter writes SVG, so there is nothing to point a user
+to (barwise-zir).
+
 One name collision worth stating, because it looks like a gap and is
 not: VS Code's `barwise.newProject` scaffolds a `.orm.yaml` **model**,
 while the CLI's `project` command manages `.orm-project.yaml`
