@@ -97,16 +97,22 @@ describe("LspJsonRpc", () => {
     expect(seen).toEqual([{ method: "window/logMessage", params: { message: "hi" } }]);
   });
 
-  it("does not report a listener's own exception as a malformed message", () => {
+  it("reports a listener's exception as a fault, not malformed, and reads on", async () => {
     const { child, rpc } = connect();
     const problems: string[] = [];
+    const faults: unknown[] = [];
     rpc.on("malformed", (text: string) => problems.push(text));
+    rpc.on("fault", (err: unknown) => faults.push(err));
     rpc.on("notification", () => {
       throw new Error("listener fault");
     });
-    expect(() => child.reply(frame({ jsonrpc: "2.0", method: "window/logMessage" }))).toThrow(
-      "listener fault",
+    const pending = rpc.sendRequest("a");
+    child.reply(
+      frame({ jsonrpc: "2.0", method: "window/logMessage" })
+        + frame({ jsonrpc: "2.0", id: 1, result: "after" }),
     );
+    await expect(pending).resolves.toBe("after");
+    expect(faults).toEqual([new Error("listener fault")]);
     expect(problems).toEqual([]);
   });
 
@@ -134,6 +140,19 @@ describe("LspJsonRpc", () => {
     expect(problems).toEqual(["{oops"]);
   });
 
+  it("reports a body that is JSON but not an object as malformed, and reads on", async () => {
+    const { child, rpc } = connect();
+    const problems: string[] = [];
+    rpc.on("malformed", (text: string) => problems.push(text));
+    const pending = rpc.sendRequest("a");
+    child.reply(
+      "Content-Length: 4\r\n\r\nnull" + "Content-Length: 2\r\n\r\n42"
+        + "Content-Length: 3\r\n\r\n[1]" + frame({ jsonrpc: "2.0", id: 1, result: "ok" }),
+    );
+    await expect(pending).resolves.toBe("ok");
+    expect(problems).toEqual(["null", "42", "[1]"]);
+  });
+
   it("survives a body that is not JSON when nothing listens", async () => {
     // An "error" event with no listener throws inside the stream's data
     // handler, which is an uncaught exception that ends the process.
@@ -153,6 +172,12 @@ describe("LspJsonRpc", () => {
     child.stderr.write("tsserver: ready\n");
     await settle();
     expect(lines).toEqual(["tsserver: ready\n"]);
+    // A character split across two chunks arrives whole.
+    const bytes = Buffer.from("Größe\n", "utf8");
+    child.stderr.write(bytes.subarray(0, 3));
+    child.stderr.write(bytes.subarray(3));
+    await settle();
+    expect(lines.slice(1).join("")).toBe("Größe\n");
     child.reply(frame({ jsonrpc: "2.0", id: 1, result: "still here" }));
     await expect(pending).resolves.toBe("still here");
   });
@@ -169,11 +194,30 @@ describe("LspJsonRpc", () => {
     expect(codes).toEqual([3]);
   });
 
+  it("rejects a request made after the server exited, rather than leaving it unsettled", async () => {
+    const { child, rpc } = connect();
+    child.emit("exit", 1);
+    await expect(rpc.sendRequest("shutdown")).rejects.toThrow("LSP server exited with code 1");
+    expect(child.sent()).toEqual([]);
+    // Closing afterwards keeps the first cause, which says more.
+    rpc.close();
+    await expect(rpc.sendRequest("x")).rejects.toThrow("LSP server exited with code 1");
+  });
+
+  it("ends the connection when writing to the server fails", async () => {
+    const { child, rpc } = connect();
+    const pending = rpc.sendRequest("a");
+    child.stdin.emit("error", new Error("write EPIPE"));
+    await expect(pending).rejects.toThrow("LSP server input failed: write EPIPE");
+    await expect(rpc.sendRequest("b")).rejects.toThrow("LSP server input failed: write EPIPE");
+  });
+
   it("on close, rejects what is outstanding, ends stdin and kills the process", async () => {
     const { child, rpc } = connect();
     const pending = rpc.sendRequest("a");
     rpc.close();
     await expect(pending).rejects.toThrow("Connection closed");
+    await expect(rpc.sendRequest("b")).rejects.toThrow("Connection closed");
     expect(child.stdin.writableEnded).toBe(true);
     expect(child.killed).toBe(true);
   });

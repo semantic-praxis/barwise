@@ -23,8 +23,10 @@ interface PendingRequest {
  * correlation, and notification dispatch.
  *
  * Events: `notification` ({ method, params }), `exit` (the exit code),
- * `stderr` (text the server wrote there) and `malformed` (the start of a
- * body that is not JSON). None of them is `error`: an `error` event with no
+ * `stderr` (text the server wrote there), `malformed` (the start of a
+ * body that is not a JSON object) and `fault` (an exception thrown while
+ * handling one message, such as by a `notification` listener; the
+ * messages after it are still read). None of them is `error`: an `error` event with no
  * listener throws, and thrown inside a stream's data handler it is an
  * uncaught exception that ends the process. Language servers write logs to
  * stderr as a matter of course, so that was a crash waiting on the first
@@ -36,6 +38,8 @@ export class LspJsonRpc extends EventEmitter {
   private buffer = "";
   private contentLength = -1;
   private readonly process: ChildProcess;
+  /** Set once the server has exited or the connection is closed. */
+  private ended: Error | null = null;
 
   constructor(process: ChildProcess) {
     super();
@@ -47,11 +51,18 @@ export class LspJsonRpc extends EventEmitter {
 
     process.stdout.setEncoding("utf8");
     process.stdout.on("data", (data: string) => this.onData(data));
-    process.stderr?.on("data", (data: Buffer | string) => {
-      this.emit("stderr", String(data));
+    // Decoded by the stream, so a character split across chunks arrives whole.
+    process.stderr?.setEncoding("utf8");
+    process.stderr?.on("data", (data: string) => {
+      this.emit("stderr", data);
+    });
+    // Writing to a server that has gone emits EPIPE here, and an unheard
+    // "error" event on a stream is an uncaught exception.
+    process.stdin.on("error", (err: Error) => {
+      this.end(new Error(`LSP server input failed: ${err.message}`));
     });
     process.on("exit", (code) => {
-      this.rejectAll(new Error(`LSP server exited with code ${code}`));
+      this.end(new Error(`LSP server exited with code ${code}`));
       this.emit("exit", code);
     });
   }
@@ -60,6 +71,8 @@ export class LspJsonRpc extends EventEmitter {
    * Send a JSON-RPC request and wait for the response.
    */
   async sendRequest(method: string, params?: unknown): Promise<unknown> {
+    // Nothing would ever answer, so the promise would never settle.
+    if (this.ended) throw this.ended;
     const id = this.nextId++;
     const message = { jsonrpc: "2.0", id, method, params };
 
@@ -81,7 +94,7 @@ export class LspJsonRpc extends EventEmitter {
    * Close the connection and reject all pending requests.
    */
   close(): void {
-    this.rejectAll(new Error("Connection closed"));
+    this.end(new Error("Connection closed"));
     this.process.stdin?.end();
     this.process.kill();
   }
@@ -125,17 +138,23 @@ export class LspJsonRpc extends EventEmitter {
       const body = this.extractBody(this.contentLength);
       this.contentLength = -1;
 
-      // Only the parse is guarded: an exception from a response handler or a
-      // listener is not a malformed message, and reporting it as one would
-      // hide the real fault.
-      let message: Record<string, unknown>;
+      // A body that parses to something other than an object is malformed too;
+      // an exception while handling a good one is a fault, not malformed.
+      let message: unknown;
       try {
-        message = JSON.parse(body) as Record<string, unknown>;
+        message = JSON.parse(body);
       } catch {
+        message = undefined;
+      }
+      if (typeof message !== "object" || message === null || Array.isArray(message)) {
         this.emit("malformed", body.substring(0, 200));
         continue;
       }
-      this.handleMessage(message);
+      try {
+        this.handleMessage(message as Record<string, unknown>);
+      } catch (err) {
+        this.emit("fault", err);
+      }
     }
   }
 
@@ -184,6 +203,11 @@ export class LspJsonRpc extends EventEmitter {
         result: null,
       });
     }
+  }
+
+  private end(error: Error): void {
+    this.ended ??= error;
+    this.rejectAll(error);
   }
 
   private rejectAll(error: Error): void {
