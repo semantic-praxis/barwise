@@ -78,6 +78,16 @@ export interface PopulationConfig {
  * These instances can then be validated against uniqueness, mandatory,
  * value, and frequency constraints to verify the model is correct.
  */
+/**
+ * Who else holds an instance id, as a description, or undefined, for a
+ * population in a model whose ids are local names (format 4.0): there an
+ * instance id is unique across the model's populations, not only within one
+ * (barwise-wcg.ezo); elsewhere nothing else is asked. Kept beside the
+ * population rather than on it, so a population's own fields stay data and
+ * two populations built alike stay deeply equal.
+ */
+const heldElsewhereOf = new WeakMap<Population, (id: string) => string | undefined>();
+
 export class Population {
   readonly id: string;
   readonly factTypeId: string;
@@ -97,7 +107,11 @@ export class Population {
    */
   private _next = 1;
 
-  constructor(config: PopulationConfig) {
+  constructor(
+    config: PopulationConfig,
+    heldElsewhere?: (id: string) => string | undefined,
+  ) {
+    if (heldElsewhere) heldElsewhereOf.set(this, heldElsewhere);
     // Outside a model, its fact type's id and `.population` (decision 7).
     this.id = config.id ?? populationIdBase(config.factTypeId);
     this.factTypeId = config.factTypeId;
@@ -127,15 +141,23 @@ export class Population {
     // Two instances never share an id (barwise-wcg.4kp): six population
     // rules, the editor's source map and the NORMA mapping key on it. The
     // error is the store's, so a reader reports the file as unloadable.
-    if (id !== undefined && this._held.has(id)) {
-      const held = `a fact instance of population "${this.id}"`;
-      throw new DuplicateIdError(id, "fact instance", held, "a second one");
+    if (id !== undefined) {
+      const held = this._held.has(id)
+        ? `a fact instance of population "${this.id}"`
+        : heldElsewhereOf.get(this)?.(id);
+      if (held !== undefined) {
+        throw new DuplicateIdError(id, "fact instance", held, "a second one");
+      }
     }
     if (id === undefined) {
-      if (!Number.isSafeInteger(this._next + 1)) {
-        throw new Error(`Population "${this.id}" has no instance number left to give.`);
-      }
-      id = `${prefix}${this._next++}`;
+      // Another population can have stated an id of this one's form; the
+      // number it holds is skipped, as a held id is when minting a name.
+      do {
+        if (!Number.isSafeInteger(this._next + 1)) {
+          throw new Error(`Population "${this.id}" has no instance number left to give.`);
+        }
+        id = `${prefix}${this._next++}`;
+      } while (heldElsewhereOf.get(this)?.(id) !== undefined);
     } else {
       this.countPast(id);
     }
