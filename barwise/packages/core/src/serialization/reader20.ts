@@ -61,6 +61,28 @@ export type MigrationNote =
     readonly others: readonly string[];
   };
 
+/**
+ * A note in words, the same on every surface that reports one: `barwise
+ * migrate`, and the editing tools that write a file they read as an
+ * older format back as the current one (barwise-pwn).
+ */
+export function describeMigrationNote(n: MigrationNote): string {
+  switch (n.kind) {
+    case "flag-dropped":
+      return `dropped the is_preferred flag on constraint "${n.constraintId}" in "${n.factType}": it identifies no entity type`;
+    case "flags-unplaceable":
+      return `it names elements it does not define (${
+        n.missing.map((id) => `"${id}"`).join(", ")
+      }) and carries is_preferred flags, which cannot be placed without them; migrate it as part of the whole model`;
+    case "identifier-chosen":
+      return `"${n.entity}" was named by ${
+        n.others.length + 1
+      } preferred identifiers; kept "${n.kept}", and ${
+        n.others.map((id) => `"${id}"`).join(", ")
+      } ${n.others.length === 1 ? "is" : "are"} no longer preferred`;
+  }
+}
+
 // -- The element readers, moved from yaml/ unchanged --------------------------
 
 export function deserializeObjectType(otDoc: OrmYamlObjectType): ObjectTypeConfig {

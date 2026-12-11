@@ -357,6 +357,9 @@ tool is the same call with MCP's reading and staged writer. The tool's
 `check: true` returns the notes and writes nothing, as `--check` does.
 It also answers barwise-pwn's question from the other side: a surface
 that migrates on save can call the same function and report its notes.
+The note wording moved into core ahead of the rest, as
+`describeMigrationNote`, when `merge_models` began reporting the notes
+of a base it reads in an older format (barwise-pwn, 2026-12-11).
 
 ### 6. `history` (provisional)
 

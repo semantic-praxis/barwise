@@ -15,6 +15,7 @@
 import {
   aliasOf,
   CURRENT_ORM_VERSION,
+  describeMigrationNote,
   type MigrationNote,
   type MigrationResult,
   ProjectSerializer,
@@ -126,7 +127,7 @@ function planRead(file: string, raw: string, result: MigrationResult): Planned {
   try {
     if (result.from === CURRENT_ORM_VERSION) return planCurrent(file, raw);
     const unplaceable = result.notes.find((n) => n.kind === "flags-unplaceable");
-    if (unplaceable) return refused(file, note(unplaceable));
+    if (unplaceable) return refused(file, describeMigrationNote(unplaceable));
     return planRewrite(file, result);
   } catch (err) {
     return { outcome: { file, status: "error", error: (err as Error).message } };
@@ -328,25 +329,8 @@ function describe(o: FileOutcome): string {
           o.stored.map((id) => `"${id}"`).join(", ")
         }, which the file did not state\n`;
       return `${o.file}: ${o.from} ${verb} ${CURRENT_ORM_VERSION}\n${stored}${
-        o.notes.map((n) => `  ${note(n)}\n`).join("")
+        o.notes.map((n) => `  ${describeMigrationNote(n)}\n`).join("")
       }`;
     }
-  }
-}
-
-function note(n: MigrationNote): string {
-  switch (n.kind) {
-    case "flag-dropped":
-      return `dropped the is_preferred flag on constraint "${n.constraintId}" in "${n.factType}": it identifies no entity type`;
-    case "flags-unplaceable":
-      return `it names elements it does not define (${
-        n.missing.map((id) => `"${id}"`).join(", ")
-      }) and carries is_preferred flags, which cannot be placed without them; migrate it as part of the whole model`;
-    case "identifier-chosen":
-      return `"${n.entity}" was named by ${
-        n.others.length + 1
-      } preferred identifiers; kept "${n.kept}", and ${
-        n.others.map((id) => `"${id}"`).join(", ")
-      } ${n.others.length === 1 ? "is" : "are"} no longer preferred`;
   }
 }
