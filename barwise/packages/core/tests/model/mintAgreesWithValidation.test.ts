@@ -237,6 +237,8 @@ const STATED: Record<string, string> = {
   "constraint/spanning-all-roles":
     "advice about the fact type; a list that spans by naming one role twice is refused for that",
   "constraint/subset-arity-mismatch": "each side's roles are printed as stored",
+  "constraint/value-type-admits-nothing":
+    "reported on the value type, whose values and data type are printed as stored",
 };
 
 describe("the mint guard against validation's constraint rules", () => {

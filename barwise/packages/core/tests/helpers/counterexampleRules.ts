@@ -20,7 +20,13 @@
 import type { Counterexample } from "../../src/counterexample/Counterexample.js";
 import { generateCounterexamples } from "../../src/counterexample/CounterexampleGenerator.js";
 import { type Constraint, roleIdsOf } from "../../src/model/Constraint.js";
+import { dataTypeOf, valueConstraintOf } from "../../src/model/ObjectType.js";
 import type { OrmModel } from "../../src/model/OrmModel.js";
+import {
+  dataTypeAdmits,
+  valueDomainPredicate,
+  valueTypeAdmitsNothing,
+} from "../../src/model/valueDomain.js";
 import { RULE_ID } from "../../src/validation/ruleId.js";
 import { populationValidationRules } from "../../src/validation/rules/populationValidation.js";
 import { graphFor } from "./graphFor.js";
@@ -198,6 +204,44 @@ function nonLocalRuleIds(model: OrmModel, ce: Counterexample): Set<string> {
   return out;
 }
 
+/**
+ * The value-type rules a counterexample cannot be blamed for because the
+ * MODEL makes them unavoidable: a role played by a value type that admits
+ * no value at all (barwise-1017) breaks one of the two whatever fills it,
+ * and `constraint/value-type-admits-nothing` already reports the model
+ * for it, once, with no population needed.
+ *
+ * Excluded only when every value the probe put in a role played by a
+ * SATISFIABLE type clears that type's own domain and data type, asked of
+ * the same predicates validation asks. A minter defect on a sibling role
+ * in the same fact type therefore still counts, rather than hiding behind
+ * the contradictory one.
+ */
+function modelExplainedRuleIds(model: OrmModel, ce: Counterexample): Set<string> {
+  let contradictory = false;
+  for (const forbidden of ce.forbidden) {
+    const factType = model.getFactType(forbidden.factTypeId);
+    for (const role of factType?.roles ?? []) {
+      const player = model.getObjectType(role.playerId);
+      const domain = player ? valueConstraintOf(player) : undefined;
+      const dataType = player ? dataTypeOf(player) : undefined;
+      if (domain && dataType && valueTypeAdmitsNothing(domain, dataType.name)) {
+        contradictory = true;
+        continue;
+      }
+      const inDomain = domain ? valueDomainPredicate(domain) : () => true;
+      for (const inst of forbidden.instances) {
+        const val = inst.roleValues[role.id];
+        if (val === undefined) continue;
+        if (!inDomain(val) || (dataType && !dataTypeAdmits(dataType.name, val))) return new Set();
+      }
+    }
+  }
+  return contradictory
+    ? new Set([RULE_ID.valueTypeDomainViolation, RULE_ID.valueTypeDataTypeViolation])
+    : new Set();
+}
+
 /** One counterexample tripping one rule that is neither its own nor non-local. */
 export interface LocalStray {
   readonly constraintType: Constraint["type"];
@@ -219,7 +263,7 @@ export function localStrays(model: OrmModel): LocalStray[] {
   const strays: LocalStray[] = [];
   for (const ce of generateCounterexamples(model)) {
     const expected = expectedRuleFor(ce.constraintType);
-    const excluded = nonLocalRuleIds(model, ce);
+    const excluded = new Set([...nonLocalRuleIds(model, ce), ...modelExplainedRuleIds(model, ce)]);
     for (const ruleId of new Set(ruleIdsWith(model, ce))) {
       if (ruleId === expected || excluded.has(ruleId)) continue;
       strays.push({ constraintType: ce.constraintType, ruleId });
