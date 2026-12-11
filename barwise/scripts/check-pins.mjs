@@ -24,8 +24,9 @@
  *   - the session hook not reading .nvmrc;
  *   - a `.python-version` missing at the root or beside pyproject.toml, or
  *     naming more than a minor (decision 2: uv did not enforce a patch);
- *   - `uv.lock` missing, or forking its resolution (`resolution-markers`),
- *     so that one commit installs other libraries on another Python: the
+ *   - `uv.lock` missing, or forking its resolution by Python version
+ *     (`resolution-markers` that name one), so that one commit installs
+ *     other libraries on another Python: the
  *     lock once installed numpy 2.4.6 locally and 2.5.2 in CI
  *     (barwise-915). A pinned minor holds the interpreter; a single
  *     resolution holds what it installs (barwise-g32).
@@ -86,15 +87,24 @@ export function pythonPinProblem(text) {
 }
 
 /**
- * The 1-based lines where `uv.lock`'s text forks its resolution: uv writes
- * a `resolution-markers` key, at the top and on each package it resolved
- * more than once, when one environment needs other versions than another.
+ * The 1-based lines where `uv.lock`'s text forks its resolution by Python
+ * version. uv writes a `resolution-markers` key, at the top and on each
+ * package it resolved more than once, when one environment needs other
+ * versions than another. A fork by platform alone (`sys_platform`) is not
+ * counted: the pin cannot hold that, and Python is the same on both sides.
  */
 export function lockForks(text) {
-  return text.split("\n").flatMap((
-    line,
-    i,
-  ) => (/^resolution-markers\s*=/.test(line) ? [i + 1] : []));
+  const lines = text.split("\n");
+  const forks = [];
+  lines.forEach((line, i) => {
+    if (!/^resolution-markers\s*=/.test(line)) return;
+    // The markers run to the line that closes the array, the key's own line
+    // when it is written inline.
+    let end = i;
+    while (end < lines.length - 1 && !/\]\s*$/.test(lines[end])) end++;
+    if (/\bpython(_full)?_version\b/.test(lines.slice(i, end + 1).join("\n"))) forks.push(i + 1);
+  });
+  return forks;
 }
 
 /** A Node version's [major, minor, patch], with or without a leading v. */
@@ -263,7 +273,9 @@ function main(argv) {
     const forks = lockForks(readFileSync(lock, "utf8"));
     if (forks.length > 0) {
       findings.push(
-        `uv.lock forks its resolution (resolution-markers at line ${forks.join(", ")}), `
+        `uv.lock forks its resolution by Python version (resolution-markers at line ${
+          forks.join(", ")
+        }), `
           + "so another Python installs other libraries; re-lock to one resolution",
       );
     }
@@ -330,7 +342,7 @@ function main(argv) {
     ? ""
     : " (Node patch differs from .nvmrc; printed, not refused)";
   say(
-    `${workflows.length} workflows read Node from .nvmrc, both .python-version files pin a minor, uv.lock is one resolution; ${ran}${patch}. OK`,
+    `${workflows.length} workflows read Node from .nvmrc, both .python-version files pin a minor, uv.lock does not fork by Python; ${ran}${patch}. OK`,
   );
   return 0;
 }

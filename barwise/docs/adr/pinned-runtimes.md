@@ -65,8 +65,9 @@ declared authority is proposed, not built: workstream 4 of
   session hook stops reading `.nvmrc` or is deleted, and when a
   `.python-version` is missing at the root or beside `pyproject.toml` or
   names more than a minor, and, since 2026-12-11, when `barwise/uv.lock`
-  is missing or forks its resolution (`resolution-markers`), so that
-  another Python would install other libraries (barwise-g32). It refuses (exit 2) when the Node running it is
+  is missing or forks its resolution by Python version
+  (`resolution-markers` that name one), so that another Python would
+  install other libraries (barwise-g32). It refuses (exit 2) when the Node running it is
   another major or minor than `.nvmrc`, or the Python `uv python find`
   resolves for the project is another minor than `barwise/.python-version`
   (the copy uv read), or uv is absent; it prints the exact versions on

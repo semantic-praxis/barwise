@@ -121,7 +121,22 @@ resolution-markers = [
 test("a lock that resolves twice is read at each fork, and one that resolves once at none [adr:pinned-runtimes#python-minor]", () => {
   assert.deepEqual(lockForks(FORKED), [4, 13]);
   assert.deepEqual(lockForks(ONE_RESOLUTION), []);
-  // A marker on a dependency is not a fork, and neither is the word inside a value.
+  // A fork by platform alone is not one by Python, whether written over
+  // lines or inline; a marker on a dependency is not a fork, and neither is
+  // the key's name inside a value.
+  assert.deepEqual(
+    lockForks(
+      `requires-python = ">=3.13"\nresolution-markers = [\n    "sys_platform == 'darwin'",\n    "sys_platform != 'darwin'",\n]\n`
+        + `[[package]]\nresolution-markers = ["sys_platform == 'win32'"]\nname = "x"\n`
+        // A later Python marker on a dependency does not belong to the fork above it.
+        + `dependencies = [\n    { name = "y", marker = "python_full_version < '3.14'" },\n]\n`,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    lockForks(`[[package]]\nresolution-markers = ["python_version < '3.14'"]\nversion = "1"\n`),
+    [2],
+  );
   assert.deepEqual(
     lockForks(
       '[[package]]\ndependencies = [\n    { name = "x", marker = "sys_platform == \'linux\'" },\n]\nnote = "resolution-markers = []"\n',
@@ -280,7 +295,10 @@ test("the gate: a deleted session hook is a finding, and an unreadable pin a ref
 test("the gate: a forked or missing uv.lock fails [adr:pinned-runtimes#python-minor]", (t) => {
   const forked = run(tree(t, { lock: FORKED }));
   assert.equal(forked.status, 1, forked.stderr);
-  assert.match(forked.stderr, /uv\.lock forks its resolution \(resolution-markers at line 4, 13\)/);
+  assert.match(
+    forked.stderr,
+    /uv\.lock forks its resolution by Python version \(resolution-markers at line 4, 13\)/,
+  );
   const missing = run(tree(t, { lock: null }));
   assert.equal(missing.status, 1, missing.stderr);
   assert.match(missing.stderr, /uv\.lock is missing beside pyproject\.toml/);
