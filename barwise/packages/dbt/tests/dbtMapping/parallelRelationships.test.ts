@@ -48,6 +48,31 @@ describe("R1: parallel relationships are named from their columns", () => {
     expect(rendered).toContain("Leg has origin Port");
   });
 
+  it("reads an unqualified relationship source-first too, its source's role first", () => {
+    // The target's role came first, so "{0} has {1}" read "Port has Leg"
+    // under the name "Leg has Port" (barwise-ozl).
+    const { model } = importDbtProject([`
+models:
+  - name: port
+    columns:
+      - name: port_id
+        tests: [unique, not_null]
+  - name: leg
+    columns:
+      - name: leg_id
+        tests: [unique, not_null]
+      - name: port_id
+        tests: [{ relationships: { to: ref('port'), field: port_id } }]
+`]);
+    const ft = model.getFactTypeByName("Leg has Port")!;
+    const player = (i: number) => model.getObjectType(ft.roles[i]!.playerId)!.name;
+    expect([player(0), player(1)]).toEqual(["Leg", "Port"]);
+    const rendered = ft.readings.map((r) =>
+      r.template.replace(/\{(\d)\}/g, (_, i) => player(Number(i)))
+    );
+    expect(rendered).toEqual(["Leg has Port", "Port is of Leg"]);
+  });
+
   it("imports a model that validates", () => {
     const { model } = importDbtProject([TWO_PORTS]);
     expect(new ValidationEngine().errors(model)).toEqual([]);

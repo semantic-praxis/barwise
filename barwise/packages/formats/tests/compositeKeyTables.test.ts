@@ -333,7 +333,7 @@ describe("a composite-key table imports as the fact type it states", () => {
         && f.players.includes("Orders")
       ),
     ).toEqual([
-      { players: ["Orders", "OrderNote"], uniques: [[1], [0]] },
+      { players: ["OrderNote", "Orders"], uniques: [[0], [1]] },
     ]);
     expect(shape(model).externalUniques).toEqual(["OrderId,TenantId"]);
   });
@@ -353,8 +353,8 @@ describe("a composite-key table imports as the fact type it states", () => {
     expect(shape(model).entities).toContain("OrderFlag");
     const refs = shape(model).factTypes.filter((f) => f.players.includes("OrderFlag"));
     expect(refs).toEqual([
-      { players: ["Orders", "OrderFlag"], uniques: [[1], [0]] },
-      { players: ["Tenant", "OrderFlag"], uniques: [[1]] },
+      { players: ["OrderFlag", "Orders"], uniques: [[0], [1]] },
+      { players: ["OrderFlag", "Tenant"], uniques: [[0]] },
     ]);
     expect(shape(model).externalUniques).toEqual(["OrderId,TenantId"]);
     // Not even attempted: without the guard the rule tried two roles over
@@ -385,7 +385,7 @@ describe("a composite-key table imports as the fact type it states", () => {
     // (composite-foreign-key-round-trip.spec.md).
     expect(shape(model).entities).toContain("Pick");
     expect(shape(model).factTypes.filter((f) => f.players.includes("Pick")).map((f) => f.players))
-      .toEqual([["Bin", "Pick"], ["Orders", "Pick"]]);
+      .toEqual([["Pick", "Bin"], ["Pick", "Orders"]]);
     expect(shape(model).externalUniques).not.toContain("Bin,Orders");
     expect(
       warnings.filter((w) =>

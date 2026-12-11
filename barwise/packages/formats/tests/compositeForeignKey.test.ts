@@ -50,7 +50,12 @@ describe("a multi-column foreign key outside the key", () => {
   it("is one reference, mandatory when every column is NOT NULL", () => {
     const { model } = claim("policy_id INT NOT NULL, term_number INT NOT NULL");
     expect(references(model, "PolicyPeriod")).toEqual([
-      { name: "Claim policy PolicyPeriod", nearUnique: true, mandatory: true, farUnique: false },
+      {
+        name: "Claim references PolicyPeriod",
+        nearUnique: true,
+        mandatory: true,
+        farUnique: false,
+      },
     ]);
     // Its columns are no values of the claim: the claim plays only in its
     // identifier and the reference.
@@ -62,7 +67,12 @@ describe("a multi-column foreign key outside the key", () => {
   it("is optional when any column is nullable", () => {
     const { model } = claim("policy_id INT NOT NULL, term_number INT");
     expect(references(model, "PolicyPeriod")).toEqual([
-      { name: "Claim policy PolicyPeriod", nearUnique: true, mandatory: false, farUnique: false },
+      {
+        name: "Claim references PolicyPeriod",
+        nearUnique: true,
+        mandatory: false,
+        farUnique: false,
+      },
     ]);
   });
 
@@ -72,7 +82,7 @@ describe("a multi-column foreign key outside the key", () => {
       ", UNIQUE (term_number, policy_id)",
     );
     expect(references(model, "PolicyPeriod")).toEqual([
-      { name: "Claim policy PolicyPeriod", nearUnique: true, mandatory: true, farUnique: true },
+      { name: "Claim references PolicyPeriod", nearUnique: true, mandatory: true, farUnique: true },
     ]);
     const claimRoles = new Set(
       model.factTypes.flatMap((f) => f.roles).filter((r) =>
@@ -201,8 +211,8 @@ describe("the barwise annotation of a multi-column reference", () => {
 
   it("is read back for the one reference, from whichever of its columns carries it", () => {
     const renamed = exported().replace(
-      `"factType":"Claim policy PolicyPeriod","readings":["{0} policy {1}"]`,
-      `"factType":"Claim falls in PolicyPeriod","readings":["{1} falls in {0}"]`,
+      `"factType":"Claim references PolicyPeriod","readings":["{0} references {1}","{1} is referenced by {0}"]`,
+      `"factType":"Claim falls in PolicyPeriod","readings":["{0} falls in {1}"]`,
     );
     expect(renamed).toContain("Claim falls in PolicyPeriod");
     const first = ddl.parse(renamed).model;
