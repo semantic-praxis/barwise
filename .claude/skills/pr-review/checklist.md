@@ -54,6 +54,15 @@ output specification for the PR body (spec:
   nothing can tell a session's words from the owner's (barwise-4q0), and
   a pull request opened that way has had no review before this one.
   Authority: `docs/adr/review-policy.md#review-before-open`.
+- **Each negative the PR or its session review reports names its
+  positive control**: what would have had to be true for a positive to
+  be observable, and whether it was. "No review appeared", "the
+  request never registered", "nothing failed" and "0 findings" pass
+  only with that line beside them; a mutation caught, a probe that went
+  red, or an enabled feature is the usual control. Without it, the
+  negative is reported as "not observed" or taken out. Authority: root
+  `CLAUDE.md`, a reported negative names its positive control
+  (barwise-1043).
 - **A change to a shared function names each caller, and why the change
   is right for that caller.** A function two writers share changes for
   both of them. Removing `source_context` from the object type writer

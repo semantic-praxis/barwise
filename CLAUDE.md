@@ -446,6 +446,15 @@ skill (`.claude/skills/release/`).
   pass, 1 a finding, 2 could not answer; a refusal never uses the
   finding code (`docs/adr/gate-refusal-contract.md`).
   `npm run fault-matrix` measures it on every pull request, last in CI.
+- **A reported negative names its positive control.** "I looked and saw
+  nothing" is an answer only when a positive was observable: the
+  feature was enabled, the request had registered, the instrument
+  could see the input. Report an observation of a system you do not
+  own as "not observed", with that precondition and whether it held,
+  never as "did not happen". This is the gate-refusal contract's third
+  answer applied to what you see rather than what you run; three
+  negatives in one session were reported as findings when none could
+  have been positive, and the owner caught the third (barwise-1043).
 - **Credential detection is gitleaks'.** `npm run check:secrets --
   --staged` at pre-commit, the full history in CI, and `.gitleaks.toml`
   takes no rule beyond the one for Anthropic keys; a real finding is
