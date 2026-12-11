@@ -13,6 +13,17 @@ import type { ValueConstraintDef } from "../model/ObjectType.js";
 export type RoleKeys = (id: string) => string;
 
 /**
+ * An object type id's stable key within one model: what a join path's root
+ * is read through. Only a constraint across fact types holds a join path,
+ * so only the pairing of the model's constraints supplies one; every other
+ * caller keys a root, which it never meets, as written.
+ */
+export type ObjectTypeKeys = (id: string) => string;
+
+/** A root keyed as written, tagged so it never reads as a resolved key. */
+const rootAsWritten: ObjectTypeKeys = (id) => `r${JSON.stringify(id)}`;
+
+/**
  * A stable key for a value constraint, order-insensitive on both halves.
  *
  * Both halves: the comparison read `values` alone until barwise-934, so a
@@ -62,8 +73,9 @@ function operandOf(
 export function constraintKey(
   c: Constraint,
   idxMap: RoleKeys,
+  roots: ObjectTypeKeys = rootAsWritten,
 ): string {
-  const base = constraintTypeKey(c, idxMap);
+  const base = constraintTypeKey(c, idxMap, roots);
   // Modality is part of a constraint's identity: alethic vs deontic is a
   // real change, so a deontic constraint keys distinctly from its alethic
   // twin.
@@ -73,6 +85,7 @@ export function constraintKey(
 function constraintTypeKey(
   c: Constraint,
   idxMap: RoleKeys,
+  roots: ObjectTypeKeys,
 ): string {
   switch (c.type) {
     case "internal_uniqueness": {
@@ -127,23 +140,34 @@ function constraintTypeKey(
       }:${c.operator}`;
     case "cardinality":
       return `CARD:${resolveRole(c.roleId, idxMap)}:${c.min}:${c.max}`;
-    // Join constraints carry inline role paths whose role ids span fact
-    // types, so they key by their (stable) role ids rather than by the
-    // owner fact type's positional index. Subset is ordered; equality and
-    // exclusion are an unordered set of operand paths; a ring has one.
-    case "join_subset":
-      return `JSUB:${operandKey(c.subset)}::${operandKey(c.superset)}`;
+    // Join constraints carry inline role paths whose roles span fact types:
+    // each step's roles are read through the role keys, as every other kind
+    // reads its roles, and the root through the object-type keys. They used
+    // to key by the ids as written, so two models stating one join
+    // constraint under different ids read it as removed and added
+    // (barwise-bni, barwise-q8x). Subset is ordered; equality and exclusion
+    // are an unordered set of operand paths; a ring has one.
+    case "join_subset": {
+      const key = (o: JoinOperand) => operandKey(o, idxMap, roots);
+      return `JSUB:${key(c.subset)}::${key(c.superset)}`;
+    }
     case "join_equality":
-      return `JEQ:${c.operands.map(operandKey).sort().join("::")}`;
+      return `JEQ:${c.operands.map((o) => operandKey(o, idxMap, roots)).sort().join("::")}`;
     case "join_exclusion":
-      return `JEXC:${c.operands.map(operandKey).sort().join("::")}`;
+      return `JEXC:${c.operands.map((o) => operandKey(o, idxMap, roots)).sort().join("::")}`;
     case "join_ring":
-      return `JRING:${operandKey(c.operand)}:${c.ringType}`;
+      return `JRING:${operandKey(c.operand, idxMap, roots)}:${c.ringType}`;
   }
 }
 
-/** A stable structural key for a join operand: its path plus its projection. */
-function operandKey(o: JoinOperand): string {
-  const path = `${o.path.root}|${o.path.steps.map((s) => `${s.entry}>${s.exit}`).join(",")}`;
-  return `${path}#${o.projection.join(",")}`;
+/**
+ * A stable structural key for a join operand: its path plus its projection,
+ * JSON-encoded, since a resolved key can hold a name with any separator.
+ */
+function operandKey(o: JoinOperand, roles: RoleKeys, roots: ObjectTypeKeys): string {
+  return JSON.stringify([
+    roots(o.path.root),
+    o.path.steps.map((s) => [roles(s.entry), roles(s.exit)]),
+    o.projection,
+  ]);
 }
