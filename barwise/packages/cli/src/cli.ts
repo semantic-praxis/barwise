@@ -6,6 +6,7 @@
  */
 
 import { Command } from "commander";
+import { endOnClosedOutputPipes } from "./closedPipe.js";
 import { installApiKeyRefusal } from "./commands/apiKeyFlag.js";
 
 interface CommandEntry {
@@ -150,4 +151,14 @@ export async function createProgram(version = "0.0.0-dev", only?: string): Promi
   }
 
   return program;
+}
+
+/**
+ * What both entry points run: the tsc bin (index.ts) and the release
+ * bundle (bundle-entry.ts). One function, so a step added to start-up
+ * reaches both and cannot reach one alone.
+ */
+export async function main(version: string): Promise<void> {
+  endOnClosedOutputPipes();
+  (await createProgram(version, commandNameIn(process.argv.slice(2)))).parse();
 }
