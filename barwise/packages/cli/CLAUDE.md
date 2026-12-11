@@ -113,9 +113,10 @@ npx tsc --noEmit            # type-check only
   11% of the file. In process is also ~200x faster here, which is the
   smaller reason.
   The exception is a test of what only the shipped entry or a fresh
-  process shows -- `bootRegistration.test.ts`, `releaseBundle.test.ts`,
-  the entry case in `usageExitCode.test.ts` -- which runs a child, adds no
-  coverage and is not meant to, and says why in its header.
+  process shows -- `cli/tests/bootRegistration.test.ts`,
+  `releaseBundle.test.ts`, the entry case in `usageExitCode.test.ts` --
+  which runs a child, adds no coverage and is not meant to, and says why
+  in its header.
 - **`prompt eval` is rehearsed offline, against a fake server rather
   than a fake client.** `tests/workspace/fakeOllama.ts` answers
   `/api/chat` on loopback with the recorded fixtures, so
