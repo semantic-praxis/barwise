@@ -85,14 +85,18 @@ export class OpenApiExportFormat implements ExportFormatAdapter {
     // document. They used to be a /* comment */ above it, which made the
     // .json file unreadable as JSON: barwise's own importer read it as no
     // schemas and wrote an empty model with exit 0 (barwise-sxh). An
-    // extension field is JSON, and OpenAPI tools ignore it.
+    // extension field is JSON, and OpenAPI tools ignore it; each entry keeps
+    // the rule and the element, so a reader can filter without parsing the
+    // message.
     const document = errors.length > 0
       ? {
         ...spec,
         info: {
           ...spec.info,
           "x-barwise-validation-errors": errors.map((e) => ({
-            severity: "error",
+            severity: e.severity,
+            ruleId: e.ruleId,
+            elementId: e.elementId,
             message: e.message,
           })),
         },

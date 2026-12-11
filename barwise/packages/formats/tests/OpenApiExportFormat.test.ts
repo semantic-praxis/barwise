@@ -109,7 +109,12 @@ describe("OpenApiExportFormat", () => {
       expect(spec.openapi).toBe("3.0.0");
       const errors = spec.info["x-barwise-validation-errors"];
       expect(errors).toEqual([
-        { severity: "error", message: expect.stringContaining("has no value for role") },
+        {
+          severity: "error",
+          ruleId: expect.any(String),
+          elementId: expect.any(String),
+          message: expect.stringContaining("has no value for role"),
+        },
       ]);
     });
 
