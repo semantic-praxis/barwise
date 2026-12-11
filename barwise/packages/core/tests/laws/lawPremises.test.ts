@@ -32,6 +32,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { withoutComments } from "../helpers/sourceText.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -41,6 +42,14 @@ const lawFiles = readdirSync(here)
   .sort();
 
 const sourceOf = (name: string): string => readFileSync(join(here, name), "utf-8");
+
+/**
+ * A draw from the generator, bound to a name: `const x = fc.sample(` at the
+ * start of a line of code. A bare `fc.sample(` also matched the doc comment
+ * in merge.law.test.ts that quotes the call, so a file whose real draw was
+ * renamed still passed (barwise-1000); the text is read without comments.
+ */
+const SAMPLE_DRAW = /^\s*(?:const|let)\s+\w+\s*=\s*fc\.sample\(/m;
 
 /** A `describe("coverage: ...")`, tolerant of how the call is wrapped. */
 const COVERAGE_DESCRIBE = /describe\(\s*"coverage:/;
@@ -71,10 +80,10 @@ describe("convention: every law file declares the premises its laws rest on", ()
   });
 
   it("draws every coverage block from the generator the laws use", () => {
-    const missing = lawFiles.filter((name) => !sourceOf(name).includes("fc.sample("));
+    const missing = lawFiles.filter((name) => !SAMPLE_DRAW.test(withoutComments(sourceOf(name))));
     expect(
       missing,
-      `no fc.sample(...) in: ${missing.join(", ")}`
+      `no draw bound as const|let x = fc.sample(...) in: ${missing.join(", ")}`
         + " -- a coverage block over fixtures counts shapes the laws never saw;"
         + " draw from the same arbitrary at the same seed",
     ).toEqual([]);
