@@ -21,7 +21,12 @@ import type { Role } from "../model/Role.js";
 import type { SubtypeFact } from "../model/SubtypeFact.js";
 import { compareCodeUnits } from "../util/compareCodeUnits.js";
 import type { ChangeDescription, RoleSummary } from "./changeDescription.js";
-import { constraintKey, type RoleKeys, valueConstraintKey } from "./constraintKey.js";
+import {
+  constraintKey,
+  type ObjectTypeKeys,
+  type RoleKeys,
+  valueConstraintKey,
+} from "./constraintKey.js";
 import {
   type DiffIdentity,
   diffIdentity,
@@ -497,6 +502,7 @@ function pairById<C extends Constraint>(
   holdersA: RoleHolders,
   holdersB: RoleHolders,
   pairing: ConstraintPairing,
+  roots?: SideRoots,
 ): Map<C, { readonly to: C; readonly changed: boolean; }> {
   const pairs = new Map<C, { readonly to: C; readonly changed: boolean; }>();
   if (pairing.matching !== "id-first") return pairs;
@@ -513,7 +519,10 @@ function pairById<C extends Constraint>(
     if (ca.id === undefined || pairing.repeatedA.has(ca.id)) continue;
     const cb = byIdB.get(existingPairId(ca.id));
     if (!cb) continue;
-    pairs.set(ca, { to: cb, changed: constraintKey(ca, pairA) !== constraintKey(cb, pairB) });
+    pairs.set(ca, {
+      to: cb,
+      changed: constraintKey(ca, pairA, roots?.a) !== constraintKey(cb, pairB, roots?.b),
+    });
   }
   return pairs;
 }
@@ -613,7 +622,21 @@ export function pairModelConstraints(
     existing,
     pairing.identity,
   );
-  return pairOneToOne(a, b, keysA, keysB, holders, pairing);
+  // A join path's root, by the object type the diff pairs it with.
+  const roots: SideRoots = {
+    a: (id) => pairing.identity.objectTypeKey(existing, id),
+    b: (id) => pairing.identity.objectTypeKey(incoming, id),
+  };
+  return pairOneToOne(a, b, keysA, keysB, holders, pairing, roots);
+}
+
+/**
+ * Each side's keys for a join path's root. Only the model's constraints
+ * hold a join path, so only `pairModelConstraints` passes them.
+ */
+interface SideRoots {
+  readonly a: ObjectTypeKeys;
+  readonly b: ObjectTypeKeys;
 }
 
 /** One of a fact type's own constraints matched, or not, between two models. */
@@ -659,11 +682,12 @@ function pairOneToOne<C extends Constraint>(
   keysB: RoleKeys,
   holders: { readonly existing: RoleHolders; readonly incoming: RoleHolders; },
   pairing: ConstraintPairing,
+  roots?: SideRoots,
 ): { readonly existing?: C; readonly incoming?: C; readonly modified: boolean; }[] {
   type Pair = { readonly existing?: C; readonly incoming?: C; readonly modified: boolean; };
   const pairOf = new Map<C, Pair>();
   const taken = new Set<C>();
-  const byId = pairById(a, b, keysA, keysB, holders.existing, holders.incoming, pairing);
+  const byId = pairById(a, b, keysA, keysB, holders.existing, holders.incoming, pairing, roots);
   for (const [ca, { to, changed }] of byId) {
     taken.add(to);
     pairOf.set(ca, { existing: ca, incoming: to, modified: changed });
@@ -671,14 +695,14 @@ function pairOneToOne<C extends Constraint>(
   const byKeyB = new Map<string, C[]>();
   for (const cb of b) {
     if (taken.has(cb)) continue;
-    const key = constraintKey(cb, keysB);
+    const key = constraintKey(cb, keysB, roots?.b);
     const list = byKeyB.get(key);
     if (list) list.push(cb);
     else byKeyB.set(key, [cb]);
   }
   for (const ca of a) {
     if (pairOf.has(ca)) continue;
-    const cb = byKeyB.get(constraintKey(ca, keysA))?.shift();
+    const cb = byKeyB.get(constraintKey(ca, keysA, roots?.a))?.shift();
     if (cb) taken.add(cb);
     pairOf.set(
       ca,

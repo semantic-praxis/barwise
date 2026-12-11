@@ -13,7 +13,9 @@
 import { describe, expect, it } from "vitest";
 import { stringify } from "yaml";
 import { diffModels } from "../../src/diff/ModelDiff.js";
+import type { Constraint } from "../../src/model/Constraint.js";
 import { OrmModel } from "../../src/model/OrmModel.js";
+import { remapIds } from "../../src/rename/remapIds.js";
 import { OrmYamlSerializer, writeDocument } from "../../src/serialization/OrmYamlSerializer.js";
 import { ModelBuilder } from "../helpers/ModelBuilder.js";
 import { loadNestedUnder } from "../helpers/nestedUnder.js";
@@ -1556,62 +1558,125 @@ describe("diffModels", () => {
     expect(delta!.changeDescriptions).toContain("derivation changed");
   });
 
-  it("detects a changed join constraint path", () => {
-    const make = (citizenExit: string) => {
-      const m = new OrmModel({ name: "Test" });
-      const person = m.addObjectType({
-        id: "ot-person",
-        name: "Person",
-        kind: "entity",
-        referenceMode: "person_id",
-      });
-      const country = m.addObjectType({
-        name: "Country",
-        kind: "entity",
-        referenceMode: "country_code",
-      });
+  /**
+   * Person, Country, and three fact types between them, all under ids
+   * starting `prefix`, so two calls with different prefixes state one
+   * model under unrelated ids. `join` builds the one join constraint
+   * from the roles of birth, citizenship and residence.
+   */
+  const joinModel = (
+    prefix: string,
+    join: (
+      root: string,
+      born: readonly [string, string],
+      citizen: readonly [string, string],
+      lives: readonly [string, string],
+    ) => Constraint,
+  ): OrmModel => {
+    const m = new OrmModel({ name: "Test" });
+    const person = m.addObjectType({
+      id: `${prefix}person`,
+      name: "Person",
+      kind: "entity",
+      referenceMode: "person_id",
+    });
+    const country = m.addObjectType({
+      id: `${prefix}country`,
+      name: "Country",
+      kind: "entity",
+      referenceMode: "country_code",
+    });
+    const binary = (name: string, reading: string): readonly [string, string] => {
+      const ids = [`${prefix}${name}-p`, `${prefix}${name}-c`] as const;
       m.addFactType({
-        name: "Person was born in Country",
+        id: `${prefix}${name}`,
+        name: `Person ${reading} Country`,
         roles: [
-          { name: "was born in", playerId: person.id, id: "pb-person" },
-          { name: "is birthplace of", playerId: country.id, id: "pb-country" },
+          { name: reading, playerId: person.id, id: ids[0] },
+          { name: `of ${name}`, playerId: country.id, id: ids[1] },
         ],
-        readings: ["{0} was born in {1}"],
+        readings: [`{0} ${reading} {1}`],
       });
-      m.addFactType({
-        id: "ft-citizen",
-        name: "Person is citizen of Country",
-        roles: [
-          { name: "is citizen of", playerId: person.id, id: "pc-person" },
-          { name: "has citizen", playerId: country.id, id: citizenExit },
-        ],
-        readings: ["{0} is citizen of {1}"],
-      });
-      m.addConstraint({
-        type: "join_equality",
-        operands: [
-          {
-            path: { root: person.id, steps: [{ entry: "pb-person", exit: "pb-country" }] },
-            projection: [0, 1],
-          },
-          {
-            path: { root: person.id, steps: [{ entry: "pc-person", exit: citizenExit }] },
-            projection: [0, 1],
-          },
-        ],
-      });
-      return m;
+      return ids;
     };
+    const born = binary("born", "was born in");
+    const citizen = binary("citizen", "is citizen of");
+    const lives = binary("lives", "lives in");
+    m.addConstraint(join(person.id, born, citizen, lives));
+    return m;
+  };
+  const through = (root: string, [entry, exit]: readonly [string, string]) => ({
+    path: { root, steps: [{ entry, exit }] },
+    projection: [0, 1],
+  });
 
-    const result = diffModels(make("pc-country"), make("pc-country-2"));
-    // A join constraint spans fact types, so it is the model's and has a
-    // delta of its own (WS3c). Built in code twice, it is named from its
-    // sentence both times, which reads the same, so the two pair by id and
-    // the changed path is one modification (iri-identity 6b).
+  it("detects a changed join constraint path", () => {
+    // The second operand moves from citizenship to residence. The
+    // constraint keeps its stated id, so the two pair by id and the
+    // changed path is one modification.
+    const make = (second: "citizen" | "lives") =>
+      joinModel("", (root, born, citizen, lives) => ({
+        id: "jc",
+        type: "join_equality",
+        operands: [through(root, born), through(root, second === "citizen" ? citizen : lives)],
+      }));
+    const result = diffModels(make("citizen"), make("lives"));
     const kinds = result.deltas.flatMap((d) =>
       d.elementType === "constraint" && d.constraintType === "join_equality" ? [d.kind] : []
     );
     expect(kinds).toEqual(["modified"]);
+  });
+
+  it("reads a join path's role that changed only its id as no change", () => {
+    // The citizenship fact type's second role keeps its position under a
+    // new id. Each model holds only its own id, so the pair joined by id
+    // reads the role by position, as for any other constraint kind.
+    const make = (renamed: boolean) => {
+      const m = joinModel("", (root, born, citizen) => ({
+        id: "jc",
+        type: "join_equality",
+        operands: [through(root, born), through(root, citizen)],
+      }));
+      return renamed ? remapIds(m, new Map([["citizen-c", "citizen-c-2"]])) : m;
+    };
+    const kinds = diffModels(make(false), make(true)).deltas.flatMap((d) =>
+      d.elementType === "constraint" && d.constraintType === "join_equality" ? [d.kind] : []
+    );
+    expect(kinds).toEqual(["unchanged"]);
+  });
+
+  /**
+   * barwise-bni, barwise-q8x: a join path's root and roles were keyed by
+   * the ids as written, so one join constraint stated under different ids
+   * read as removed and added. Every id differs between the two models
+   * here, the constraint's own included.
+   */
+  it.each<[string, Parameters<typeof joinModel>[1]]>([
+    ["join_subset", (root, born, citizen) => ({
+      type: "join_subset",
+      subset: through(root, born),
+      superset: through(root, citizen),
+    })],
+    ["join_equality", (root, born, citizen) => ({
+      type: "join_equality",
+      operands: [through(root, born), through(root, citizen)],
+    })],
+    ["join_exclusion", (root, born, citizen, lives) => ({
+      type: "join_exclusion",
+      operands: [through(root, citizen), through(root, lives)],
+    })],
+    ["join_ring", (root, born) => ({
+      type: "join_ring",
+      operand: through(root, born),
+      ringType: "irreflexive",
+    })],
+  ])("reads a %s stated under different ids as unchanged", (_kind, join) => {
+    const withIds = (prefix: string) =>
+      joinModel(prefix, (...args) => ({ ...join(...args), id: `${prefix}jc` }));
+    const changed = diffModels(withIds("a-"), withIds("b-")).deltas.filter((d) =>
+      d.kind !== "unchanged"
+    );
+    expect(changed.map((d) => `${d.kind} ${d.elementType}`)).toEqual([]);
   });
 });
 

@@ -1247,18 +1247,14 @@ export function reIdModel(model: OrmModel): OrmModel {
 export interface IdForm {
   readonly name: string;
   readonly pairOf: (existing: ModelPlan, incoming: ModelPlan) => readonly [OrmModel, OrmModel];
-  /** Whether the pair's ids differ, which is where the diff misreads a join path. */
-  readonly idsDiffer: boolean;
 }
 export const SHARING_IDS: IdForm = {
   name: "sharing ids",
   pairOf: (existing, incoming) => [buildModel(existing), buildModel(incoming)],
-  idsDiffer: false,
 };
 export const UNDER_DIFFERENT_IDS: IdForm = {
   name: "under different ids",
   pairOf: (existing, incoming) => [buildModel(existing), reIdModel(buildModel(incoming))],
-  idsDiffer: true,
 };
 export const THROUGH_PRIOR_IDS: IdForm = {
   name: "through prior ids",
@@ -1266,7 +1262,6 @@ export const THROUGH_PRIOR_IDS: IdForm = {
     replayInto40(buildModel(existing)),
     replayInto40(buildModel(withSomeRenamed(incoming))),
   ],
-  idsDiffer: true,
 };
 export const ID_FORMS: readonly IdForm[] = [SHARING_IDS, UNDER_DIFFERENT_IDS, THROUGH_PRIOR_IDS];
 
