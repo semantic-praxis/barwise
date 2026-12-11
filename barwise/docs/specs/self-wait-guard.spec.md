@@ -4,6 +4,7 @@ Status: Proposed
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-v1c
+Plan-reviewed: 2fff0a50 (code-review, pr-review)
 Touches: +barwise/scripts/hooks/self-wait-guard.mjs,
 +barwise/scripts/tests/self-wait-guard.test.mjs,
 barwise/scripts/tests/expected-counts.json,
