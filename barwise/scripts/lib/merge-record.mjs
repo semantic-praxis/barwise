@@ -319,13 +319,33 @@ const seconds = (iso, what) => {
   return Math.floor(ms / 1000);
 };
 
-/** A comment's verdict line, or null when its first line is not one. */
 /** Comment author_association values that carry write access. */
 const WRITERS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
+/** A comment's verdict line, or null when its first line is not one. */
 export function parseVerdict(body) {
   const m = VERDICT_LINE.exec(String(body ?? "").split("\n")[0].trim());
   return m ? { head: m[1].toLowerCase(), verdict: m[2].toLowerCase() } : null;
+}
+
+/**
+ * The verdict a comment gives on `head`, or null when it gives none: its
+ * first line is not a verdict line, it names another head, or its author
+ * has no write access (anyone can comment on a public repository; only a
+ * verdict from someone with write access speaks for the review a merge
+ * relied on).
+ *
+ * The one reading of "which comments count": this gate applies it after a
+ * merge and merge-guard applies it before one, so a verdict cannot pass one
+ * and not the other (barwise-7k4.dc7, where the guard took only a
+ * 40-character head and any author).
+ */
+export function verdictOn(comment, head) {
+  const v = parseVerdict(comment?.body);
+  return v && String(head).toLowerCase().startsWith(v.head)
+      && WRITERS.has(comment.author_association)
+    ? v.verdict
+    : null;
 }
 
 /**
@@ -366,11 +386,7 @@ export function judgeComments(merge, number, comments) {
   const add = (rule, why) => found.push({ rule, why });
   const where = number === undefined ? "its pull request" : `#${number}`;
 
-  // Anyone can comment on a public repository; only a verdict from someone
-  // with write access speaks for the review the merge relied on.
-  const named = parsed.filter((p) =>
-    p.v && head.startsWith(p.v.head) && WRITERS.has(p.c.author_association)
-  );
+  const named = parsed.filter((p) => verdictOn(p.c, head) !== null);
   const before = named.filter((p) => p.at <= mergedAt);
   if (before.length === 0) {
     add(

@@ -17,8 +17,12 @@
  *     leaves the choice to a default nobody verified;
  *   - it is not auto-merge, which merges whatever head arrives later and so
  *     cannot carry a pin;
- *   - a comment on the pull request reads `Review verdict on head <that
- *     sha>: **merge**.`, unless the merge message carries `Owner-directed:`.
+ *   - the latest verdict comment on that head reads `Review verdict on
+ *     head <that sha>: **merge**.`, unless the merge message carries
+ *     `Owner-directed:`. Which comments count (the line's grammar, a head
+ *     given as a 7 to 40 character prefix, an author with write access) is
+ *     check:merge-record's `verdictOn`, so the guard before a merge and the
+ *     gate after it read the same comments.
  *
  * Exit codes are Claude Code's hook contract: 2 blocks and hands stderr to
  * the agent. Unlike python-uv-guard, an unreadable API also blocks: the
@@ -27,11 +31,10 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { apiFields, flagValue, ghCalls, repoFromRemote, subcommand } from "../lib/gh-command.mjs";
+import { verdictOn } from "../lib/merge-record.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;
 const OWNER_DIRECTED = /^Owner-directed:/m;
-const VERDICT_LINE =
-  /^\*{0,2}Review verdict on head ([0-9a-f]{40})\*{0,2}: \*{0,2}(.+?)\*{0,2}\.$/i;
 
 function block(...reasons) {
   console.error(`merge-guard: refused.\n${reasons.map((r) => `  - ${r}`).join("\n")}`);
@@ -146,14 +149,13 @@ function verdictsFor(pr, sha) {
     `repos/${pr.owner}/${pr.repo}/issues/${pr.number}/comments`,
     "--paginate",
     "--jq",
-    '.[] | (.body // "" | split("\\n") | .[0]) | @json',
+    '.[] | {body: (.body // "" | split("\\n") | .[0]), author_association} | @json',
   ]);
   if (out === null) return null;
   try {
     return out.split("\n").filter(Boolean)
-      .map((l) => JSON.parse(l).trim().match(VERDICT_LINE))
-      .filter((m) => m && m[1].toLowerCase() === sha.toLowerCase())
-      .map((m) => m[2].toLowerCase());
+      .map((l) => verdictOn(JSON.parse(l), sha))
+      .filter((v) => v !== null);
   } catch {
     return null;
   }

@@ -83,7 +83,12 @@ run on which changes is a separate decision, owned by the root
   head, in a session that loads `.claude/settings.json`. A session that
   never loads project hooks or `steward` can still merge without the
   review, as #679 did before section 4b existed; the git half is what
-  sees it afterwards.
+  sees it afterwards. Since 2026-12-11 the hook and the API half count the
+  same comments, through one function (`verdictOn` in
+  `scripts/lib/merge-record.mjs`): a head given as a prefix of 7 or more
+  characters, one of the five verdicts, an author with write access.
+  Before, the hook took only a 40-character head and any author
+  (barwise-7k4.dc7).
 - Decision 2's pin holds only when the agent passes the SHA; GitHub then
   refuses a merge whose head has moved. The hook requires the pin; a
   moved head shows afterwards as `Reviewed-head` not equal to the second

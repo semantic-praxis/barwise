@@ -35,9 +35,16 @@ process.stdout.write(fs.existsSync(${JSON.stringify(COMMENTS)}) ? fs.readFileSyn
 );
 chmodSync(join(dir, "gh"), 0o755);
 
-/** What the API returns: the first line of each comment, as the hook's --jq prints it. */
-function comments(...firstLines) {
-  writeFileSync(COMMENTS, firstLines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+/**
+ * What the API returns, as the hook's --jq prints it: each comment's first
+ * line and its author's association. A string is a comment by the owner;
+ * an object names the association itself.
+ */
+function comments(...items) {
+  const rows = items.map((i) =>
+    typeof i === "string" ? { body: i, author_association: "OWNER" } : i
+  );
+  writeFileSync(COMMENTS, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
   writeFileSync(CALLS, "");
 }
 const verdict = (sha, v = "**merge**") => `Review verdict on head ${sha}: ${v}.`;
@@ -161,6 +168,28 @@ test("refuses a verdict that is not merge [adr:merge-delegation#pinned-merge]", 
     comments(verdict(SHA, v));
     refused(tool(), /latest verdict on that head is/);
   }
+});
+
+test("reads verdicts as check:merge-record reads them (barwise-7k4.dc7) [adr:merge-delegation#pinned-merge]", () => {
+  // A head given as a prefix of 7 or more characters names the pinned head.
+  comments(verdict(SHA.slice(0, 7)));
+  assert.equal(run(tool()).status, 0);
+  comments(verdict(SHA.slice(0, 6)));
+  refused(tool(), /no comment on o\/r#7 reads/);
+  // A verdict from someone without write access does not count, and does
+  // not override one that does.
+  comments({ body: verdict(SHA), author_association: "NONE" });
+  refused(tool(), /no comment on o\/r#7 reads/);
+  comments(verdict(SHA), {
+    body: verdict(SHA, "**do not merge**"),
+    author_association: "CONTRIBUTOR",
+  });
+  assert.equal(run(tool()).status, 0);
+  comments({ body: verdict(SHA), author_association: "COLLABORATOR" });
+  assert.equal(run(tool()).status, 0);
+  // A word outside the five verdicts is not a verdict line.
+  comments(verdict(SHA), verdict(SHA, "**lgtm**"));
+  assert.equal(run(tool()).status, 0);
 });
 
 test("a later non-merge verdict on the same head overrides an earlier merge [adr:merge-delegation#pinned-merge]", () => {
