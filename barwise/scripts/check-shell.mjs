@@ -22,12 +22,14 @@
  * `.claude/hooks/session-start.sh`, the one script CI never saw. The
  * count in the OK line is the tell; anchoring is the fix.
  *
- * Husky hooks are linted too, as `sh`. They are tracked shell scripts
- * with no extension and no shebang, so a `*.sh` glob misses them and
- * shellcheck cannot infer a dialect -- and husky v9 executes them with
- * `sh`, which makes a bashism a run-time failure in the hook that is
- * supposed to be catching failures. `.husky/_/` is husky's own generated
- * shim directory and is gitignored, so it never appears here.
+ * Git hooks are linted too, as `sh`: the scripts in `.husky/` and the
+ * stubs and runner in `.githooks/` (docs/specs/hooks-in-worktrees.spec.md).
+ * They are tracked shell files with no extension and no shebang, so a
+ * `*.sh` glob misses them and shellcheck cannot infer a dialect -- and
+ * `.githooks/run` executes the scripts with `sh`, which makes a bashism a
+ * run-time failure in the hook that is supposed to be catching failures.
+ * `.husky/_/` is the directory husky generated before the hooks moved to
+ * `.githooks/`; it is gitignored, so it never appears here.
  *
  * `.beads/hooks/` is vendored by the beads tracker and is not ours to
  * lint; it is the only exclusion.
@@ -53,15 +55,17 @@ if (probe.error) {
 // One listing, from the shared anchored helper -- see scripts/lib/
 // tracked.mjs for why this is not spelled `git ls-files` here. Partitioned
 // with a predicate rather than by pathspec: two globs (`.husky/*` and
-// `*/.husky/*`) would be needed to reach a husky directory at either
+// `*/.husky/*`) would be needed to reach a hook directory at either
 // depth, and git's wildmatch would then decide whether a file lands in
 // the list twice.
 const all = trackedFiles().filter((f) => !f.startsWith(".beads/hooks/"));
 
 const scripts = all.filter((f) => f.endsWith(".sh"));
-// A hook, not husky's generated `_/` shims -- those are gitignored, so
-// the exclusion is belt and braces against a repo that commits them.
-const hooks = all.filter((f) => /(^|\/)\.husky\/[^/]+$/.test(f) && !f.includes("/.husky/_/"));
+// A hook, not husky's old generated `_/` shims -- those are gitignored,
+// so the exclusion is belt and braces against a repo that commits them.
+const hooks = all.filter((f) =>
+  /(^|\/)\.(husky|githooks)\/[^/]+$/.test(f) && !f.includes("/.husky/_/")
+);
 
 if (scripts.length + hooks.length === 0) {
   console.log("check-shell: no tracked shell scripts.");
@@ -91,5 +95,5 @@ if (failed) {
   process.exit(1);
 }
 console.log(
-  `check-shell: ${scripts.length} script(s) and ${hooks.length} husky hook(s), no findings. OK`,
+  `check-shell: ${scripts.length} script(s) and ${hooks.length} git hook file(s), no findings. OK`,
 );

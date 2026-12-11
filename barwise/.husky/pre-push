@@ -51,6 +51,10 @@ fi
 
 cd barwise || exit 1
 
+# Only here, after the deletion-only exit above: pruning a branch needs
+# nothing installed (docs/specs/hooks-in-worktrees.spec.md).
+sh scripts/hooks/require-node-modules.sh pre-push || exit $?
+
 # Checked as CI will see it: a fresh worktree of the pushed commit, not this
 # working tree, which holds build output a CI checkout lacks and files the
 # push leaves behind (docs/specs/pushed-tree-verification.spec.md).
