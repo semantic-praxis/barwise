@@ -1,4 +1,3 @@
--- Constraint (not expressible in SQL DDL): Each Person either drives some Car or rides some Bus but not both.
 -- Constraint (not expressible in SQL DDL): If Person in Person purchases Ticket then Person in Person rides Bus.
 -- Table: person
 -- Source: Person (Person)
@@ -18,7 +17,8 @@ CREATE TABLE person (
   bus_number TEXT,
   PRIMARY KEY (person_id),
   FOREIGN KEY (vin) REFERENCES car (vin),
-  FOREIGN KEY (bus_number) REFERENCES bus (bus_number)
+  FOREIGN KEY (bus_number) REFERENCES bus (bus_number),
+  CHECK (CASE WHEN vin IS NULL THEN 0 ELSE 1 END + CASE WHEN bus_number IS NULL THEN 0 ELSE 1 END = 1)
 );
 
 -- Table: car
