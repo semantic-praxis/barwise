@@ -21,6 +21,17 @@ function textImporterNames(): string[] {
     });
 }
 
+/**
+ * Whether an import subcommand takes a directory, read from its first
+ * argument's description as its own help shows it: dbt's and the code
+ * languages' `<dir>` and sql's `<source>` ("file or directory") say
+ * so, and norma's `<file>` does not.
+ */
+function readsDirectory(command: Command | undefined): boolean {
+  const description = command?.registeredArguments[0]?.description ?? "";
+  return /\bdirectory\b/i.test(description);
+}
+
 /** Whether the source is a directory; a path that cannot be read is not. */
 function isDirectory(path: string): boolean {
   try {
@@ -82,14 +93,16 @@ export function addModelSubcommand(importCmd: Command): void {
           }
 
           // Before the source is read, so a directory gets this answer and
-          // not EISDIR. A directory format, or any format given a directory
-          // (sql reads one), is run by the subcommand of its name.
+          // not EISDIR. The advice names the subcommand of the format's name
+          // only when that subcommand says it takes a directory (dbt, sql,
+          // the code languages); norma's takes a file, and naming it for a
+          // directory sent the user to the same EISDIR.
           if (!format.parse || format.inputKind === "directory" || isDirectory(source)) {
             const directoryFormat = !format.parse || format.inputKind === "directory";
             const problem = directoryFormat
               ? `format "${opts.format}" reads a directory`
               : `${source} is a directory`;
-            const remedy = importCmd.commands.some((c) => c.name() === opts.format)
+            const remedy = readsDirectory(importCmd.commands.find((c) => c.name() === opts.format))
               ? `Use 'barwise import ${opts.format} <dir>'.`
               : directoryFormat
               ? "Use a directory-based import command instead."

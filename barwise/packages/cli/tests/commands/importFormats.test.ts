@@ -162,6 +162,27 @@ describe("barwise import model", () => {
     expect(result.stderr).toContain("Use 'barwise import sql <dir>'");
   });
 
+  it("asks for a file when the format's own subcommand takes a file (norma)", async () => {
+    // `import norma` reads a file, so pointing a directory at it only moved
+    // the EISDIR one command along.
+    const result = await runCli(["import", "model", dir, "--format", "norma"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("is a directory. Give it a file.");
+    expect(result.stderr).not.toContain("barwise import norma");
+  });
+
+  it("names only subcommands that, followed, do not fail on the directory", async () => {
+    for (const format of ["dbt", "sql"]) {
+      const project = join(dir, `follow-${format}`);
+      mkdirSync(project);
+      const advice = await runCli(["import", "model", project, "--format", format]);
+      expect(advice.stderr).toContain(`Use 'barwise import ${format} <dir>'`);
+
+      const followed = await runCli(["import", format, project]);
+      expect(followed.stderr).not.toMatch(/EISDIR|illegal operation on a directory/);
+    }
+  });
+
   it("asks for a file when a format with no directory subcommand is given a directory", async () => {
     const result = await runCli(["import", "model", dir, "--format", "ddl"]);
     expect(result.exitCode).toBe(1);
