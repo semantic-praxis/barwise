@@ -219,6 +219,9 @@ function mapValueConstraint(
   nc: NormaValueConstraint,
   factRoleIds: Set<string>,
 ): Constraint | undefined {
+  // A value constraint naming no value and no range restricts nothing the
+  // file says, so it maps to nothing, listed or not (barwise-vq7).
+  if (nc.values.length === 0 && (nc.ranges?.length ?? 0) === 0) return undefined;
   const roleId = nc.roleRefs.find((r) => factRoleIds.has(r));
   if (!roleId) return undefined;
   return {
