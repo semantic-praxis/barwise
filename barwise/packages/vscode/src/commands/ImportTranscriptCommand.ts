@@ -53,6 +53,28 @@ export class ImportTranscriptCommand {
       return;
     }
 
+    // The draft lands beside the transcript, and merges into a model
+    // already there. Read that model before any model call: a file that
+    // does not read as a model is the user's, so the import stops and
+    // leaves it alone, and finding that out after a paid extraction would
+    // throw the extraction away (barwise-akb; the CLI's barwise-v01).
+    const baseName = path.basename(
+      transcriptUri.fsPath,
+      path.extname(transcriptUri.fsPath),
+    );
+    const outputUri = vscode.Uri.file(
+      path.join(path.dirname(transcriptUri.fsPath), `${baseName}.orm.yaml`),
+    );
+    const existing = await readExistingTarget(outputUri);
+    if (existing.kind === "unreadable") {
+      vscode.window.showErrorMessage(
+        `${path.basename(outputUri.fsPath)} exists but is not a readable ORM model `
+          + `(${existing.reason}). It was left unchanged and nothing was extracted; `
+          + "move the file aside or fix it, then import again.",
+      );
+      return;
+    }
+
     // Step 2: Pick the LLM model.
     const config = vscode.workspace.getConfiguration("barwise");
     const provider = config.get<string>("llmProvider") ?? "copilot";
@@ -67,10 +89,6 @@ export class ImportTranscriptCommand {
     const { client, modelLabel } = selection;
 
     // Step 3: Ask for a model name.
-    const baseName = path.basename(
-      transcriptUri.fsPath,
-      path.extname(transcriptUri.fsPath),
-    );
     const modelName = await vscode.window.showInputBox({
       prompt: "Name for the extracted model",
       value: baseName,
@@ -100,15 +118,10 @@ export class ImportTranscriptCommand {
       return;
     }
 
-    // Step 5: Determine output path and check for existing model.
-    const outputDir = path.dirname(transcriptUri.fsPath);
-    const outputName = `${baseName}.orm.yaml`;
-    const outputUri = vscode.Uri.file(path.join(outputDir, outputName));
-
-    const finalModel = await this.resolveWithExisting(
-      outputUri,
-      result.model,
-    );
+    // Step 5: Merge into the existing model, if there is one.
+    const finalModel = existing.kind === "model"
+      ? await this.mergeIntoExisting(existing.model, result.model)
+      : result.model;
     if (!finalModel) return; // User cancelled during review.
 
     // Step 6: Serialize and annotate.
@@ -196,25 +209,14 @@ export class ImportTranscriptCommand {
   }
 
   /**
-   * If an .orm.yaml already exists at outputUri, diff the existing model
-   * against the incoming one and present a fact-by-fact review. Returns
-   * the final merged model, or the incoming model directly if no existing
-   * file was found. Returns undefined if the user cancels.
+   * Diff the existing model against the incoming one and present a
+   * fact-by-fact review. Returns the final merged model, or undefined if
+   * the user cancels.
    */
-  private async resolveWithExisting(
-    outputUri: vscode.Uri,
+  private async mergeIntoExisting(
+    existingModel: OrmModel,
     incomingModel: OrmModel,
   ): Promise<OrmModel | undefined> {
-    let existingModel: OrmModel;
-    try {
-      const bytes = await vscode.workspace.fs.readFile(outputUri);
-      const yaml = Buffer.from(bytes).toString("utf-8");
-      existingModel = serializer.deserialize(yaml);
-    } catch {
-      // File doesn't exist or isn't valid -- treat as fresh import.
-      return incomingModel;
-    }
-
     const diff = diffModels(existingModel, incomingModel, MERGE_DIFF_OPTIONS);
     if (!diff.hasChanges) {
       vscode.window.showInformationMessage(
@@ -375,6 +377,36 @@ export class ImportTranscriptCommand {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/** What sits where the draft will be written. */
+type ExistingTarget =
+  | { readonly kind: "absent"; }
+  | { readonly kind: "model"; readonly model: OrmModel; }
+  | { readonly kind: "unreadable"; readonly reason: string; };
+
+/**
+ * Read the import's target. Only a missing file counts as absent: any
+ * other read failure (a directory, a permission error) and any file that
+ * does not deserialize is unreadable, because the import would otherwise
+ * write over something it never looked at. Before barwise-akb a failed
+ * read of either kind was treated as a fresh import.
+ */
+export async function readExistingTarget(uri: vscode.Uri): Promise<ExistingTarget> {
+  let bytes: Uint8Array;
+  try {
+    bytes = await vscode.workspace.fs.readFile(uri);
+  } catch (err) {
+    // vscode.FileSystemError.FileNotFound carries this code; checked by
+    // value so the test's vscode mock need not reproduce the class.
+    if ((err as { code?: unknown; }).code === "FileNotFound") return { kind: "absent" };
+    return { kind: "unreadable", reason: (err as Error).message };
+  }
+  try {
+    return { kind: "model", model: serializer.deserialize(Buffer.from(bytes).toString("utf-8")) };
+  } catch (err) {
+    return { kind: "unreadable", reason: (err as Error).message };
+  }
+}
 
 function breakingIcon(level: BreakingLevel): string {
   switch (level) {
