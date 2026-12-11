@@ -611,13 +611,11 @@ describe("data type round-trip (barwise-ro8)", () => {
     },
   );
 
-  // NORMA-authored tags the writer never emits. The parser read these
-  // three, and the mapper had no entry for them, so they imported with no
-  // data type.
+  // NORMA-authored tags the writer never emits. The parser read these two,
+  // and the mapper had no entry for them, so they imported as "other".
   it.each([
     ["YesOrNoLogicalDataType", "boolean"],
     ["UnsignedTinyIntegerNumericDataType", "integer"],
-    ["RowIdOtherDataType", "auto_counter"],
   ])("imports a NORMA-authored %s as %s", (tag, name) => {
     const xml = `<?xml version="1.0" encoding="utf-8"?>
 <ormRoot:ORM2 xmlns:orm="http://schemas.neumont.edu/ORM/2006-04/ORMCore" xmlns:ormRoot="http://schemas.neumont.edu/ORM/2006-04/ORMRoot">
@@ -634,6 +632,28 @@ describe("data type round-trip (barwise-ro8)", () => {
 </ormRoot:ORM2>`;
     const model = mapUnderNormaIds(parseNormaXml(xml));
     expect(model.getObjectTypeByName("Subject")!.dataType?.name).toBe(name);
+  });
+
+  // NORMA lists UnspecifiedDataType in every file it writes, and an untyped
+  // value type refers to it. Reading every tag must not turn that into
+  // "other", which re-exports as text.
+  it("imports a NORMA value type of Unspecified type with no data type", () => {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<ormRoot:ORM2 xmlns:orm="http://schemas.neumont.edu/ORM/2006-04/ORMCore" xmlns:ormRoot="http://schemas.neumont.edu/ORM/2006-04/ORMRoot">
+  <orm:ORMModel id="_m1" Name="Tags">
+    <orm:Objects>
+      <orm:ValueType id="_vt" Name="Subject">
+        <orm:ConceptualDataType id="_cdt" ref="_dt" />
+      </orm:ValueType>
+    </orm:Objects>
+    <orm:DataTypes>
+      <orm:UnspecifiedDataType id="_dt" />
+      <orm:ObjectIdOtherDataType id="_dt2" />
+    </orm:DataTypes>
+  </orm:ORMModel>
+</ormRoot:ORM2>`;
+    const model = mapUnderNormaIds(parseNormaXml(xml));
+    expect(model.getObjectTypeByName("Subject")!.dataType).toBeUndefined();
   });
 
   // NORMA has no conceptual "other"; the writer stands it in as variable

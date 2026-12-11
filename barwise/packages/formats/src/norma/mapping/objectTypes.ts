@@ -139,7 +139,6 @@ const normaKindToConceptual: Record<string, ConceptualDataTypeName> = {
 
   // Row counter (NORMA-specific, treat as auto_counter)
   row_counter_numeric: "auto_counter",
-  row_id_other: "auto_counter",
 };
 
 /**
@@ -156,6 +155,11 @@ export function resolveDataType(
 
   const normaDt = dataTypeById.get(dataTypeRef);
   if (!normaDt) return undefined;
+
+  // NORMA writes its whole DataTypes list into every file, and a value
+  // type with no chosen type refers to UnspecifiedDataType. That is no
+  // data type, not "other", which would export as text.
+  if (normaDt.kind === "unspecified") return undefined;
 
   const conceptualName = normaKindToConceptual[normaDt.kind] ?? "other";
 

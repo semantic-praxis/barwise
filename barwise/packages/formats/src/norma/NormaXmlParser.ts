@@ -963,8 +963,8 @@ function parseJoinProjections(
  * "DataType". Every such tag is read, not a fixed list: the list this
  * replaced lacked UniqueIdentifierDataType and the raw-data tags, which
  * the writer emits, so a uuid or binary value type re-imported with no
- * data type (barwise-ro8). A kind the mapper does not know still resolves
- * to no data type, as before.
+ * data type (barwise-ro8). The mapper turns a kind it does not know into
+ * "other" and UnspecifiedDataType into no data type.
  */
 const DATA_TYPE_TAG = /^[A-Z][A-Za-z]*DataType$/;
 
