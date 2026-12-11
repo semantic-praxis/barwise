@@ -564,6 +564,9 @@ a change reading it made beyond its format, in the words `barwise
 migrate` prints: an `is_preferred` flag that identifies no entity type
 is dropped, and of two flags naming one entity only one stays preferred.
 A base already in the current format carries neither field.
+An incoming model in an older format is read the same way and left as
+it is; `incomingMigratedFrom` and `incomingMigrationNotes` say what
+reading it changed.
 
 An incoming model in format 2.0 that names elements it does not define
 and carries `is_preferred` flags is refused with an error, and nothing

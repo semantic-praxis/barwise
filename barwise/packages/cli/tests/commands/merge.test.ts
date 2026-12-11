@@ -7,11 +7,18 @@
  * prints.
  */
 import { CURRENT_ORM_VERSION } from "@barwise/core";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runCli } from "../workspace/run.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../fixtures");
@@ -193,13 +200,24 @@ model:
         - { id: u-e, type: internal_uniqueness, roles: [r-e], is_preferred: true }
 `;
 
-  it("refuses, naming the elements the flags need, and writes nothing", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "barwise-merge-n9n-"));
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "barwise-merge-n9n-"));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const files = (fragment: string) => {
     const basePath = join(dir, "base.orm.yaml");
     const fragmentPath = join(dir, "fragment.orm.yaml");
-    const out = join(dir, "out.orm.yaml");
     writeFileSync(basePath, base20);
-    writeFileSync(fragmentPath, fragment20);
+    writeFileSync(fragmentPath, fragment);
+    return { basePath, fragmentPath };
+  };
+
+  it("refuses, naming the elements the flags need, and writes nothing", async () => {
+    const { basePath, fragmentPath } = files(fragment20);
+    const out = join(dir, "out.orm.yaml");
     const result = await runCli(["merge", basePath, fragmentPath, "--output", out]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(fragmentPath);
@@ -208,14 +226,34 @@ model:
     expect(existsSync(out)).toBe(false);
   });
 
+  it("refuses in JSON too, with the reason on stdout", async () => {
+    const { basePath, fragmentPath } = files(fragment20);
+    const result = await runCli(["merge", basePath, fragmentPath, "--format", "json"]);
+    expect(result.exitCode).toBe(1);
+    const parsed = JSON.parse(result.stdout);
+    expect(parsed.valid).toBe(false);
+    expect(parsed.refused).toContain('"ot-c"');
+  });
+
   it("merges the same fragment once it carries no flag", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "barwise-merge-n9n-"));
-    const basePath = join(dir, "base.orm.yaml");
-    const fragmentPath = join(dir, "fragment.orm.yaml");
-    writeFileSync(basePath, base20);
-    writeFileSync(fragmentPath, fragment20.replace(", is_preferred: true", ""));
+    const { basePath, fragmentPath } = files(fragment20.replace(", is_preferred: true", ""));
     const result = await runCli(["merge", basePath, fragmentPath]);
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("Email");
+  });
+
+  it("names on stderr what reading an older base changed (barwise-pwn)", async () => {
+    // A flag on a uniqueness over the entity's own role identifies no
+    // entity, so reading the 2.0 base drops it.
+    const { basePath, fragmentPath } = files(fragment20.replace(", is_preferred: true", ""));
+    writeFileSync(
+      basePath,
+      base20.replace("roles: [r-nr], is_preferred: true", "roles: [r-c], is_preferred: true"),
+    );
+    const result = await runCli(["merge", basePath, fragmentPath]);
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toContain(
+      `Note: reading ${basePath} (2.0) dropped the is_preferred flag on constraint "u-nr"`,
+    );
   });
 });

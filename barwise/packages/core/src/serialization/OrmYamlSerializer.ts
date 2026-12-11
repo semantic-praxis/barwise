@@ -41,7 +41,12 @@ import { serializePopulation } from "./yaml/population.js";
 import { serializeSubtypeFact, serializeSubtypeFact40 } from "./yaml/subtype.js";
 
 export { DeserializationError } from "./deserializationError.js";
-export { describeMigrationNote, type MigrationNote, readDocument20 } from "./reader20.js";
+export {
+  describeMigrationNote,
+  type MigrationNote,
+  readDocument20,
+  unmergeableReason,
+} from "./reader20.js";
 
 /** A file read into the model, with the version it stated and its notes. */
 export interface MigrationResult {

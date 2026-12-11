@@ -156,13 +156,8 @@ describe("merge_models on two 3.x files with swapped positional ids (barwise-xv1
   });
 });
 
-describe("merge_models on a base file before 4.0 (barwise-pwn)", () => {
-  // The base is written back as 4.0. Reading a 2.0 file can change more
-  // than its format: a flag that identifies no entity is dropped, and of
-  // two flags naming one entity only one stays preferred. `barwise
-  // migrate` reports both; a merge that writes the same file has to as
-  // well, or the change lands on disk with nothing saying so.
-  const shop20 = `orm_version: "2.0"
+/** A 2.0 model whose read drops one flag and keeps one of two others. */
+const shop20 = `orm_version: "2.0"
 model:
   name: Shop
   object_types:
@@ -196,6 +191,13 @@ model:
       constraints:
         - { id: u-cn, type: internal_uniqueness, roles: [r-cn], is_preferred: true }
 `;
+
+describe("merge_models on a base file before 4.0 (barwise-pwn)", () => {
+  // The base is written back as 4.0. Reading a 2.0 file can change more
+  // than its format: a flag that identifies no entity is dropped, and of
+  // two flags naming one entity only one stays preferred. `barwise
+  // migrate` reports both; a merge that writes the same file has to as
+  // well, or the change lands on disk with nothing saying so.
   const incoming = `orm_version: "4.0"
 model:
   name: Shop
@@ -269,6 +271,13 @@ model:
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("names what reading a complete 2.0 incoming model changed, apart from the base's", () => {
+    const parsed = JSON.parse(executeMerge(base40, shop20).content[0]!.text);
+    expect(parsed).not.toHaveProperty("migratedFrom");
+    expect(parsed.incomingMigratedFrom).toBe("2.0");
+    expect(parsed.incomingMigrationNotes).toHaveLength(2);
   });
 
   it("merges the same fragment once it carries no flag", () => {

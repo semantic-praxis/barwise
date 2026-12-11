@@ -7,6 +7,7 @@ import {
   describeMigrationNote,
   type Diagnostic,
   OrmYamlSerializer,
+  unmergeableReason,
 } from "@barwise/core";
 import { diffModels, MERGE_DIFF_OPTIONS, mergeAndValidate } from "@barwise/core/diff";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -54,24 +55,26 @@ export function executeMerge(
   // land on disk with the merge, so the result names them (barwise-pwn).
   const read = serializer.migrate(readSource(base));
   const baseModel = read.model;
-  const migration = read.from === CURRENT_ORM_VERSION
-    ? {}
-    : { migratedFrom: read.from, migrationNotes: read.notes.map(describeMigrationNote) };
-  // The incoming fragment may reference types from the base model
-  // without redefining them.  Use lenient mode to skip player
-  // reference validation during deserialization.
+  // The incoming fragment may reference types from the base without
+  // redefining them, so it is read leniently. A 2.0 fragment read that way
+  // cannot place its is_preferred flags, and the merge is refused rather
+  // than written without them (barwise-n9n.f06).
   const incomingRead = serializer.migrate(readSource(incoming), { lenient: true });
-  // A 2.0 fragment's is_preferred flags cannot be placed without the
-  // players it leaves to the base, so reading it drops them; merging the
-  // rest would write the loss into the base. Refused, as `barwise merge`
-  // and `barwise migrate` refuse it (barwise-n9n.f06).
-  const unplaceable = incomingRead.notes.find((n) => n.kind === "flags-unplaceable");
-  if (unplaceable) {
-    throw new Error(
-      `The incoming model cannot be merged: ${describeMigrationNote(unplaceable)}. `
-        + `Or remove its is_preferred flags; the base says how its entity types are identified.`,
-    );
+  const refusal = unmergeableReason(incomingRead.notes);
+  if (refusal !== undefined) {
+    throw new Error(`The incoming model cannot be merged: ${refusal}.`);
   }
+  // The incoming side's notes change the merged model as much, so they
+  // are named too, apart from the base's.
+  const migration = {
+    ...(read.from === CURRENT_ORM_VERSION
+      ? {}
+      : { migratedFrom: read.from, migrationNotes: read.notes.map(describeMigrationNote) }),
+    ...(incomingRead.from === CURRENT_ORM_VERSION ? {} : {
+      incomingMigratedFrom: incomingRead.from,
+      incomingMigrationNotes: incomingRead.notes.map(describeMigrationNote),
+    }),
+  };
   const incomingModel = incomingRead.model;
 
   // Compute diff and accept additions/modifications, reject removals.

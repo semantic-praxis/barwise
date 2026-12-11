@@ -202,6 +202,7 @@ export {
   type MigrationResult,
   OrmYamlSerializer,
   readDocument20,
+  unmergeableReason,
   writeDocument,
   writeDocument40,
 } from "./serialization/OrmYamlSerializer.js";

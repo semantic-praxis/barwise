@@ -270,6 +270,11 @@ turns on the elements the fragment leaves out, so reading it cannot
 place the flag; merging the rest would drop it without a word.
 `barwise migrate` refuses the same file.
 
+When the base or the incoming file is in a format before the current
+one, each change reading it made beyond its format (a dropped or
+resolved `is_preferred` flag) is named on stderr as a `Note:` line, in
+the words `barwise migrate` prints.
+
 Options:
 
 - `--output <file>` -- write the merged model to a file instead of stdout
