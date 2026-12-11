@@ -1,6 +1,6 @@
 # The import and export guide states every registered format, and a test holds it there
 
-Status: Draft -- no workstream implemented
+Status: In progress -- Workstream 1 implemented; Workstreams 2 and 3 open
 
 Created: 2026-12-11
 Last-updated: 2026-12-11
