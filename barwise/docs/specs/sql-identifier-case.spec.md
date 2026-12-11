@@ -4,6 +4,7 @@ Status: Draft -- no workstream implemented
 Created: 2026-10-09
 Last-updated: 2026-12-11
 Tracking: barwise-yvx (and barwise-sl4, which workstream 1 closes)
+Plan-reviewed: f3a53c38 (code-review, pr-review)
 Touches: barwise/packages/formats/src/ddl/DdlImportFormat.ts,
 barwise/packages/formats/tests/compositeForeignKey.test.ts,
 barwise/packages/formats/tests/referenceInference.test.ts,
