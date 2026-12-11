@@ -2,7 +2,7 @@
 
 Status: Implemented (with this spec)
 Created: 2026-08-26
-Last-updated: 2026-09-06
+Last-updated: 2026-12-11
 Tracking: barwise-860, barwise-861 (filed because the authoring session's
 container had no `bd`)
 
@@ -176,6 +176,16 @@ check: every subcommand's output must pass it on the real file.
   edges leaves it empty, rather than leaving a stray `"dependencies":
   []`, to match how `create`/`update` never emit that key when there
   are no edges.
+- 2026-12-11: `update` says which of its flags replace. Every field
+  flag replaces the field; `--append-notes` adds a line to the notes
+  (barwise-1055, after `--notes` erased an issue's history), and
+  `--remove-depends-on ID[:TYPE]` takes an edge away (barwise-1042,
+  where a wrong edge cost an issue its id). Without a type it removes
+  every edge to ID but the parent link, which the child's id still
+  spells; `ID:parent-child` removes that one when meant. A flag given
+  twice, or a field flag with no value, is refused: the first silently
+  replaced an earlier `--depends-on`, the second would have written
+  `true` into the field. Tests: `scripts/tests/beads-update.test.mjs`.
 
 ## Non-goals
 

@@ -137,5 +137,48 @@ test("a flag given twice is refused, so a second --depends-on is not dropped", (
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /--depends-on given twice/);
     assert.equal("dependencies" in t.read("barwise-a1a"), false);
+    // A name Object.prototype carries is not a repeat (Object.hasOwn).
+    const proto = t.run("update", "barwise-a1a", "--constructor", "x");
+    assert.notEqual(proto.status, 0);
+    assert.match(proto.stderr, /unknown flag\(s\) --constructor/);
+  });
+});
+
+test("--remove-depends-on ID leaves the parent link; ID:TYPE removes only that type", () => {
+  const child = issue("barwise-a1a.x9z", {
+    dependencies: [
+      { issue_id: "barwise-a1a.x9z", depends_on_id: "barwise-a1a", type: "parent-child" },
+      { issue_id: "barwise-a1a.x9z", depends_on_id: "barwise-a1a", type: "related" },
+    ],
+  });
+  withTracker([issue("barwise-a1a"), child], (t) => {
+    const plain = t.run("update", "barwise-a1a.x9z", "--remove-depends-on", "barwise-a1a");
+    assert.equal(plain.status, 0, plain.stderr);
+    assert.deepEqual(t.read("barwise-a1a.x9z").dependencies.map((d) => d.type), ["parent-child"]);
+
+    const again = t.run("update", "barwise-a1a.x9z", "--remove-depends-on", "barwise-a1a:related");
+    assert.notEqual(again.status, 0);
+    assert.match(again.stderr, /has no related dependency on barwise-a1a/);
+
+    const parent = t.run(
+      "update",
+      "barwise-a1a.x9z",
+      "--remove-depends-on",
+      "barwise-a1a:parent-child",
+    );
+    assert.equal(parent.status, 0, parent.stderr);
+    assert.equal("dependencies" in t.read("barwise-a1a.x9z"), false);
+  });
+});
+
+test("a field flag with no value is refused, not written as true", () => {
+  withTracker([issue("barwise-a1a", { notes: "history" })], (t) => {
+    const r = t.run("update", "barwise-a1a", "--notes");
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /--notes needs a value/);
+    assert.equal(t.read("barwise-a1a").notes, "history");
+    const p = t.run("update", "barwise-a1a", "--priority");
+    assert.notEqual(p.status, 0);
+    assert.equal(t.read("barwise-a1a").priority, 2);
   });
 });

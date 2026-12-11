@@ -24,8 +24,9 @@
 //     [--allow-empty]   (update only: permit blanking a non-empty field)
 //   Every field flag on update REPLACES the field. --append-notes adds a
 //   line to the notes instead (barwise-1055). --depends-on adds one edge;
-//   --remove-depends-on takes away every edge from <id> to ID
-//   (barwise-1042).
+//   --remove-depends-on ID takes away every edge from <id> to ID but the
+//   parent link; ID:TYPE takes away only that type's edge, parent-child
+//   included (barwise-1042). A flag given twice is refused.
 //   node scripts/beads-crud.mjs close <id> [--reason "..."]
 //   node scripts/beads-crud.mjs delete <id> [--force]
 
@@ -100,7 +101,7 @@ function parseArgs(argv) {
       const key = a.slice(2);
       // A flag holds one value, so a repeat used to replace the first
       // silently: two --depends-on in one update kept only the second edge.
-      if (key in flags) fail(`--${key} given twice; each flag takes one value`);
+      if (Object.hasOwn(flags, key)) fail(`--${key} given twice; each flag takes one value`);
       const next = argv[i + 1];
       if (next === undefined || next.startsWith("--")) {
         flags[key] = true;
@@ -286,6 +287,9 @@ function cmdUpdate(positional, flags) {
   for (const [flag, field] of Object.entries(UPDATABLE_FIELDS)) {
     if (flags[flag] === undefined) continue;
     let value = flags[flag];
+    // A flag with no value parses as true: --notes alone would have written
+    // notes: true over the history, and --priority alone priority 1.
+    if (value === true) fail(`--${flag} needs a value`);
     if (field === "priority") {
       value = Number(value);
       if (!Number.isInteger(value) || value < 0 || value > 4) {
@@ -321,11 +325,20 @@ function cmdUpdate(positional, flags) {
 
   const touchedIds = [id];
   if (flags["remove-depends-on"] !== undefined) {
-    const target = flags["remove-depends-on"];
-    if (typeof target !== "string") fail("--remove-depends-on needs an issue id");
+    const spec = flags["remove-depends-on"];
+    if (typeof spec !== "string") fail("--remove-depends-on needs an issue id");
+    // ID removes every edge to ID but the parent link, which create
+    // --parent wrote and the child's id still spells; ID:TYPE removes the
+    // edges of that one type, parent-child included when named.
+    const typed = spec.includes(":");
+    const { id: target, type } = parseDependsOn(spec);
+    const goes = (d) =>
+      d.depends_on_id === target && (typed ? d.type === type : d.type !== "parent-child");
     const before = r.obj.dependencies ?? [];
-    const kept = before.filter((d) => d.depends_on_id !== target);
-    if (kept.length === before.length) fail(`${id} has no dependency on ${target}`);
+    const kept = before.filter((d) => !goes(d));
+    if (kept.length === before.length) {
+      fail(`${id} has no ${typed ? `${type} ` : ""}dependency on ${target}`);
+    }
     // An issue with no edges carries no dependencies key, as create writes it.
     if (kept.length > 0) r.obj.dependencies = kept;
     else delete r.obj.dependencies;
