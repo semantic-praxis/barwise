@@ -17,6 +17,7 @@ import {
   mapEqualityConstraint,
   mapExclusionConstraint,
   mapJoinRing,
+  mapNormaConstraint,
   mapSubsetConstraint,
   mapValueComparisonConstraint,
   withModality,
@@ -31,6 +32,10 @@ export function runConstraintPasses(ctx: NormaMappingContext): void {
   // simple mandatory constraints from the top-level that weren't applied
   // as part of a fact type's internalConstraintRefs.
   addSimpleMandatoryConstraints(ctx);
+
+  // Internal uniqueness and frequency constraints declared at model level
+  // that no fact's InternalConstraints lists.
+  addUnreferencedInternalConstraints(ctx);
 
   // External uniqueness constraints span multiple fact types and are never
   // listed in any fact type's InternalConstraints section. Process them
@@ -85,6 +90,33 @@ function addSimpleMandatoryConstraints(ctx: NormaMappingContext): void {
         addUnlessHeld(ctx, ft, nc, { type: "mandatory", roleId: roleRef });
       }
     }
+  }
+}
+
+/**
+ * Attach the internal uniqueness and frequency constraints a file declares
+ * at model level without listing them in any fact's InternalConstraints.
+ *
+ * The constraint element names its own roles, so the fact type is the one
+ * holding all of them, exactly as the mandatory pass above finds it. Only
+ * the per-fact reference used to attach these, so a file without it lost
+ * every one, with exit 0 and no warning, while the mandatory on the same
+ * role survived (barwise-nm4). A constraint whose roles no single fact type
+ * holds is still dropped, and still without a warning: the importer has no
+ * path from here to ImportResult.warnings.
+ */
+function addUnreferencedInternalConstraints(ctx: NormaMappingContext): void {
+  const { doc, model, processedRefs } = ctx;
+  for (const nc of doc.constraints) {
+    const internal = (nc.type === "uniqueness" && nc.isInternal) || nc.type === "frequency";
+    if (!internal || processedRefs.has(nc.id) || nc.roleRefs.length === 0) continue;
+    const holds = (roles: readonly { id: string; }[]) =>
+      nc.roleRefs.every((ref) => roles.some((r) => r.id === ref));
+    const nft = doc.factTypes.find((f) => holds(f.roles));
+    const ft = model.factTypes.find((f) => holds(f.roles));
+    if (!nft || !ft) continue;
+    const mapped = mapNormaConstraint(nc, nft, false);
+    if (mapped) addUnlessHeld(ctx, ft, nc, mapped);
   }
 }
 
@@ -273,16 +305,17 @@ function addUnlessHeld(
   mapped: Constraint,
 ): void {
   const candidate = withModality(nc, mapped);
+  // A duplicate an entity names as its identifier, or that NORMA marks
+  // IsPreferred, stays, as phase 1 spares one: dropping it would drop the
+  // identifier with it. That holds for an internal uniqueness too, which
+  // reaches here when no fact lists it (barwise-nm4).
+  const identifies = ctx.namedIdentifiers.has(nc.id)
+    || (nc.type === "uniqueness" && nc.isPreferred);
   if (isExternalConstraint(candidate)) {
-    // A duplicate an entity names as its identifier, or that NORMA marks
-    // IsPreferred, stays, as the internal pass spares one: dropping it
-    // would drop the identifier with it.
-    const identifies = ctx.namedIdentifiers.has(nc.id)
-      || (nc.type === "uniqueness" && nc.isPreferred);
     if (!identifies && holdsSame(ctx.model.constraints, candidate)) return;
     ctx.model.addConstraint({ ...candidate, id: ctx.constraintIds.claim(nc) });
   } else {
-    if (holdsSame(ft.internalConstraints, candidate)) return;
+    if (!identifies && holdsSame(ft.internalConstraints, candidate)) return;
     ft.addConstraint({ ...candidate, id: ctx.constraintIds.claim(nc) });
   }
 }
