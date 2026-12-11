@@ -156,18 +156,23 @@ export function createFactTypes(ctx: DbtMapperContext): void {
       // decision 17); the constraints are stated over the ids it gives them.
       const ft = ctx.model.addFactType({
         name: factName,
+        // The source's role first, as the DDL importer orders a reference,
+        // so the name, the first reading and the role order agree. The
+        // target's role used to come first, and the unqualified reading
+        // "{0} has {1}" said "Customer has SalesOrder" under the name
+        // "SalesOrder has Customer" (barwise-ozl).
         roles: [
-          { name: "has", playerId: targetEntityId },
-          { name: "is of", playerId: entityId },
+          { name: "has", playerId: entityId },
+          { name: "is of", playerId: targetEntityId },
         ],
-        // A qualified relationship reads source-first ("Leg has origin
-        // Port"). The unqualified one keeps its existing readings so no
-        // import that worked before moves (spec R3).
         readings: qualifier
-          ? [`{1} has ${qualifier} {0}`, `{0} is ${qualifier} of {1}`]
+          ? [`{0} has ${qualifier} {1}`, `{1} is ${qualifier} of {0}`]
           : [`{0} has {1}`, `{1} is of {0}`],
-      }, { constraintsOver: ([role1Id, role2Id]) => relationshipConstraints(role1Id!, role2Id!) });
-      const role1Id = ft.roles[0]!.id;
+      }, {
+        constraintsOver: ([sourceRoleId, targetRoleId]) =>
+          relationshipConstraints(targetRoleId!, sourceRoleId!),
+      });
+      const role1Id = ft.roles[1]!.id;
 
       // The key column keeps its identifier's role, as DDL step 3b reads the
       // key; a column of two references stands for neither, as DDL refuses
