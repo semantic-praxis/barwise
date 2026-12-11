@@ -56,7 +56,9 @@ export function registerRenameTool(server: McpServer): void {
       // The write-back is deliberate, as for merge_models: MCP is an
       // editing surface. An agent reads this description, not MCP.md.
       description: "Rename an object type, a fact type, or a role (name it with factType "
-        + "plus role or rolePosition). Every id is kept; the element's definition and the "
+        + "plus role or rolePosition). The element takes the id its new name gives, and every "
+        + "id that embeds it follows (a fact type's roles, populations and instances); a "
+        + "minted id, such as a constraint's, is kept. The element's definition and the "
         + "reference mode of an entity keyed by a renamed value type follow it. Given a "
         + ".orm-project.yaml source and a domain, the rename also follows into shadows in "
         + "other domains and both sides of mapping files. Given a file, the changed files "

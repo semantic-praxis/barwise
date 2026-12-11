@@ -562,7 +562,10 @@ base as inline YAML to get the result without a write. The CLI's
 ### rename_element
 
 Rename an object type, a fact type or a role, in a model or across a
-project. Every id is kept. The element's definition, when the term is its
+project. The element takes the id its new name gives, and every id that
+embeds it follows (a fact type's roles, populations and instances, and,
+through a project, each shadow's id in the other domains); a minted id,
+such as a constraint's, is kept. The element's definition, when the term is its
 alone, and the reference mode of each entity keyed by a renamed value type
 follow the rename; free text is left as written. Given a project, the
 rename also follows an owned object type into its shadows in other domains,

@@ -510,7 +510,7 @@
           "orm",
           "rename"
         ],
-        "modelDescription": "Rename an object type, a fact type, or a role (name the role with factType plus role or rolePosition). Every id is kept; the element's definition and the reference mode of an entity keyed by a renamed value type follow it. Given a .orm-project.yaml source and a domain, the rename also follows into shadows in other domains and both sides of mapping files. A file source is written back (writtenTo in the result) unless check is true; comments in rewritten files are lost. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
+        "modelDescription": "Rename an object type, a fact type, or a role (name the role with factType plus role or rolePosition). The element takes the id its new name gives, and every id that embeds it follows (a fact type's roles, populations and instances); a minted id, such as a constraint's, is kept. The element's definition and the reference mode of an entity keyed by a renamed value type follow it. Given a .orm-project.yaml source and a domain, the rename also follows into shadows in other domains and both sides of mapping files. A file source is written back (writtenTo in the result) unless check is true; comments in rewritten files are lost. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
         "inputSchema": {
           "type": "object",
           "properties": {
