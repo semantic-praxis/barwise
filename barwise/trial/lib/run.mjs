@@ -39,6 +39,7 @@ import {
   bundlesPresent,
   generatedDir,
   generationInputs,
+  gradedAgainst,
   listCustomerDirs,
   resultsPath,
   SCALE,
@@ -248,8 +249,11 @@ async function offline(customers, tier, sprints, opts) {
       );
       process.exit(2);
     }
+    // What this customer's rows are graded against, so the gate can tell
+    // whether they still describe the inputs on disk (barwise-e0q).
+    const graded = gradedAgainst(customer.dir, tier);
     const record = (r) => {
-      const row = { customer: customer.id, tier, ...r };
+      const row = { customer: customer.id, tier, ...r, graded };
       fresh.push(row);
       const tag = row.status === "pass"
         ? "PASS"
