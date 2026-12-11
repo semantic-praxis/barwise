@@ -247,7 +247,7 @@ as `bootRegistration.test.ts` does.
   `packages/cli/CLAUDE.md` states the three exit codes and the
   subprocess exception that `bootRegistration.test.ts`,
   `releaseBundle.test.ts` and the entry case share.
-- Not changed here, filed instead: an uncaught error in a command still
+- Not changed here, filed as barwise-mtk: an uncaught error in a command still
   exits 1 through Node, and `import batch` exits 1 for a missing
   directory or one with no transcripts. Both are refusals on a command
   where 1 is a finding, and both are action-level, which Scope leaves out.
