@@ -30,6 +30,16 @@ describe("layoutVerbalizations", () => {
     ).toBe("Constraints across fact types\n  For each Order, at most one of these holds");
   });
 
+  it("keeps an object type's cardinality flush left after the last fact type", () => {
+    expect(
+      layoutVerbalizations([
+        row("fact_type", "Order has Total"),
+        row("constraint", "Each Order has at most one Total"),
+        { ...row("constraint", "There are at most 5 Order"), factTypeIds: [] },
+      ]),
+    ).toBe("Order has Total\n  Each Order has at most one Total\nThere are at most 5 Order");
+  });
+
   it("keeps a constraint flush left when no heading came before it", () => {
     expect(layoutVerbalizations([row("constraint", "Each A is a B")])).toBe("Each A is a B");
   });

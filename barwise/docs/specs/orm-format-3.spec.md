@@ -797,7 +797,7 @@ Implementation notes (2026-10-19):
     export's comment for an inexpressible constraint changes with it.
   - The new `section` category is the heading row, following the "Open
     questions" precedent. It comes after object cardinality and before
-    subtypes. `formatVerbalizations` indents the rows under it, and the
+    subtypes. `layoutVerbalizations` (core) indents the rows under it, and the
     VS Code verbalize command prints it as a heading.
   - `verbalizeAll` and `verbalizeFactType` read `constraintsTouching`.
     The CLI's three JSON projections share one `verbalizationRow`, so
