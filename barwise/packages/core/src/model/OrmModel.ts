@@ -587,10 +587,17 @@ export class OrmModel implements ConstraintModel {
     return [...this._preferredIdentifiers];
   }
 
-  /** Clear every reference to a constraint that is gone. */
+  /**
+   * Clear every reference to a constraint that is gone. Called after the
+   * removal released its ids, so an id another constraint still holds (a
+   * repeat, which `structural/duplicate-constraint-id` reports) keeps the
+   * identifier that names it (barwise-wcg.39l).
+   */
   private dropPreferredIdentifiersTo(constraintIds: ReadonlySet<string>): void {
     for (const [entityId, constraintId] of this._preferredIdentifiers) {
-      if (constraintIds.has(constraintId)) this._preferredIdentifiers.delete(entityId);
+      if (!constraintIds.has(constraintId)) continue;
+      if (this._ids.kindsHolding(constraintId).includes("constraint")) continue;
+      this._preferredIdentifiers.delete(entityId);
     }
   }
 
@@ -639,11 +646,13 @@ export class OrmModel implements ConstraintModel {
 
   /**
    * Remove a constraint across fact types by identity, as merge and the
-   * fact type removal below need.
+   * fact type removal below need. One the model does not hold (a stale
+   * copy) removes nothing, so it clears no preferred identifier either.
    */
   removeConstraint(constraint: ExternalConstraint): void {
     const i = this._constraints.indexOf(constraint);
-    if (i >= 0) this.dropConstraintAt(i);
+    if (i < 0) return;
+    this.dropConstraintAt(i);
     if (constraint.id !== undefined) this.dropPreferredIdentifiersTo(new Set([constraint.id]));
   }
 
