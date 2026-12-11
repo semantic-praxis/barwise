@@ -11,7 +11,7 @@ import {
 import { diffModels, MERGE_DIFF_OPTIONS, mergeAndValidate } from "@barwise/core/diff";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { writeFileSync } from "node:fs";
-import { readSource, resolveSource, type SourceInput, sourcePath } from "../workspace/resolve.js";
+import { readSource, type SourceInput, sourcePath } from "../workspace/resolve.js";
 import { sourceInputSchema } from "../workspace/sourceSchema.js";
 
 const serializer = new OrmYamlSerializer();
@@ -60,7 +60,19 @@ export function executeMerge(
   // The incoming fragment may reference types from the base model
   // without redefining them.  Use lenient mode to skip player
   // reference validation during deserialization.
-  const incomingModel = resolveSource(incoming, { lenient: true });
+  const incomingRead = serializer.migrate(readSource(incoming), { lenient: true });
+  // A 2.0 fragment's is_preferred flags cannot be placed without the
+  // players it leaves to the base, so reading it drops them; merging the
+  // rest would write the loss into the base. Refused, as `barwise merge`
+  // and `barwise migrate` refuse it (barwise-n9n.f06).
+  const unplaceable = incomingRead.notes.find((n) => n.kind === "flags-unplaceable");
+  if (unplaceable) {
+    throw new Error(
+      `The incoming model cannot be merged: ${describeMigrationNote(unplaceable)}. `
+        + `Or remove its is_preferred flags; the base says how its entity types are identified.`,
+    );
+  }
+  const incomingModel = incomingRead.model;
 
   // Compute diff and accept additions/modifications, reject removals.
   const diff = diffModels(baseModel, incomingModel, MERGE_DIFF_OPTIONS);

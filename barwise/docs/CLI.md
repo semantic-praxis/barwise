@@ -263,6 +263,13 @@ only, so a new element of the same shape as one in the base (a
 `Supplier` beside a `Vendor`) is added beside it rather than folded
 into it, which `barwise diff` would report as a possible rename.
 
+An incoming file in format 2.0 that names elements it does not define
+(a fragment that leaves its players to the base) and carries
+`is_preferred` flags is refused, exit 1. Whom such a flag identifies
+turns on the elements the fragment leaves out, so reading it cannot
+place the flag; merging the rest would drop it without a word.
+`barwise migrate` refuses the same file.
+
 Options:
 
 - `--output <file>` -- write the merged model to a file instead of stdout

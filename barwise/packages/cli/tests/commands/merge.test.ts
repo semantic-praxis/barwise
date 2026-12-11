@@ -155,3 +155,67 @@ model:
     expect(result.stdout).toBe("");
   });
 });
+
+describe("barwise merge with a 2.0 fragment that carries is_preferred flags (barwise-n9n.f06)", () => {
+  // A 2.0 flag names a uniqueness, and whom it identifies turns on the
+  // players, which a fragment leaves to the base. Read leniently, the
+  // fragment cannot place it, so the flag was dropped and the merge
+  // exited 0. barwise migrate refuses the same file; so does merge now.
+  const base20 = `orm_version: "2.0"
+model:
+  name: Shop
+  object_types:
+    - { id: ot-c, name: Customer, kind: entity, reference_mode: nr }
+    - { id: ot-nr, name: CustomerNr, kind: value }
+  fact_types:
+    - id: ft-nr
+      name: Customer has CustomerNr
+      roles:
+        - { id: r-c, player: ot-c, role_name: has }
+        - { id: r-nr, player: ot-nr, role_name: is of }
+      readings: ["{0} has {1}"]
+      constraints:
+        - { id: u-nr, type: internal_uniqueness, roles: [r-nr], is_preferred: true }
+`;
+  const fragment20 = `orm_version: "2.0"
+model:
+  name: Shop
+  object_types:
+    - { id: ot-e, name: Email, kind: value }
+  fact_types:
+    - id: ft-e
+      name: Customer has Email
+      roles:
+        - { id: r-ce, player: ot-c, role_name: has }
+        - { id: r-e, player: ot-e, role_name: is of }
+      readings: ["{0} has {1}"]
+      constraints:
+        - { id: u-e, type: internal_uniqueness, roles: [r-e], is_preferred: true }
+`;
+
+  it("refuses, naming the elements the flags need, and writes nothing", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "barwise-merge-n9n-"));
+    const basePath = join(dir, "base.orm.yaml");
+    const fragmentPath = join(dir, "fragment.orm.yaml");
+    const out = join(dir, "out.orm.yaml");
+    writeFileSync(basePath, base20);
+    writeFileSync(fragmentPath, fragment20);
+    const result = await runCli(["merge", basePath, fragmentPath, "--output", out]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(fragmentPath);
+    expect(result.stderr).toContain('"ot-c"');
+    expect(result.stderr).toContain("is_preferred");
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("merges the same fragment once it carries no flag", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "barwise-merge-n9n-"));
+    const basePath = join(dir, "base.orm.yaml");
+    const fragmentPath = join(dir, "fragment.orm.yaml");
+    writeFileSync(basePath, base20);
+    writeFileSync(fragmentPath, fragment20.replace(", is_preferred: true", ""));
+    const result = await runCli(["merge", basePath, fragmentPath]);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain("Email");
+  });
+});

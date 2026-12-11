@@ -235,3 +235,47 @@ model:
     expect(parsed).not.toHaveProperty("migrationNotes");
   });
 });
+
+describe("merge_models with a 2.0 fragment that carries is_preferred flags (barwise-n9n.f06)", () => {
+  const fragment20 = `orm_version: "2.0"
+model:
+  name: Shop
+  object_types:
+    - { id: ot-x, name: Extra, kind: value }
+  fact_types:
+    - id: ft-x
+      name: Customer has Extra
+      roles:
+        - { id: r-cx, player: ot-c, role_name: has }
+        - { id: r-x, player: ot-x, role_name: is of }
+      readings: ["{0} has {1}"]
+      constraints:
+        - { id: u-x, type: internal_uniqueness, roles: [r-x], is_preferred: true }
+`;
+  const base40 = `orm_version: "4.0"
+model:
+  name: Shop
+  object_types:
+    - { id: ot-c, name: Customer, kind: value }
+`;
+
+  it("refuses, naming the elements the flags need, and leaves the base as it was", () => {
+    const dir = mkdtempSync(join(tmpdir(), "barwise-mcp-merge-n9n-"));
+    try {
+      const base = join(dir, "shop.orm.yaml");
+      writeFileSync(base, base40);
+      expect(() => executeMerge(base, fragment20)).toThrow(/"ot-c".*is_preferred/);
+      expect(readFileSync(base, "utf-8")).toBe(base40);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("merges the same fragment once it carries no flag", () => {
+    const merged = JSON.parse(
+      executeMerge(base40, fragment20.replace(", is_preferred: true", "")).content[0]!.text,
+    );
+    expect(merged.hasChanges).toBe(true);
+    expect(merged.yaml).toContain("Extra");
+  });
+});

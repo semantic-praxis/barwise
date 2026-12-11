@@ -565,6 +565,12 @@ migrate` prints: an `is_preferred` flag that identifies no entity type
 is dropped, and of two flags naming one entity only one stays preferred.
 A base already in the current format carries neither field.
 
+An incoming model in format 2.0 that names elements it does not define
+and carries `is_preferred` flags is refused with an error, and nothing
+is written: reading such a fragment cannot place its flags, and merging
+the rest would drop them. `barwise merge` and `barwise migrate`
+refuse it too.
+
 ---
 
 ### rename_element

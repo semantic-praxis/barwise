@@ -15,10 +15,10 @@
  * `--output` is how you ask for a file.
  */
 
-import { OrmYamlSerializer } from "@barwise/core";
+import { describeMigrationNote, OrmYamlSerializer } from "@barwise/core";
 import { diffModels, MERGE_DIFF_OPTIONS, mergeAndValidate } from "@barwise/core/diff";
 import type { Command } from "commander";
-import { loadModel, writeOutput } from "../workspace/io.js";
+import { loadModel, readModel, writeOutput } from "../workspace/io.js";
 
 const serializer = new OrmYamlSerializer();
 
@@ -40,7 +40,21 @@ export function registerMergeCommand(program: Command): void {
           const baseModel = loadModel(base);
           // The incoming model may reference base types without
           // redefining them, the same allowance the MCP tool makes.
-          const incomingModel = loadModel(incoming, { lenient: true });
+          const read = readModel(incoming, { lenient: true });
+          // A 2.0 fragment's is_preferred flags cannot be placed without the
+          // players it leaves to the base, so reading it drops them. Merging
+          // what is left would lose them with exit 0; refuse, as
+          // `barwise migrate` refuses the same file (barwise-n9n.f06).
+          const unplaceable = read.notes.find((n) => n.kind === "flags-unplaceable");
+          if (unplaceable) {
+            process.stderr.write(
+              `Error: ${incoming} cannot be merged: ${describeMigrationNote(unplaceable)}. `
+                + `Or remove its is_preferred flags; the base says how its entity types are identified.\n`,
+            );
+            process.exitCode = 1;
+            return;
+          }
+          const incomingModel = read.model;
           const diff = diffModels(baseModel, incomingModel, MERGE_DIFF_OPTIONS);
 
           if (!diff.hasChanges) {
