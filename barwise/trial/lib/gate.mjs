@@ -155,10 +155,16 @@ export function runGate({
   // The runner refuses to grade stale inputs and leaves the previous rows in
   // place, so rows that no longer describe what is on disk are a refusal,
   // not a pass (barwise-e0q).
-  const stale = staleness(results, tier);
+  // An uncaught throw here would exit 1, the code for a finding.
+  let stale;
+  try {
+    stale = staleness(results, tier);
+  } catch (err) {
+    stale = `checking them failed: ${err instanceof Error ? err.message : String(err)}`;
+  }
   if (stale) {
     console.error(
-      `trial gate: cannot judge the ${tier} results: ${stale}. Run trial:offline (after trial:generate or a bundle rebuild, if the runner asks).`,
+      `trial gate: cannot judge the ${tier} results: ${stale}. Regenerate or rebuild if the runner asks, then run trial:offline over every customer and sprint.`,
     );
     return 2;
   }

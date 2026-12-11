@@ -267,9 +267,10 @@ export function staleResults(rows, tier) {
   if (bundles.length) return `${relative(BARWISE_DIR, bundles[0].bundle)} ${bundles[0].why}`;
   return staleRows(rows, (id) => {
     const [dir, ...more] = listCustomerDirs(id);
-    if (!dir || more.length) {
-      return `the results hold rows for customer ${id}, which has no package`;
+    if (!dir) {
+      return `the results hold rows for customer ${id}, which has no package; restore it, or delete the results file`;
     }
+    if (more.length) return `customer ${id} matches more than one package directory`;
     const manifest = join(generatedDir(dir, tier), "manifest.json");
     if (!existsSync(manifest)) return `customer ${id} has no generated ${tier} tier`;
     const generated = staleGenerated(dir, tier);

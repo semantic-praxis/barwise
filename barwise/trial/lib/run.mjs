@@ -230,14 +230,8 @@ async function offline(customers, tier, sprints, opts) {
   const runs = plannedSprints(sprints);
   const path = resultsPath(tier);
   const prior = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : { tier, results: [] };
-  // Rows of a customer whose package is gone can never be re-run, so they
-  // could only go stale; the gate refuses over them (staleResults).
-  const known = new Set(
-    listCustomerDirs().map((d) => d.slice(d.lastIndexOf("/") + 1).split("-")[0]),
-  );
   const kept = prior.results.filter((r) =>
-    known.has(r.customer)
-    && (!customers.some((c) => c.id === r.customer) || !runs.has(r.sprint))
+    !customers.some((c) => c.id === r.customer) || !runs.has(r.sprint)
   );
   const fresh = [];
   for (const customer of customers) {

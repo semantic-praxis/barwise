@@ -5,10 +5,12 @@
  * that read them printed "0 new, 0 stale -> PASS" over inputs nobody graded.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { runGate } from "../lib/gate.mjs";
 import { staleRows } from "../lib/paths.mjs";
 
@@ -60,6 +62,54 @@ test("a customer that cannot be judged at all refuses with its own reason", () =
     staleRows([row("C03", { generated: "gen-2", bundles: "bun-2" }), row("C09", {})], current),
     "customer C09 has no generated small tier",
   );
+});
+
+/** Runs the gate in process over planted rows; returns its exit code and stderr. */
+function gateIn(rows, staleness) {
+  const dir = mkdtempSync(join(tmpdir(), "barwise-gate-stale-"));
+  const errors = [];
+  const error = console.error;
+  console.error = (...a) => errors.push(a.join(" "));
+  try {
+    const resultsFile = join(dir, "results.json");
+    const baselinePath = join(dir, "trial-baseline.json");
+    writeFileSync(resultsFile, JSON.stringify({ results: rows }));
+    const code = runGate({ resultsFile, baselinePath, write: true, staleness });
+    return { code, stderr: errors.join("\n"), wrote: existsSync(baselinePath) };
+  } finally {
+    console.error = error;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a staleness check that throws is a refusal, not a finding", () => {
+  const r = gateIn([row("C03", {})], () => {
+    throw new Error("Unexpected end of JSON input");
+  });
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /checking them failed: Unexpected end of JSON input/);
+  assert.equal(r.wrote, false);
+});
+
+test("the gate run as a command checks staleness for real, and refuses planted rows", () => {
+  // Planted rows under a tier of their own: whatever the state of the
+  // bundles and generated tiers on this machine, nothing graded them.
+  const tier = `gate-stale-${process.pid}`;
+  const results = fileURLToPath(new URL(`../results/${tier}.json`, import.meta.url));
+  mkdirSync(join(results, ".."), { recursive: true });
+  try {
+    writeFileSync(results, JSON.stringify({ results: [row("C01")] }));
+    const r = spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL("../lib/gate.mjs", import.meta.url)), "--tier", tier],
+      { encoding: "utf8" },
+    );
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, new RegExp(`cannot judge the ${tier} results`));
+    assert.doesNotMatch(r.stdout, /-> PASS/);
+  } finally {
+    rmSync(results, { force: true });
+  }
 });
 
 test("the gate exits 2 over stale rows, naming why, and writes nothing", () => {
