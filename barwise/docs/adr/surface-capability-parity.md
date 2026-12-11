@@ -99,8 +99,7 @@ Consequences below).
   partial one: VS Code's Import and Export pickers offer only some
   registered formats (barwise-i22).
 - Rows record reach, not behaviour (barwise-1fr). Known divergences
-  under `none` rows: MCP `validate_model` skips the CLI's cross-domain
-  project rules (barwise-0wa.qh3), only `barwise export` records lineage
+  under `none` rows: only `barwise export` records lineage
   (barwise-ace), and VS Code's transcript tool reads a file path as
   transcript text (barwise-0wa.pte).
 - User docs carry only a name map, not a second matrix. A

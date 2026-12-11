@@ -1,0 +1,12 @@
+format_version: "1.0"
+project:
+  name: "MCP Test Project With A Mapping To No Domain"
+
+  domains:
+    - path: "./domains/crm.orm.yaml"
+      context: "crm"
+    - path: "./domains/billing.orm.yaml"
+      context: "billing"
+
+  mappings:
+    - path: "./mappings/crm-nowhere.map.yaml"
