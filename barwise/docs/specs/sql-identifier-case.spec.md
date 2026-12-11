@@ -93,6 +93,8 @@ Out of scope:
 | `DdlImportFormat.ts` `parse`, the column step (`fk.columns.includes(...)`)      | exact                | WS1: respelled (fixes sl4)      |
 | `DdlImportFormat.ts` `compositeReading`, `foreignKeysOfKey`                     | exact                | WS1: respelled                  |
 | `DdlImportFormat.ts` `createForeignKeyFactType`, `createColumnFactType`         | exact                | WS1: respelled                  |
+| `DdlImportFormat.ts` `createKeyIdentifier`, `guessedRelationship`               | exact                | WS1: respelled                  |
+| `DdlImportFormat.ts` `parse`, the composite-key cycle walk                      | exact                | WS1: respelled                  |
 | `DdlImportFormat.ts` `buildRelationship`, annotation role columns               | exact                | WS1: respelled, see below       |
 | `DdlImportFormat.ts` `parse`, `sameColumns(identifiedBy, primaryKey)`           | exact                | WS1: respelled, see below       |
 | `DdlImportFormat.ts` `parse`, a supertype link's columns in the key             | exact                | WS1: respelled, see below       |
