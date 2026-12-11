@@ -2,7 +2,7 @@
  * validate_model tool: validates an ORM model and returns diagnostics.
  */
 
-import { type Diagnostic, type OrmModel, ValidationEngine } from "@barwise/core";
+import { type Diagnostic, projectRules, ValidationEngine } from "@barwise/core";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { resolveModels, type SourceInput } from "../workspace/resolve.js";
@@ -15,8 +15,9 @@ export function registerValidateTool(server: McpServer): void {
       title: "Validate ORM Model",
       description: "Validate an ORM 2 model from a YAML string or file path. "
         + "Returns structured diagnostics (errors and warnings). Given a "
-        + ".orm-project.yaml manifest, validates every domain (or one chosen "
-        + "with `domain`).",
+        + ".orm-project.yaml manifest, validates every domain and the "
+        + "project's cross-domain rules (mappings, contexts, products), or one "
+        + "domain chosen with `domain`.",
       inputSchema: {
         source: sourceInputSchema(
           "File path to .orm.yaml, .orm-project.yaml, or inline YAML content",
@@ -41,18 +42,33 @@ export function executeValidate(
   // this tool's whole job and a loader throw pre-empts it. The JSON
   // Schema check still runs at parse time; only reference resolution
   // moves to `ValidationEngine`, which reports it (barwise-977).
-  const { resolved, problems } = resolveModels(source, domain, { lenient: true });
+  const { resolved, problems, project } = resolveModels(source, domain, { lenient: true });
 
   const blocks = resolved.map(({ context, model }) => {
-    const result = validateOne(model);
+    const result = summarize(new ValidationEngine().validate(model));
     return context ? { domain: context, ...result } : result;
   });
 
-  // Preserve the single-model output byte-for-byte: a plain model resolves
-  // to one unlabelled block with no project warnings.
-  const payload = blocks.length === 1
-    ? blocks[0]
-    : { domains: blocks, valid: blocks.every((b) => b.valid) };
+  // A whole project also gets the cross-domain rules the CLI runs: a
+  // mapping to a context that is not a domain, a product over a missing
+  // one. They were never run here, so a project the CLI failed passed
+  // (barwise-0wa.qh3). Its answer is always the `domains` form, so the
+  // project rules have one place whatever the number of domains.
+  // Preserve the single-model output byte-for-byte: a plain model, or one
+  // chosen domain, resolves to one block with no project rules.
+  let payload;
+  if (project) {
+    const rules = summarize(projectRules(project));
+    payload = {
+      domains: blocks,
+      project: rules,
+      valid: rules.valid && blocks.every((b) => b.valid),
+    };
+  } else {
+    payload = blocks.length === 1
+      ? blocks[0]
+      : { domains: blocks, valid: blocks.every((b) => b.valid) };
+  }
 
   const body = problems.length > 0 ? { ...payload, warnings: problems } : payload;
 
@@ -61,16 +77,13 @@ export function executeValidate(
   };
 }
 
-function validateOne(model: OrmModel): {
+function summarize(diagnostics: readonly Diagnostic[]): {
   valid: boolean;
   errorCount: number;
   warningCount: number;
   errors: ReturnType<typeof formatDiagnostic>[];
   warnings: ReturnType<typeof formatDiagnostic>[];
 } {
-  const engine = new ValidationEngine();
-  const diagnostics = engine.validate(model);
-
   const errors = diagnostics.filter((d: Diagnostic) => d.severity === "error");
   const warnings = diagnostics.filter((d: Diagnostic) => d.severity === "warning");
 

@@ -72,6 +72,35 @@ describe("validate_model tool", () => {
         "billing",
       ]);
       expect(parsed.valid).toBe(true);
+      expect(parsed.project).toMatchObject({ valid: true, errorCount: 0 });
+    });
+
+    it("runs the project's cross-domain rules, as barwise validate does", () => {
+      // A mapping to a context that is no domain: the CLI reports it and
+      // exits 1; this tool validated each domain and called the project
+      // valid (barwise-0wa.qh3).
+      const result = executeValidate(`${fixtures}/project/unmapped-context.orm-project.yaml`);
+      const parsed = JSON.parse(result.content[0]!.text);
+      expect(parsed.domains.every((d: { valid: boolean; }) => d.valid)).toBe(true);
+      expect(parsed.project.valid).toBe(false);
+      expect(parsed.project.errors).toEqual([
+        expect.objectContaining({
+          ruleId: "project/mapping-target-context-missing",
+          message: expect.stringContaining(`target context "nowhere"`),
+        }),
+      ]);
+      expect(parsed.valid).toBe(false);
+    });
+
+    it("leaves the project rules out when one domain is chosen", () => {
+      const result = executeValidate(
+        `${fixtures}/project/unmapped-context.orm-project.yaml`,
+        "crm",
+      );
+      const parsed = JSON.parse(result.content[0]!.text);
+      expect(parsed.domain).toBe("crm");
+      expect(parsed.project).toBeUndefined();
+      expect(parsed.valid).toBe(true);
     });
 
     it("validates a single domain when domain is given", () => {
@@ -98,7 +127,7 @@ describe("validate_model tool", () => {
       const parsed = JSON.parse(result.content[0]!.text);
 
       expect(parsed.valid).toBe(false);
-      expect(parsed.errors.map((e: { ruleId: string; }) => e.ruleId))
+      expect(parsed.domains[0].errors.map((e: { ruleId: string; }) => e.ruleId))
         .toContain("population/dangling-fact-type");
       expect(parsed.warnings ?? []).not.toContainEqual(
         expect.stringContaining("does not exist in the model"),
@@ -109,7 +138,9 @@ describe("validate_model tool", () => {
       const broken = `${fixtures}/project/broken.orm-project.yaml`;
       const result = executeValidate(broken);
       const parsed = JSON.parse(result.content[0]!.text);
-      expect(parsed.domains).toBeUndefined();
+      // A whole project answers in the `domains` form however many load,
+      // so its project rules have one place (barwise-0wa.qh3).
+      expect(parsed.domains).toHaveLength(1);
       expect(parsed.valid).toBe(true);
       expect(parsed.warnings).toBeDefined();
       expect(parsed.warnings[0]).toContain("ghost");
