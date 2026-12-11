@@ -66,12 +66,18 @@
  *                  command ALREADY FAILS unmutated (CAUGHT is read from
  *                  the exit status, so a red command reports CAUGHT for
  *                  every mutation -- barwise-1019), or, with
- *                  --expect-exit N other than 2, the command exited 2
+ *                  --expect-exit N other than 2, the command exited 2,
+ *                  or the mutated file no longer PARSES (JavaScript,
+ *                  TypeScript, JSON or YAML) where the original did: the
+ *                  command then fails on the syntax error before any test
+ *                  runs, which reads as CAUGHT whatever the tests check
+ *                  (barwise-iyi)
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { basename, extname, isAbsolute, join, resolve } from "node:path";
 import { REPO_ROOT } from "./lib/tracked.mjs";
 
 const REFUSED = 2;
@@ -155,6 +161,76 @@ if (flags.new === flags.old) {
 const mutated = original.split(flags.old).join(flags.new);
 if (mutated === original) {
   refuse("the replacement leaves the file byte-identical; nothing to run");
+}
+
+/**
+ * The parse errors `text` has as the kind of file `path` names, or null
+ * for a kind this script does not parse.
+ *
+ * A mutant that breaks the syntax fails the command before any test
+ * looks at it: vitest's transform, `node` loading the module, or the
+ * model reader throws, and the exit status is the same 1 a failing
+ * assertion gives. CAUGHT would then be a false kill (barwise-iyi). Only
+ * syntax is checked, which is all vitest's transform and `node` check;
+ * a type error is left alone, because a command that type-checks is
+ * entitled to report it as its catch.
+ *
+ * The parsers are the workspace's own devDependencies, loaded from this
+ * script's directory so the caller's cwd does not change which copy.
+ */
+const SCRIPT_KINDS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
+function parseErrors(path, text) {
+  const ext = extname(path).toLowerCase();
+  const load = createRequire(import.meta.url);
+  if (SCRIPT_KINDS.has(ext)) {
+    const ts = load("typescript");
+    const { diagnostics } = ts.transpileModule(text, {
+      fileName: basename(path),
+      reportDiagnostics: true,
+      compilerOptions: { target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.Preserve },
+    });
+    return diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, " "));
+  }
+  if (ext === ".json") {
+    try {
+      JSON.parse(text);
+      return [];
+    } catch (err) {
+      return [err instanceof Error ? err.message : String(err)];
+    }
+  }
+  if (ext === ".yaml" || ext === ".yml") {
+    const { parseAllDocuments } = load("yaml");
+    return parseAllDocuments(text).flatMap((doc) => doc.errors.map((e) => e.message));
+  }
+  return null;
+}
+
+let parse = [];
+try {
+  // Only a file that parses unmutated is judged: one the parser already
+  // objects to (a tsconfig with comments, read as JSON) cannot say which
+  // errors the mutation added, since the messages carry positions.
+  const originalErrors = parseErrors(target, original);
+  if (originalErrors !== null && originalErrors.length === 0) {
+    parse = parseErrors(target, mutated);
+  }
+} catch (err) {
+  refuse(
+    `could not check that the mutated ${flags.file} still parses: ${
+      err instanceof Error ? err.message : String(err)
+    }\n`
+      + `  Run npm ci from barwise/ so its parsers are installed. Nothing was written.`,
+  );
+}
+if (parse.length > 0) {
+  refuse(
+    `the mutation leaves ${flags.file} unparsable:\n`
+      + parse.slice(0, 3).map((m) => `    ${m}\n`).join("")
+      + `  The command would fail on the syntax before any test ran, which reads\n`
+      + `  as CAUGHT whatever the tests check. Choose a mutation that still parses.\n`
+      + `  Nothing was written.`,
+  );
 }
 
 const backupDir = flags["backup-dir"]

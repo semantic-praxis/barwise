@@ -351,6 +351,15 @@ built rather than from the brief.
   The target was untracked at the time, which is the case the
   instrument this replaces could not have reported.
 
+- **A mutant that does not parse is refused (2026-12-11, barwise-iyi).**
+  A syntax error fails the command before any test reads the file, with
+  the same exit 1 a failing assertion gives, so CAUGHT was a false kill.
+  Before writing anything, the helper parses the original and the mutated
+  text as JavaScript or TypeScript (the TypeScript parser), JSON or YAML,
+  by extension, and refuses when the original parses and the mutant does
+  not. Only syntax is checked; a type error stays a reading, since a
+  command that type-checks may claim it.
+
 - **WS3 is unchanged and still ungrounded.** Nothing in WS1 measured
   how many mutations are worth pinning permanently, so the Open
   decision stands as written.

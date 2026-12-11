@@ -1249,6 +1249,90 @@ test("mutate refuses a command that already fails WITHOUT the mutation [adr:gate
   }
 });
 
+test("mutate refuses a mutation that leaves the file unparsable (barwise-iyi) [adr:gate-refusal-contract#readers-keep-third]", () => {
+  // A syntax error fails the command before any test looks at the file:
+  // the loader throws and exits 1, the code a failing assertion gives, so
+  // CAUGHT would be a false kill. The command here fails on ANY change, the
+  // way a suite fails on a module it cannot load, so only the refusal keeps
+  // these readings from being CAUGHT.
+  const dir = mutateRepo({ subject: "value = GOOD\n" });
+  try {
+    const cases = [
+      ["subject.mjs", "export const value = 1;\n", "= 1;", "= ;"],
+      ["subject.ts", "export const value: number = 1;\n", "number = 1;", "number = (1;"],
+      ["subject.json", '{ "value": 1 }\n', '"value": 1', '"value": '],
+      ["subject.yaml", "value: [1, 2]\n", "[1, 2]", "[1, 2"],
+    ];
+    for (const [file, text, old, next] of cases) {
+      writeFileSync(join(dir, file), text);
+      writeFileSync(
+        join(dir, "same.mjs"),
+        `import { readFileSync } from "node:fs";\n`
+          + `process.exit(readFileSync(${JSON.stringify(file)}, "utf8") === ${
+            JSON.stringify(text)
+          } ? 0 : 1);\n`,
+      );
+      const r = mutate(dir, [
+        "--file",
+        file,
+        "--old",
+        old,
+        "--new",
+        next,
+        "--",
+        process.execPath,
+        "same.mjs",
+      ]);
+      assert.equal(
+        r.status,
+        2,
+        `${file}: expected refusal (2), got ${r.status}:\n${r.stdout}${r.stderr}`,
+      );
+      assert.match(r.stderr, /leaves subject\.\w+ unparsable/, file);
+      assert.doesNotMatch(r.stdout, /CAUGHT/, file);
+      assert.equal(readFileSync(join(dir, file), "utf8"), text, `${file} was written`);
+    }
+
+    // A mutation that still parses is read as before, and so is a file the
+    // parser already rejects unmutated (JSON with a comment), and a kind of
+    // file that is not parsed at all.
+    const readings = [
+      ["subject.ts", "export const value: number = 1;\n", "= 1;", "= 2;"],
+      ["subject.json", '// note\n{ "value": 1 }\n', '"value": 1', '"value": '],
+      ["subject.txt", "value = GOOD\n", "GOOD", "(("],
+    ];
+    for (const [file, text, old, next] of readings) {
+      writeFileSync(join(dir, file), text);
+      writeFileSync(
+        join(dir, "same.mjs"),
+        `import { readFileSync } from "node:fs";\n`
+          + `process.exit(readFileSync(${JSON.stringify(file)}, "utf8") === ${
+            JSON.stringify(text)
+          } ? 0 : 1);\n`,
+      );
+      const r = mutate(dir, [
+        "--file",
+        file,
+        "--old",
+        old,
+        "--new",
+        next,
+        "--",
+        process.execPath,
+        "same.mjs",
+      ]);
+      assert.equal(
+        r.status,
+        0,
+        `${file}: expected CAUGHT, got ${r.status}:\n${r.stdout}${r.stderr}`,
+      );
+      assert.match(r.stdout, /CAUGHT/, file);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("mutate refuses a run whose command was KILLED rather than exiting", async () => {
   // The reading this protects is `mutate ... && echo verified`. The
   // status line used to be `run.status === null ? 1`, so a ctrl-c or a
