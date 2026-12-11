@@ -264,6 +264,15 @@ function applyConstraintRouting(
       continue;
     }
 
+    // A foreign key deferred past a cycle is marked as an inline one is.
+    if (
+      !currentTable && profile.foreignKey === "informational"
+      && /^ALTER TABLE .+ ADD FOREIGN KEY \(/.test(line)
+    ) {
+      out.push(markInformational(line, profile.informationalSuffix, informationalComment));
+      continue;
+    }
+
     if (currentTable) {
       if (profile.primaryKey === "informational" && /^\s{2}PRIMARY KEY \(/.test(line)) {
         out.push(markInformational(line, profile.informationalSuffix, informationalComment));
@@ -310,9 +319,11 @@ function applyConstraintRouting(
  */
 function markInformational(line: string, suffix: string, comment: string): string {
   const trimmed = line.trimEnd();
-  const hasComma = trimmed.endsWith(",");
-  const base = hasComma ? trimmed.slice(0, -1) : trimmed;
-  const marked = `${base}${suffix}${hasComma ? "," : ""}`;
+  // A clause in a table body may end in a comma; an ALTER TABLE ends in a
+  // semicolon. The suffix goes before either, the comment after.
+  const end = /[,;]$/.test(trimmed) ? trimmed.slice(-1) : "";
+  const base = end ? trimmed.slice(0, -1) : trimmed;
+  const marked = `${base}${suffix}${end}`;
   return suffix === "" ? `${marked} -- ${comment}` : marked;
 }
 
