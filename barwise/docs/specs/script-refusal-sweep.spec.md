@@ -6,7 +6,15 @@ Last-updated: 2026-12-11
 Tracking: barwise-1049
 Touches: barwise/scripts/mutate.mjs,
 barwise/scripts/tests/gates-contract.test.mjs,
-barwise/scripts/tests/expected-counts.json
+barwise/scripts/tests/expected-counts.json,
++barwise/scripts/audit-refusals.mjs,
++barwise/scripts/tests/audit-refusals.test.mjs,
++barwise/refusal-mutants-baseline.json,
+barwise/package.json,
+package.json,
+barwise/scripts/lib/ci-gates.mjs,
+barwise/scripts/lib/changed-class.mjs,
+.github/workflows/ci.yml
 
 In one sentence: a sweep finds every refusal site in `barwise/scripts`
 by pattern, neutralizes each one through `mutate.mjs` with an
@@ -36,30 +44,47 @@ the Nth occurrence, once.
 
 ## Scope
 
-- **Sites.** In `barwise/scripts/*.mjs` and `barwise/scripts/lib/*.mjs`,
-  every `throw new Error(`, every call `refuse(` (not its definition,
-  and not a method such as `x.refuse(`), and every `process.exit(2)`.
-  Counted on 2026-12-11: 362 sites in 66 files. Tests, hooks and
-  `optimizer/` are out of scope.
-- **Neutralization.** `throw new Error(` becomes `void new Error(`, and
-  `refuse(` and `process.exit(2)`'s `process.exit(` become `[].push(`.
-  Each keeps the call's arguments, so a multi-line call with a trailing
-  comma still parses, and each does nothing. (`void (a, b,)`, the
-  pilot's form, does not parse.)
+- **Sites.** The sweep shall treat as a site, in `barwise/scripts/*.mjs`
+  and `barwise/scripts/lib/*.mjs`, every `throw new Error(`; every call
+  `refuse(` that is not its definition (`function refuse(`) and not a
+  method (`x.refuse(`); every `process.exit(2)`; and every
+  `process.exit(NAME)` where the same file declares `const NAME = 2`
+  (`REFUSED`, `EXIT_MALFORMED`), which takes in `mutate.mjs`'s own
+  restore and baseline refusals. Text inside comments is not a site.
+  Tests, hooks and `optimizer/` are out of scope. The literal forms
+  counted 362 sites in 66 files on 2026-12-11; WS2 states the final
+  count.
+- **Anchor.** The sweep shall anchor each site on its whole line,
+  newline before and after (`"\n" + line + "\n"`), so an indented line
+  never matches inside a more deeply indented one, and shall compute
+  `--count` and `--occurrence` by the same substring count `mutate.mjs`
+  uses on that anchor. The site and the occurrence `mutate.mjs` changes
+  are then the same text by construction, and a test pins it.
+- **Neutralization.** Within the anchor, `throw new Error(` becomes
+  `void new Error(`, and `refuse(` and `process.exit(` become
+  `[].push(`. Each keeps the call's arguments, so a multi-line call
+  with a trailing comma still parses, and each does nothing. (`void (a,
+  b,)`, the pilot's form, does not parse.)
 - **Which tests run.** A test file can reach a site when it names the
   site's file (its basename without `.mjs`) or names a script that
   imports that file, directly or through other imports. Derived from the
-  source each run, never listed by hand. A site no test file can reach
-  is a survivor with the reason "no test names it".
+  source each run, never listed by hand. When no test file can reach a
+  site, the sweep shall report it as a survivor with the reason "no test
+  names it". The files run one at a time through `scriptTestEnv`, those
+  that name the site's own file first, each with a per-test timeout, and
+  the run stops at the first failing file.
 - **Readings.** Per site, `mutate.mjs`'s own three: CAUGHT (exit 0),
-  SURVIVED (exit 1), NOT MEASURABLE (exit 2, with its message). The
-  tests run file by file, each through `scriptTestEnv`, and stop at the
-  first failing file, so a caught site costs only the files up to the
-  one that catches it.
-- When `mutate.mjs` refuses a site (the tests already fail unmutated, or
-  the restore does not verify), the sweep shall report that site as NOT
-  MEASURABLE with the refusal's text, and shall exit 2 at the end, since
-  the run did not answer for every site.
+  SURVIVED (exit 1), NOT MEASURABLE (exit 2, with its message). A test
+  that times out has failed, so a mutant that makes a script hang reads
+  CAUGHT; the hang is a change the suite saw.
+- When `mutate.mjs` refuses a site, the sweep shall report it NOT
+  MEASURABLE with the refusal's text, and exit 2 at the end, since the
+  run did not answer for every site. Exit 2 takes precedence over a
+  finding (`docs/adr/gate-refusal-contract.md`).
+- After each site, the sweep shall check that `git status --porcelain`
+  is what it was before the site, and stop with exit 2 if not: a
+  neutralized refusal can let a script write files `mutate.mjs` does
+  not watch.
 
 ## Target architecture
 
@@ -69,88 +94,112 @@ the Nth occurrence, once.
 `--old`. `--count` still asserts the total: with `--occurrence`, the
 anchor must occur exactly `--count` times (default 1, as now) and `N`
 must be at most `--count`. So a caller that read the file, counted 7
-identical `refuse(` lines and asked for the 5th is refused if the file
-now holds 6 or 8, which is the guard the anchor count already gives.
-Everything else -- the baseline run, the backup, the SHA-256 restore,
-the exit codes -- is unchanged.
+identical anchors and asked for the 5th is refused if the file now holds
+6 or 8, the guard the anchor count already gives. Everything else -- the
+baseline run, the backup, the SHA-256 restore, the exit codes -- is
+unchanged.
 
 ### `scripts/audit-refusals.mjs`
 
-`npm run audit:refusals`, the third `audit:*` ratchet beside
-`audit:duplication` and `audit:rubric`:
+`npm run audit:refusals`, a ratchet beside `audit:duplication`,
+`audit:rubric`, `audit:specs` and `audit:corrections`:
 
-- `--check` (default): sweep the sites in scope, compare the survivors
-  with `refusal-mutants-baseline.json`, exit 1 on a survivor not in the
-  baseline or a baseline row whose site is now caught or gone, exit 2
-  when any site was NOT MEASURABLE.
+- `--check` (default): sweep the sites in scope and compare the
+  survivors with `refusal-mutants-baseline.json`. Exit 1 on a survivor
+  not in the baseline, or on a baseline row whose site was measured and
+  is now caught or gone. A row whose site was NOT MEASURABLE this run is
+  neither, and the run exits 2.
 - `--write`: record the survivors through `lib/baseline-merge.mjs`, so
   a row's `verdict` and `note` (equivalent mutant; accepted, with
-  reason; fix pending) survive a rerun.
+  reason; fix pending) survive a rerun. When any site was NOT
+  MEASURABLE, `--write` shall refuse, as `run-script-tests.mjs --write`
+  refuses an unclean run, since a missing reading would drop a judged
+  row.
 - `--files <paths...>` or `--changed <ref>`: limit the sweep, and the
-  stale-row half of the check, to those files.
+  stale-row half of the check, to those files. A scoped `--write`
+  carries every row outside the scope through unchanged before the
+  merge, because `mergeBaselineRows` writes only the ids it is given.
+  `--changed` also takes in changed test files: each one's sites are
+  the sites it can reach, by the same mapping read backwards, so a
+  loosened assertion is swept too.
 
-A row's id is a digest of the file, the site's line with whitespace
-collapsed, and its occurrence among identical lines in that file, so
-editing an unrelated line does not churn the baseline.
+A row's id is a digest of the file, the site's whole call text through
+its closing parenthesis with whitespace collapsed, and its ordinal among
+calls in that file whose text is identical. Adding a different call
+above a site does not change its id.
 
 ## Alternatives considered
 
 1. **A curated manifest of mutations** (`mutation-verification-helper`
-   WS3, provisional). Rejected for the same reason the issue gives:
-   someone picks the entries, and the pilot's survivors were in code
-   whose author had picked mutations.
+   WS3, provisional). Rejected for the reason the issue gives: someone
+   picks the entries, and the pilot's survivors were in code whose
+   author had picked mutations.
 2. **AST-located mutation.** Exact, but a second instrument beside the
-   one barwise-906 hardened; the occurrence index gets every site the
+   one barwise-906 hardened; the occurrence index reaches every site the
    enumerator finds with the instrument already trusted.
-3. **Run the whole script suite per site.** About 150 seconds a site,
-   15 hours for a sweep. The import-derived mapping and the first-fail
-   stop bring a caught site to seconds.
+3. **Run the whole script suite per site.** About 150 seconds a site in
+   parallel, many hours for a sweep. The import-derived mapping narrows
+   it; see Risks for what it still costs.
+4. **A baseline run once per file, outside `mutate.mjs`.** Halves the
+   cost, but only by letting a caller vouch for a baseline the
+   instrument did not take, the bypass barwise-1019 closed. Not taken.
 
 ## Workstreams (each independently shippable)
 
 ### 1. `mutate.mjs --occurrence`
 
 The flag, its tests in `gates-contract.test.mjs` (the Nth occurrence
-changes and the others do not; `N` above `--count` is refused; a total
-other than `--count` is refused with `--occurrence` as without it), and
-the usage text. Meets the acceptance criterion that occurrence-indexed
-anchoring reaches every multi-line `refuse(` in `pr-risk.mjs`, shown by
-running it against the git-diff refusal.
+changes and no other; `N` above `--count`, below 1 or not a whole number
+is refused; a total other than `--count` is refused with `--occurrence`
+as without it; `--occurrence` with the default `--count` of 1 behaves as
+today), and the usage text. Meets the acceptance criterion that
+occurrence-indexed anchoring reaches every multi-line `refuse(` in
+`pr-risk.mjs`, shown by running it against the git-diff refusal.
 
 ### 2. The sweep and its baseline
 
 `scripts/audit-refusals.mjs`, its tests, the first full sweep and the
-baseline it writes, the npm script and its root forwarder.
+baseline it writes, the npm script and its root forwarder. The pull
+request states the measured time of the full sweep and of the most
+expensive file.
 
 ### 3. CI
 
-A diff-scoped run (`--changed origin/main`) on pull requests that touch
-`barwise/scripts/*.mjs` or `scripts/lib/*.mjs`.
+A diff-scoped run (`--changed origin/main`) on pull requests that change
+a script with sites or a script test, through a class in
+`changed-class.mjs`. The step is listed in `MATRIX_EXCEPTIONS`, with the
+reason that it writes the tracked scripts it measures by design, so the
+fault matrix does not run it under every axis; its own refusals are
+covered by its tests.
 
 ## Open decisions (for review)
 
 1. **Is the diff-scoped run in CI required or advisory?** The issue
-   names this as the one real decision: a pull request that touches a
-   busy library can spend many minutes. Recommend required, scoped to
-   pull requests whose changed files include a script with sites, with
-   the measured time of WS2's sweep stated in WS3's pull request so the
-   cost is a number when it is decided. Taken as that until the owner
-   says otherwise.
+   names this as the one real decision. Recommend required, deciding on
+   WS2's measured times rather than an estimate. Taken as required until
+   the owner says otherwise.
 
 ## Risks and testing
 
-- **Cost.** `mutate.mjs` runs its command twice per site (the baseline
-  run of barwise-1019 is unconditional, and stays so). A full sweep is
-  hours; it is on demand, and CI sees only changed files.
+- **Cost.** `mutate.mjs` runs its command twice per site, unmutated and
+  mutated (barwise-1019), and the unmutated run passes, so it runs every
+  reachable test file. A caught site then costs that plus the files up
+  to the one that catches it; a survivor costs twice. Libraries most
+  scripts import (`lib/tracked.mjs`, `lib/args.mjs`) reach most test
+  files, so their sites dominate. A full sweep is hours and on demand;
+  CI sweeps changed files.
 - **Mapping misses.** A test that reaches a file only through
   `npm run <script>` and never names it is not found, so its sites read
-  as "no test names it". That errs toward reporting a survivor, which a
-  reviewer can judge, rather than toward a false catch.
-- **Timing-sensitive tests** under a sweep's load could fail unmutated;
-  `mutate.mjs` then refuses the site, which reports it NOT MEASURABLE
-  rather than CAUGHT.
-- WS1 tests: listed under its workstream, each seen failing against the
-  unchanged `mutate.mjs` first.
+  as "no test names it". That errs toward a reported survivor, which a
+  reviewer can judge, and not toward a false catch.
+- **Timing-sensitive tests** under a sweep's load can fail unmutated;
+  `mutate.mjs` then refuses the site, which reads NOT MEASURABLE rather
+  than CAUGHT.
+- **Positive controls.** WS1: each new test seen failing against the
+  unchanged `mutate.mjs`. WS2: a planted weak test (a refusal test with
+  its message assertion removed) makes `--check` report that site as a
+  new survivor, with the exit status read directly; and the git-diff
+  refusal in `pr-risk.mjs` appears as a measured site.
 
 ## Non-goals
 
