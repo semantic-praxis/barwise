@@ -28,7 +28,8 @@ writeFileSync(
 const fs = require("node:fs");
 fs.appendFileSync(${JSON.stringify(CALLS)}, process.argv.slice(2).join(" ") + "\\n");
 if (process.env.GH_STUB_FAIL) process.exit(1);
-process.stdout.write(fs.existsSync(${JSON.stringify(COMMENTS)}) ? fs.readFileSync(${
+if (process.env.GH_STUB_HANG) setTimeout(() => {}, 60_000);
+else process.stdout.write(fs.existsSync(${JSON.stringify(COMMENTS)}) ? fs.readFileSync(${
     JSON.stringify(COMMENTS)
   }, "utf8") : "");
 `,
@@ -184,6 +185,29 @@ test("an unreadable API blocks with exit 2 and says so [adr:merge-delegation#pin
   });
   assert.equal(r.status, 2, r.stderr);
   assert.match(r.stderr, /could not read the comments/);
+});
+
+test("a gh read that does not answer blocks with exit 2, naming the read [adr:merge-delegation#pinned-merge]", () => {
+  // Left to the harness's hook timeout, the merge might go ahead unchecked
+  // (barwise-me4). Both reads: the comments, and the pull request a
+  // `gh pr merge` with no number names.
+  comments(verdict(SHA));
+  const started = Date.now();
+  refused(
+    tool(),
+    /`gh api repos\/o\/r\/issues\/7\/comments` did not answer within 15 seconds, so the review comments of o\/r#7 cannot be confirmed/,
+    {
+      GH_STUB_HANG: "1",
+    },
+  );
+  refused(
+    bash(`gh pr merge feat --merge --match-head-commit ${SHA}`),
+    /`gh pr view` did not answer within 15 seconds, so which pull request this merges is unknown/,
+    {
+      GH_STUB_HANG: "1",
+    },
+  );
+  assert.ok(Date.now() - started < 60_000, "the guard waited on gh past its own limit");
 });
 
 test("allows a pinned merge with a verdict on that head [adr:merge-delegation#pinned-merge]", () => {
