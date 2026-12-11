@@ -2,12 +2,17 @@
 
 Status: Draft -- no workstream implemented
 Created: 2026-10-09
-Last-updated: 2026-10-09
+Last-updated: 2026-12-11
 Tracking: barwise-yvx (and barwise-sl4, which workstream 1 closes)
+Touches: barwise/packages/formats/src/ddl/DdlImportFormat.ts,
+barwise/packages/formats/tests/compositeForeignKey.test.ts,
++barwise/packages/formats/tests/ddlConstraintColumnCase.test.ts
 
-In one sentence: every place the DDL importer asks "is this the same
-column?" goes through one comparator, which ignores case for unquoted
-names and respects it when both names are quoted.
+In one sentence: a table's constraints name its columns in the columns'
+own spelling once the table is parsed, and every place the DDL importer
+still asks "is this the same column?" goes through one comparator, which
+ignores case for unquoted names and respects it when both names are
+quoted.
 
 ## Principle
 
@@ -81,19 +86,25 @@ Out of scope:
 
 ## Inventory
 
-| Site (in `packages/formats/src/ddl/`)                                | Compares today       | Verdict                         |
-| -------------------------------------------------------------------- | -------------------- | ------------------------------- |
-| `sqlIdentifiers.ts` `unquote`, `identifierList`                      | drops quotedness     | WS2: keeps it                   |
-| `DdlImportFormat.ts` column step, `fk.columns.includes(column.name)` | exact                | WS1: comparator (fixes sl4)     |
-| `DdlImportFormat.ts` `compositeReading`, `foreignKeysOfKey`          | exact                | WS1: comparator                 |
-| `DdlImportFormat.ts` value-binary and entity checks (~998, ~1312)    | exact                | WS1: comparator                 |
-| `DdlImportFormat.ts` `subtypeReading`                                | folded               | WS1: comparator                 |
-| `DdlImportFormat.ts` `inferReferences` local `same`                  | folded               | WS1: comparator, local removed  |
-| `DdlImportFormat.ts` CHECK and value-constraint matching (~720-827)  | folded               | WS1: comparator                 |
-| `DdlImportFormat.ts` subtype-link skip (~495)                        | folded               | WS1: comparator                 |
-| `barwiseAnnotation.ts` `columnKey`                                   | folded               | unchanged: barwise writes these |
-| `DdlImportFormat.ts` `toPascalCase` for value type names             | folds, can collide   | WS3: warns on a collision       |
-| `nameMatching.ts` `bareName`, `headNoun`                             | folded (table names) | unchanged: table names          |
+| Site (in `packages/formats/src/ddl/`)                                | Compares today   | Verdict                        |
+| -------------------------------------------------------------------- | ---------------- | ------------------------------ |
+| `sqlIdentifiers.ts` `unquote`, `identifierList`                      | drops quotedness | WS2: keeps it                  |
+| `DdlImportFormat.ts` column step, `fk.columns.includes(column.name)` | exact            | WS1: respelled (fixes sl4)     |
+| `DdlImportFormat.ts` `compositeReading`, `foreignKeysOfKey`          | exact            | WS1: respelled                 |
+| `DdlImportFormat.ts` value-binary and entity checks (~998, ~1312)    | exact            | WS1: respelled                 |
+| `DdlImportFormat.ts` `subtypeReading`                                | folded           | WS2: comparator                |
+| `DdlImportFormat.ts` `inferReferences` local `same`                  | folded           | WS2: comparator, local removed |
+| `DdlImportFormat.ts` CHECK and value-constraint matching (~720-827)  | folded           | WS2: comparator                |
+| `DdlImportFormat.ts` subtype-link skip (~495)                        | folded           | WS2: comparator                |
+
+"Respelled" means the site is left as it is: WS1 gives the names it
+compares the column definition's spelling before it runs, so its exact
+comparison is the right one. The exact sites compare names within one
+table; the folded sites compare across tables, or against a CHECK's
+text, which no per-table respelling reaches.
+| `barwiseAnnotation.ts` `columnKey` | folded | unchanged: barwise writes these |
+| `DdlImportFormat.ts` `toPascalCase` for value type names | folds, can collide | WS3: warns on a collision |
+| `nameMatching.ts` `bareName`, `headNoun` | folded (table names) | unchanged: table names |
 
 `columnKey` stays folded on purpose. Annotations are written by
 barwise's own exporter, which never emits two columns that differ only
@@ -133,6 +144,15 @@ calls `sameColumn`.
   sites, but it cannot express the mixed case: a key-based rule must
   pick one folding direction, which is right for PostgreSQL and wrong
   for Oracle, or the reverse. The comparator answers both.
+- **Route the exact sites through the comparator too** (this spec's
+  first draft of WS1). Seven call sites change, and a source scan must
+  then stop an eighth being written the old way. Respelling the
+  constraint columns at parse changes one place, and leaves exact
+  comparison correct at every site, present and future, within a table.
+  It is not the canonical key rejected above: the spelling it gives is
+  the column definition's own, not a folded form, so no folding
+  direction is chosen. Chosen for WS1 (2026-12-11), as the smaller
+  change with nothing for a later site to get wrong.
 - **Keep the quote characters in the stored string** and unquote on
   display. Avoids a type change, but every display site must remember
   to strip, and forgetting puts quotes into model names. A type makes
@@ -140,38 +160,59 @@ calls `sameColumn`.
 
 ## Workstreams (each independently shippable)
 
-### 1. One comparator, case-insensitive (closes barwise-sl4)
+### 1. A table's constraints name its columns in their own spelling (closes barwise-sl4)
 
-Add `sameColumn(a: string, b: string)` to `nameMatching.ts`, comparing
-without case, and route every site in the Inventory through it,
-removing `inferReferences`' local `same`. No parser change. This fixes
-the dropped foreign key in barwise-sl4 and makes every site agree. It
-does not yet separate quoted names; it moves the whole importer to the
-behavior most sites already have.
+At the end of `parseTableDefinition`, each name in the table's PRIMARY
+KEY, UNIQUE and FOREIGN KEY column lists takes the spelling of the one
+column of the table it equals ignoring case. A name that equals none,
+or several, is left as written: several happens only with quoted
+columns that differ only in case, and the name as written is then its
+exact match. No parser change and no comparator yet. Every exact site
+in the Inventory compares names that now agree, so none of them
+changes. The folded sites keep their folding until WS2, which must
+change them anyway to see quotes.
+
+Two things are left as they are. An inline column's PRIMARY KEY,
+UNIQUE or REFERENCES already carries the definition's spelling. The
+referenced side of a foreign key (`referencedColumns`, an inline
+`REFERENCES t (c)` target) names another table's column, which may not
+be parsed yet; its one reader, `subtypeReading`, already folds.
 
 Acceptance: the barwise-sl4 statement
 (`site_id INT, FOREIGN KEY (SITE_ID) REFERENCES region (region_id)`)
-imports a NetworkDevice-Region fact type. A test of the composite-key
-reading with mixed-case key and foreign-key lists passes. A test pins
-that `DdlImportFormat.ts` has no column comparison outside `sameColumn`
-(a source scan for `.includes(column.name)` and
-`.toLowerCase() ===` on column names), so a sixteenth site cannot be
-added the old way; this is the drift guard CLAUDE.md requires for a
-must-agree rule.
+imports a NetworkDevice-Region fact type, with and without
+`--infer-references`, and no warning. A table-level PRIMARY KEY and a
+UNIQUE spelled in another case import as they do in the definition's
+case. A composite primary key and foreign key in mixed case read as
+they do in one case. Two quoted columns that differ only in case both
+import. Removing any one of the three respellings fails a test.
+
+This draft's first WS1 routed the exact sites through a comparator and
+pinned that with a source scan (Alternatives considered). With the
+names respelled, an exact comparison within a table is the right one,
+so the scan's purpose moves to WS2, where the comparisons left are the
+folded ones.
 
 ### 2. The parser keeps quotedness
 
 Introduce `SqlName`, make `unquote` and `identifierList` return it, and
-change `sameColumn` to the target signature. Two quoted names that
-differ only in case become distinct. The ambiguous-reference warning
-lands here, because this is the first workstream where a reference can
-match two columns.
+add `sameColumn` in its target signature. Route the folded sites in
+the Inventory through it, removing `inferReferences`' local `same`, and
+have WS1's respelling match with it. Two quoted names that differ only
+in case become distinct. The ambiguous-reference warning lands here,
+where WS1's several-match case becomes it: an unquoted name that
+matches two quoted columns is warned about and imported against
+neither.
 
 Acceptance: the #625 thread's table (`PRIMARY KEY ("subject_id")` and
 `FOREIGN KEY ("SUBJECT_ID")`) does not infer a subtype. A bare
 `subject_id` in a table with both quoted columns produces the
 ambiguity warning. Every existing DDL test, the trial's fourteen
-dialect files, and `examples/` import unchanged.
+dialect files, and `examples/` import unchanged. A test pins that
+`DdlImportFormat.ts` folds no column name outside `sameColumn` (a
+source scan for `.toLowerCase() ===` on column names), so a new site
+cannot be added the old way; this is the drift guard CLAUDE.md requires
+for a must-agree rule.
 
 ### 3. Warn when two columns collide on a value type name (provisional: not yet grounded)
 
@@ -205,10 +246,14 @@ also renames one value type is decided when this is grounded.
 
 - WS1 changes behavior only where exact comparison failed before, so
   every existing test should pass unchanged; a test that changes is a
-  finding, not a fixture to update.
+  finding, not a fixture to update. One is known: a composite foreign
+  key test in `compositeForeignKey.test.ts` spells `POLICY_ID` to stand
+  for a column the table does not declare. Under SQL's rule it is the
+  declared `policy_id`, so that test takes a name the table lacks, and a
+  new test pins the mixed-case reading.
 - WS2 changes the parsed types throughout `DdlImportFormat.ts`. The
   compiler finds every site; the risk is a display site reading
-  `.text` where it should compare. The source-scan test from WS1 keeps
+  `.text` where it should compare. The source-scan test it adds keeps
   catching comparisons.
 - After each workstream: `npm run build` and the formats and cli tests,
   then the trial's DDL rows, which exercise all fourteen dialects.
