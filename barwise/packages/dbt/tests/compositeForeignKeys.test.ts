@@ -230,3 +230,152 @@ ${col("term_number")}`]);
     ).toEqual([]);
   });
 });
+
+describe("relationships tests on several columns that together name a target's key", () => {
+  // barwise-tjg: before, each test was read as its own reference to a
+  // single key column, so a composite reference written the older way
+  // (one relationships test per column) became two references, neither to
+  // the target's identifier.
+  const rel = (to: string, field: string) =>
+    `{ relationships: { to: "ref('${to}')", field: ${field} } }`;
+  const perColumn = (
+    name: string,
+    columns: string,
+    tests = "",
+  ) =>
+    `  - name: ${name}
+${tests}    columns:
+${columns}`;
+  const period = (name: string, extra = "") =>
+    `      - name: ${name}\n        data_tests: [not_null, ${
+      rel("policy_period", name)
+    }${extra}]\n`;
+  const plain = (name: string) => `      - name: ${name}\n        data_tests: [not_null]\n`;
+  const allFacts = (model: OrmModel) =>
+    model.objectTypes.map((o) => o.name).sort().map((n) => ({ n, facts: factsOf(model, n) }));
+
+  it("is one reference to that key, read as the foreign_key constraint reads it", () => {
+    const viaTests = importDbtProject([`${PERIOD}${
+      perColumn(
+        "claim",
+        "      - name: claim_id\n        data_tests: [unique, not_null]\n"
+          + period("policy_id") + period("term_number"),
+      )
+    }`]);
+    expect(allFacts(viaTests.model)).toEqual(allFacts(importDbtProject([claim()]).model));
+    expect(viaTests.report.entries.map((e) => e.message)).toContain(
+      `Columns (policy_id, term_number) together reference the key (policy_id, term_number) of model "policy_period": imported as one reference.`,
+    );
+  });
+
+  it("matches the key by field, whatever order the columns come in", () => {
+    const { model, report } = importDbtProject([`${PERIOD}${
+      perColumn(
+        "claim",
+        "      - name: claim_id\n        data_tests: [unique, not_null]\n"
+          + period("term_number") + period("policy_id"),
+      )
+    }`]);
+    expect(allFacts(model)).toEqual(allFacts(importDbtProject([claim()]).model));
+    // Each column stands beside the key field it names, so an export writes
+    // columns and to_columns in pairs that agree.
+    expect(report.entries.map((e) => e.message)).toContain(
+      `Columns (policy_id, term_number) together reference the key (policy_id, term_number) of model "policy_period": imported as one reference.`,
+    );
+  });
+
+  it("inside a composite key, gives the fact the foreign_key constraint gives", () => {
+    const key = `    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [coverage_code, policy_id, term_number]
+`;
+    const coverage = `  - name: coverage
+    columns:
+      - name: coverage_code
+        data_tests: [unique, not_null]
+`;
+    const coverageCode = `      - name: coverage_code\n        data_tests: [not_null, ${
+      rel("coverage", "coverage_code")
+    }]\n`;
+    const viaTests = importDbtProject([
+      `${PERIOD}${coverage}${
+        perColumn(
+          "coverage_applies",
+          coverageCode + period("policy_id") + period("term_number"),
+          key,
+        )
+      }`,
+    ]);
+    const viaConstraint = importDbtProject([`${PERIOD}${coverage}${
+      perColumn(
+        "coverage_applies",
+        coverageCode + plain("policy_id") + plain("term_number"),
+        FK + key,
+      )
+    }`]);
+    expect(allFacts(viaTests.model)).toEqual(allFacts(viaConstraint.model));
+    expect(factsOf(viaTests.model, "PolicyPeriod").map((f) => f.players)).toContainEqual([
+      "Coverage",
+      "PolicyPeriod",
+    ]);
+  });
+
+  it("stays one reference per column when the fields are not the whole key", () => {
+    // One test only: a reference to one key column, as before.
+    const { model, report } = importDbtProject([`${PERIOD}${
+      perColumn(
+        "claim",
+        "      - name: claim_id\n        data_tests: [unique, not_null]\n"
+          + period("policy_id") + plain("term_number"),
+      )
+    }`]);
+    // term_number, untested, stays a value beside the one-column reference.
+    expect(factsOf(model, "Claim").map((f) => f.players)).toContainEqual([
+      "Claim",
+      "TermNumber",
+    ]);
+    expect(report.entries.map((e) => e.message).filter((m) => /together reference/.test(m)))
+      .toEqual([]);
+  });
+
+  it("is one reference when a foreign_key constraint states it too", () => {
+    const both = claim().replace(
+      "      - name: policy_id\n        data_tests: [not_null]\n      - name: term_number\n        data_tests: [not_null]\n",
+      () => period("policy_id") + period("term_number"),
+    );
+    expect(both).not.toBe(claim());
+    expect(allFacts(importDbtProject([both]).model)).toEqual(
+      allFacts(importDbtProject([claim()]).model),
+    );
+  });
+
+  it("reports nothing merged for one test to a model keyed by one column", () => {
+    const { report } = importDbtProject([`${PERIOD}${
+      perColumn(
+        "claim",
+        "      - name: claim_id\n        data_tests: [unique, not_null]\n"
+          + `      - name: policy_id\n        data_tests: [not_null, ${
+            rel("policy", "policy_id")
+          }]\n`,
+      )
+    }`]);
+    expect(report.entries.map((e) => e.message).filter((m) => /together reference/.test(m)))
+      .toEqual([]);
+  });
+
+  it("stays one reference per column when two columns name the same field", () => {
+    const { report } = importDbtProject([`${PERIOD}${
+      perColumn(
+        "claim",
+        "      - name: claim_id\n        data_tests: [unique, not_null]\n"
+          + period("policy_id")
+          + `      - name: prior_policy_id\n        data_tests: [${
+            rel("policy_period", "policy_id")
+          }]\n`
+          + plain("term_number"),
+      )
+    }`]);
+    expect(report.entries.map((e) => e.message).filter((m) => /together reference/.test(m)))
+      .toEqual([]);
+  });
+});

@@ -162,6 +162,33 @@ const cases: { name: string; ddl: string; dbt: string; }[] = [
     }`,
   },
   {
+    // The same reference stated the older dbt way, a relationships test per
+    // column whose fields together are the target's key: still one role
+    // (barwise-tjg, C03's coverage-applies-to-risk shape as its trial
+    // project writes it).
+    name: "relationships tests per column that together name a composite key",
+    ddl: `${periodDdl}
+      CREATE TABLE coverage (coverage_id INT PRIMARY KEY);
+      CREATE TABLE risk (risk_id INT PRIMARY KEY);
+      CREATE TABLE coverage_applies (
+        coverage_id INT NOT NULL REFERENCES coverage (coverage_id),
+        risk_id INT NOT NULL REFERENCES risk (risk_id),
+        policy_id INT NOT NULL, term_number INT NOT NULL,
+        PRIMARY KEY (coverage_id, risk_id),
+        FOREIGN KEY (policy_id, term_number) REFERENCES policy_period (policy_id, term_number));`,
+    dbt: `models:\n${periodDbt()}${dbtModel("coverage", "coverage_id", "")}${
+      dbtModel("risk", "risk_id", "")
+    }${
+      keyed(
+        "coverage_applies",
+        ["coverage_id", "risk_id"],
+        ref("coverage_id", "coverage", "coverage_id") + ref("risk_id", "risk", "risk_id")
+          + ref("policy_id", "policy_period", "policy_id")
+          + ref("term_number", "policy_period", "term_number"),
+      )
+    }`,
+  },
+  {
     // With another column beside it, the foreign key is a reference of the
     // objectifier: one, not one per column (C03's claim shape).
     name: "a multi-column foreign key outside the key, beside other columns",

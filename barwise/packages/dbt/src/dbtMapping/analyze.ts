@@ -2,6 +2,7 @@
  * Analysis phase: identify PKs, FKs, and custom tests across models.
  */
 
+import type { DbtModel } from "../DbtSchemaTypes.js";
 import { DBT_KEY_TEST } from "../keyTest.js";
 import {
   candidateKeysOf,
@@ -10,9 +11,66 @@ import {
   declaredKeyOf,
   isReferenceUniqueness,
   keyRolesOf,
+  sameColumns,
 } from "./compositeKeys.js";
 import { findRelationshipTest, hasTest } from "./constraints.js";
 import { type DbtMapperContext, referenceName, type RelationshipInfo } from "./context.js";
+
+/**
+ * A model's `relationships` tests as references. dbt states a reference
+ * column by column, so a reference to a model keyed by a combination of
+ * columns is several tests to that model. When the fields one model's
+ * tests name on one target are exactly the target's composite key, each
+ * key column once, those tests are one reference over their columns in
+ * key order, read as a model-level `foreign_key` over the same columns is
+ * (barwise-tjg). Any other set of tests, including two references to one
+ * target that each name the whole key, stays a reference per column: which
+ * columns pair up would be a guess.
+ */
+function testedReferences(ctx: DbtMapperContext, m: DbtModel): RelationshipInfo[] {
+  const singles: { column: string; to: string; field: string; }[] = [];
+  for (const col of m.columns) {
+    const relTest = findRelationshipTest(col);
+    if (relTest) singles.push({ column: col.name, to: relTest.to, field: relTest.field });
+  }
+  const merged = new Map<string, RelationshipInfo>();
+  for (const to of new Set(singles.map((t) => t.to))) {
+    const tests = singles.filter((t) => t.to === to);
+    const target = ctx.doc.models.find((t) => t.name === to);
+    const key = target ? compositeKeyOf(target) : undefined;
+    const fields = tests.map((t) => t.field);
+    const distinct = new Set(fields).size === fields.length;
+    if (!key || !distinct || !sameColumns(fields, key)) continue;
+    const columns = key.map((k) => tests.find((t) => t.field === k)!.column);
+    merged.set(to, { columns, targetModelName: to, targetFields: [...key] });
+    ctx.report.info(
+      "relationship",
+      m.name,
+      `Columns (${columns.join(", ")}) together reference the key (${
+        key.join(", ")
+      }) of model "${to}": imported as one reference.`,
+      columns[0],
+    );
+  }
+  const found: RelationshipInfo[] = [];
+  for (const t of singles) {
+    const reference = merged.get(t.to);
+    if (!reference) {
+      found.push({ columns: [t.column], targetModelName: t.to, targetFields: [t.field] });
+    } // Once, at its first column, and not at all when a foreign_key
+    // constraint states the same reference, which is read in its place.
+    else if (reference.columns[0] === t.column && !statedAsConstraint(m, reference)) {
+      found.push(reference);
+    }
+  }
+  return found;
+}
+
+function statedAsConstraint(m: DbtModel, r: RelationshipInfo): boolean {
+  return m.foreignKeys.some((fk) =>
+    fk.to === r.targetModelName && sameColumns(fk.columns, r.columns)
+  );
+}
 
 export function analyzeModels(ctx: DbtMapperContext): void {
   for (const m of ctx.doc.models) {
@@ -53,18 +111,9 @@ export function analyzeModels(ctx: DbtMapperContext): void {
       : m.columns.find((c) => hasTest(c, "unique") && hasTest(c, "not_null"));
 
     // Find references: relationship columns, and foreign keys over
-    // several columns, each one reference.
-    const found: RelationshipInfo[] = [];
-    for (const col of m.columns) {
-      const relTest = findRelationshipTest(col);
-      if (relTest) {
-        found.push({
-          columns: [col.name],
-          targetModelName: relTest.to,
-          targetFields: [relTest.field],
-        });
-      }
-    }
+    // several columns, each one reference. Relationship columns that
+    // together name a composite-key model's key are one reference.
+    const found: RelationshipInfo[] = testedReferences(ctx, m);
     for (const fk of m.foreignKeys) {
       found.push({ columns: fk.columns, targetModelName: fk.to, targetFields: fk.toColumns });
     }
