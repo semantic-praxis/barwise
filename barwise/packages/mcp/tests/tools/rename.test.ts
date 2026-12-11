@@ -6,6 +6,8 @@
  */
 import { OrmYamlSerializer } from "@barwise/core";
 import { parseManifest, serializeManifest } from "@barwise/core/lineage";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
   cpSync,
   mkdirSync,
@@ -19,6 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createServer } from "../../src/server.js";
 import { executeRename } from "../../src/tools/rename.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -235,5 +238,20 @@ describe("rename_element", () => {
       );
       expect(result.error).toContain("did not load cleanly");
     });
+  });
+});
+
+describe("rename_element registration", () => {
+  it("tells the caller that the element's id follows its new name", async () => {
+    // The description said "Every id is kept" after iri-identity WS6 made a
+    // rename give the id its new name gives; an agent reading it was told
+    // the opposite of what the tool does (barwise-ni1).
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "rename-test", version: "0.0.0" });
+    await Promise.all([client.connect(clientTransport), createServer().connect(serverTransport)]);
+    const tool = (await client.listTools()).tools.find((t) => t.name === "rename_element");
+    await client.close();
+    expect(tool?.description).toMatch(/takes the id its new name gives/);
+    expect(tool?.description).not.toMatch(/every id is kept/i);
   });
 });

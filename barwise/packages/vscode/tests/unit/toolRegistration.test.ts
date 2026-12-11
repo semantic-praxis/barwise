@@ -142,6 +142,18 @@ describe("VS Code language-model tool registration", () => {
     expect(merge?.modelDescription).toMatch(/written back to disk/);
   });
 
+  it("tells the model that a rename gives the element the id its new name gives", () => {
+    // The declaration said "Every id is kept" after iri-identity WS6 made a
+    // rename move the id with the name, the opposite of what the tool does
+    // (barwise-ni1). The MCP tool's description says the same; its own test
+    // pins it there.
+    const rename = (manifest.contributes?.languageModelTools ?? []).find(
+      (t) => t.name === "barwise_rename_element",
+    );
+    expect(rename?.modelDescription).toMatch(/takes the id its new name gives/);
+    expect(rename?.modelDescription).not.toMatch(/every id is kept/i);
+  });
+
   it("registers nothing when the MCP server is disabled", () => {
     // The condition the other two run past: registration returns early
     // on `barwise.enableMcpServer`, so the matrix's VS Code column holds
