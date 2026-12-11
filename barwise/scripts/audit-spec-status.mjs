@@ -202,17 +202,29 @@ function findings() {
 
     const paths = subjectPaths(text);
     if (paths.length === 0) continue;
-    const specCommit = git("log", "-1", "--format=%H", head, "--", file);
+    const [specCommit, specTime] = git("log", "-1", "--format=%H %ct", head, "--", file)
+      .split(" ");
     if (!specCommit) continue; // never committed; nothing to be stale against
 
-    const since = git("log", "--format=%h %s", `${specCommit}..${head}`, "--", ...paths)
-      .split("\n").filter(Boolean);
+    // Reachability alone reads a commit made before the spec, on a branch
+    // merged after it, as work since the spec: it is not an ancestor of the
+    // spec's commit, so it is in the range (barwise-yp2). A merge keeps each
+    // commit's committer date, so a commit committed before the spec was
+    // is left out. The date is the committer's clock: a commit made after
+    // the spec on a machine whose clock ran behind is left out too, which
+    // is the price of reading order through a merge. A merge commit whose
+    // resolution writes a named file is dated at the merge, so it still
+    // counts. A rebased or squashed commit is re-dated, so it counts too.
+    const since = git("log", "--format=%h %ct", `${specCommit}..${head}`, "--", ...paths)
+      .split("\n").filter(Boolean)
+      .map((c) => c.split(" "))
+      .filter(([, time]) => Number(time) >= Number(specTime));
     if (since.length === 0) continue;
 
     found.push({
       id: file.slice(SPEC_DIR.length),
       status,
-      commits: since.map((c) => c.split(" ")[0]),
+      commits: since.map(([hash]) => hash),
     });
   }
   return found.sort((a, b) => a.id.localeCompare(b.id));
