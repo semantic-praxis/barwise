@@ -24,9 +24,18 @@ import { fileURLToPath } from "node:url";
 const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // vsce packages whatever dist/ holds; an absent build would still package,
-// as an extension with nothing to run.
-if (!existsSync(join(PACKAGE_DIR, "dist", "client", "extension.js"))) {
-  console.error("prepackage: dist/client/extension.js is missing; run `npm run build` first.");
+// as an extension with nothing to run. esbuild.mjs writes four bundles in
+// parallel, so one can fail while the others are written: check each of
+// them, since the extension loads all four at run time.
+const BUNDLES = [
+  "dist/client/extension.js",
+  "dist/server/OrmLanguageServer.js",
+  "dist/mcp/index.js",
+  "dist/webview/main.js",
+];
+const missing = BUNDLES.filter((b) => !existsSync(join(PACKAGE_DIR, b)));
+if (missing.length > 0) {
+  console.error(`prepackage: ${missing.join(", ")} missing; run \`npm run build\` first.`);
   process.exit(2);
 }
 copyFileSync(join(PACKAGE_DIR, "..", "..", "LICENSE"), join(PACKAGE_DIR, "LICENSE"));

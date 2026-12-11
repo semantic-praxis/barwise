@@ -41,6 +41,11 @@ const GATE_INPUT = new RegExp(
     // needs the build (it imports core and learn); docs-only would skip
     // both on an inventory-only change (adr-batch9-enforcers WS5).
     /^barwise\/docs\/specs\/constraint-extraction-coverage\.spec\.md$/.source,
+    // The extension's README and CHANGELOG ship inside the .vsix, and vsce
+    // validates them (it refuses an http: image or an SVG badge from an
+    // untrusted host); docs-only would skip the packaging step on a
+    // README-only change and leave release.yml to find it (barwise-1052).
+    /^barwise\/packages\/vscode\/(?:README|CHANGELOG)\.md$/.source,
   ].join("|"),
 );
 
