@@ -29,7 +29,7 @@
     "git-env.test.mjs": 7,
     "install-uv.test.mjs": 6,
     "masked-exit.test.mjs": 28,
-    "measure-comparison.test.mjs": 42,
+    "measure-comparison.test.mjs": 44,
     "merge-guard.test.mjs": 35,
     "merge-record.test.mjs": 41,
     "plan-scope.test.mjs": 8,

@@ -1436,6 +1436,66 @@ test("a build tool that cannot start is a refusal, not a crash", () => {
   }
 });
 
+test("malformed builds core before it reads, and records which build a --no-build reading used", () => {
+  // A stand-in for npx on an otherwise empty PATH: it records what it was
+  // asked to run and exits with STUB_EXIT. Building the real core inside a
+  // test would rewrite the dist every other test reads, so the order is
+  // what is checked here: a build that fails leaves no reading at all, which
+  // a reading taken first could not (barwise-jfs).
+  const bin = mkdtempSync(join(tmpdir(), "measure-path-"));
+  const asked = join(bin, "asked.txt");
+  try {
+    symlinkSync(execFileSync("which", ["git"], { encoding: "utf8" }).trim(), join(bin, "git"));
+    writeFileSync(
+      join(bin, "npx"),
+      '#!/bin/sh\nprintf "%s\\n" "$*" > "$STUB_ASKED"\nexit "$STUB_EXIT"\n',
+      { mode: 0o755 },
+    );
+    const malformed = (exit, ...args) =>
+      spawnSync(process.execPath, [SCRIPT, "malformed", "--json", ...args], {
+        encoding: "utf8",
+        env: { PATH: bin, STUB_ASKED: asked, STUB_EXIT: String(exit) },
+      });
+
+    const failed = malformed(1);
+    assert.equal(failed.status, 2, failed.stderr);
+    assert.match(failed.stderr, /turbo run build --filter=@barwise\/core --force/);
+    assert.equal(failed.stdout, "", "a reading was printed although the build failed");
+
+    const built = malformed(0);
+    assert.equal(built.status, 0, built.stderr);
+    assert.match(readFileSync(asked, "utf8"), /^turbo run build --filter=@barwise\/core --force /);
+    assert.equal(JSON.parse(built.stdout).core.built, "by this run");
+
+    rmSync(asked);
+    const kept = malformed(1, "--no-build");
+    assert.equal(kept.status, 0, kept.stderr);
+    assert.throws(() => readFileSync(asked), "--no-build ran the build tool");
+    const info = readFileSync(join(HERE, "..", "..", "packages", "core", "dist", ".tsbuildinfo"));
+    assert.deepEqual(JSON.parse(kept.stdout).core, {
+      built: "before this run",
+      tsbuildinfo: createHash("sha256").update(info).digest("hex"),
+    });
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+test("heldout records which build of the run's core it scored", () => {
+  const dir = fakeCore();
+  try {
+    assert.equal(heldout(dir).report.core.tsbuildinfo, null);
+    const info = join(dir, "barwise", "packages", "core", "dist", ".tsbuildinfo");
+    writeFileSync(info, '{"version":"stand-in"}');
+    assert.deepEqual(heldout(dir).report.core, {
+      built: "before this run",
+      tsbuildinfo: createHash("sha256").update('{"version":"stand-in"}').digest("hex"),
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 for (const set of ["", "3.0"]) {
   test(`each malformed case${set ? ` at ${set}` : ""} declares the field its fixture actually gets wrong`, () => {
     const dir = join(FIXTURES, set);
