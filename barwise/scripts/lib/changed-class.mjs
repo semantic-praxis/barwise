@@ -25,13 +25,38 @@ import { fileURLToPath } from "node:url";
 const DOCS_ONLY = /\.md$|^\.beads\//;
 
 /**
- * An ADR is Markdown but not docs-only: its `Enforced-by:` header names the
- * tests that pin its decisions, and `check:adr-tests` can only answer after
- * the tests have run (docs/specs/executable-adrs.spec.md, WS2). ADRs change
- * rarely, so a full CI run for one costs little.
+ * Markdown that some gate or test reads, so it is not docs-only: a change
+ * made only of these files must still run what reads them. Each entry says
+ * which reader it is for.
  */
 const GATE_INPUT = new RegExp(
   [
+    // Markdown a package test reads: the guides and reference pages the docs
+    // tests check commands and tools against, the tutorial the learn drift
+    // test renders, the eval transcripts promptlab embeds and the llm
+    // transcript fixture. Docs-only would skip each test on the one change it
+    // guards (barwise-esc). ci-conditions.test.mjs finds the tracked Markdown
+    // paths a package test names in a quoted literal and fails while one is
+    // docs-only; a path built at run time or read by directory is listed
+    // there by hand.
+    /^(?:README|GETTING_STARTED)\.md$/.source,
+    /^barwise\/docs\/(?:getting-started\/|tutorial\/|(?:CLI|MCP|ORM_PROJECT_GUIDE)\.md$)/.source,
+    /^barwise\/examples\/README\.md$/.source,
+    /^barwise\/packages\/vscode\/README\.md$/.source,
+    /^barwise\/packages\/promptlab\/evals\//.source,
+    /^barwise\/packages\/llm\/tests\/fixtures\//.source,
+    // Markdown a script test copies into its fixture repository: the graph
+    // and capability matrix in CLAUDE.md, ARCHITECTURE.md and each package's
+    // CLAUDE.md (gates-helpers.mjs, check-capability-matrix.test.mjs), and
+    // REVIEW.md's lane table (review-workflows.test.mjs). test:scripts is
+    // skipped on docs-only (barwise-esc).
+    /^(?:CLAUDE|REVIEW)\.md$/.source,
+    /^barwise\/docs\/ARCHITECTURE\.md$/.source,
+    /^barwise\/packages\/[^/]+\/CLAUDE\.md$/.source,
+    // An ADR's `Enforced-by:` header names the tests that pin its decisions,
+    // and `check:adr-tests` can only answer after the tests have run
+    // (docs/specs/executable-adrs.spec.md, WS2). ADRs change rarely, so a full
+    // CI run for one costs little.
     /^barwise\/docs\/adr\/(?!(?:.*\/)?README\.md$)/.source,
     // The vendored Ossie schema's README names the upstream commit, and a
     // formats test holds it to `schemas/ossie/pin.json`; docs-only would
