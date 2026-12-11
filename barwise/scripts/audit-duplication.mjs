@@ -40,6 +40,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readBaselineOrRefuse } from "./lib/baseline-merge.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CHECK = process.argv.includes("--check");
@@ -262,9 +263,7 @@ if (!CHECK) {
   process.exit(0);
 }
 
-const baseline = JSON.parse(
-  readFileSync(join(root, "audit-baseline.json"), "utf8"),
-);
+const baseline = readBaselineOrRefuse(join(root, "audit-baseline.json"), "audit-duplication");
 const baselineIds = new Map(
   Object.entries(baseline.candidates).map(([id, entry]) => [id, entry]),
 );

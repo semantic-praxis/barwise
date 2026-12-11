@@ -36,7 +36,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { mergeBaselineRows, mergeSummary, readExistingRows } from "./lib/baseline-merge.mjs";
+import {
+  mergeBaselineRows,
+  mergeSummary,
+  readBaselineOrRefuse,
+  readExistingRows,
+} from "./lib/baseline-merge.mjs";
 import { CAUGHT_BY } from "./lib/findings.mjs";
 import {
   noteUntrackedInput,
@@ -241,7 +246,7 @@ function main() {
     gate: "audit-corrections",
   });
 
-  const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
+  const baseline = readBaselineOrRefuse(BASELINE, "audit-corrections");
   const known = baseline.records ?? {};
   const problems = [];
 

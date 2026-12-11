@@ -33,7 +33,12 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { mergeBaselineRows, mergeSummary, readExistingRows } from "./lib/baseline-merge.mjs";
+import {
+  mergeBaselineRows,
+  mergeSummary,
+  readBaselineOrRefuse,
+  readExistingRows,
+} from "./lib/baseline-merge.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(here, "..");
@@ -244,7 +249,7 @@ function main() {
     return;
   }
 
-  const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
+  const baseline = readBaselineOrRefuse(BASELINE, "audit-rubric");
   const known = baseline.checks ?? {};
   const problems = [];
   for (const r of open) {

@@ -21,7 +21,7 @@
     "credential-handling.test.mjs": 7,
     "gates-adr-architecture.test.mjs": 14,
     "gates-architecture.test.mjs": 3,
-    "gates-baselines.serial.test.mjs": 36,
+    "gates-baselines.serial.test.mjs": 40,
     "gates-ci-local.test.mjs": 43,
     "gates-contract.test.mjs": 148,
     "gates-review.test.mjs": 127,
