@@ -7,7 +7,13 @@ export {
   type ModelScope,
 } from "./attribution.js";
 export { generateDdlLineage, generateModelLineage } from "./generate.js";
-export { type AffectedArtifact, analyzeImpact, type ImpactReport } from "./impact.js";
+export {
+  type AffectedArtifact,
+  analyzeImpact,
+  type ElementResolution,
+  type ImpactReport,
+  resolveImpactElement,
+} from "./impact.js";
 export {
   hashModel,
   manifestPath,

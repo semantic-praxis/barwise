@@ -829,7 +829,7 @@
           "orm",
           "impact"
         ],
-        "modelDescription": "Analyze the impact of changing a model element. Given an element ID, returns which exported artifacts depend on that element and would need regeneration. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
+        "modelDescription": "Analyze the impact of changing a model element. Given an element ID, or the name of an object type or fact type, returns which exported artifacts depend on that element and would need regeneration; a reference that names no element is refused. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -839,7 +839,7 @@
             },
             "elementId": {
               "type": "string",
-              "description": "ID of the model element to analyze (entity, fact type, constraint, etc.)"
+              "description": "ID of the model element to analyze (entity, fact type, constraint, etc.), or the name of an object type or fact type"
             }
           },
           "required": [

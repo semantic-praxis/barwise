@@ -358,4 +358,71 @@ model:
     const unloaded = JSON.parse(executeImpactAnalysis(modelPath, "ot-1").content[0]!.text);
     expect(unloaded.modelDidNotLoad).toBe(true);
   });
+
+  describe("by name (barwise-5m9)", () => {
+    const LINES = `orm_version: "4.0"
+model:
+  name: Shop
+  object_types:
+    - { id: Order_Line, name: Order Line, kind: entity, reference_mode: nr }
+    - { id: Line_Item, name: Line Item, kind: entity, reference_mode: nr }
+  fact_types:
+    - id: Line_Entry
+      name: Line Item
+      roles:
+        - { id: Line_Entry.line, player: Order_Line, role_name: is listed }
+      readings: ["{0} is listed"]
+`;
+    const withManifest = () => {
+      const modelPath = path.join(tempDir, "shop.orm.yaml");
+      fs.writeFileSync(modelPath, LINES);
+      writeManifest(tempDir, {
+        version: 2,
+        sourceModel: "shop.orm.yaml",
+        sourceModelHash: "h",
+        exports: [{
+          artifact: "schema.sql",
+          format: "ddl",
+          exportedAt: "2026-12-11T00:00:00Z",
+          modelHash: "h",
+          sources: [{
+            elementId: "Order_Line",
+            elementType: "EntityType",
+            elementName: "Order Line",
+          }],
+          sourceModel: "shop.orm.yaml",
+        }],
+      });
+      return modelPath;
+    };
+
+    it("reads a name with a space as its element's id", () => {
+      const modelPath = withManifest();
+      const report = JSON.parse(executeImpactAnalysis(modelPath, "Order Line").content[0]!.text);
+      expect(report.changedElement).toBe("Order_Line");
+      expect(report.affectedArtifacts.map((a: { artifact: string; }) => a.artifact)).toEqual([
+        "schema.sql",
+      ]);
+    });
+
+    it("refuses a reference no element has, rather than reporting no impact", () => {
+      const modelPath = withManifest();
+      expect(() => executeImpactAnalysis(modelPath, "Order Lien")).toThrow(
+        'No element in the model has the id or name "Order Lien".',
+      );
+    });
+
+    it("refuses a name two elements have, naming their ids", () => {
+      const modelPath = withManifest();
+      expect(() => executeImpactAnalysis(modelPath, "Line Item")).toThrow(
+        '"Line Item" names more than one element; pass one of their ids: Line_Item, Line_Entry.',
+      );
+    });
+
+    it("refuses an unknown reference with no manifest too", () => {
+      const modelPath = path.join(tempDir, "shop.orm.yaml");
+      fs.writeFileSync(modelPath, LINES);
+      expect(() => executeImpactAnalysis(modelPath, "Order Lien")).toThrow("Order Lien");
+    });
+  });
 });

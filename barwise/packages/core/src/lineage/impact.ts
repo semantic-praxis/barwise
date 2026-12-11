@@ -4,7 +4,7 @@
 
 import type { OrmModel } from "../model/OrmModel.js";
 import { checkScope, type ModelScope } from "./attribution.js";
-import type { LineageManifest } from "./types.js";
+import type { LineageManifest, ManifestExport } from "./types.js";
 
 /**
  * Information about an artifact affected by a change.
@@ -80,10 +80,7 @@ export function analyzeImpact(
 
   // Check each export to see if it references the changed element
   for (const exp of manifest.exports) {
-    if (
-      scope !== undefined && exp.sourceModel !== undefined
-      && exp.sourceModel !== scope.sourceModel && scope.modelsBeside.includes(exp.sourceModel)
-    ) continue;
+    if (!readsExport(exp, scope)) continue;
     // An export is matched by the id of its own generation: one 3.x id can
     // be another element's 4.0 id, so the two are never pooled.
     const id = exp.idsBefore40 ? before : now;
@@ -112,6 +109,67 @@ export function analyzeImpact(
     exportsBefore40,
     ...(ambiguous !== undefined ? { ambiguous } : {}),
   };
+}
+
+/**
+ * Whether impact reads an export: not one naming another model whose file
+ * is beside this one, since two models can each have an element with one
+ * id once ids are local names.
+ */
+function readsExport(exp: ManifestExport, scope: ModelScope | undefined): boolean {
+  return scope === undefined || exp.sourceModel === undefined
+    || exp.sourceModel === scope.sourceModel || !scope.modelsBeside.includes(exp.sourceModel);
+}
+
+/**
+ * What an element reference given to impact names (barwise-5m9).
+ *
+ * - `id`: an id the model holds, a 3.x id its file stated, or an id an
+ *   export of this model recorded (an element since deleted, whose
+ *   exports are what impact is asked about). Another model's export, which
+ *   `analyzeImpact` does not read, does not count.
+ * - `name`: the name of exactly one object type or fact type; `id` is
+ *   its id. Under 4.0 a name without a space is its own id, so this is a
+ *   name such as "Order Line", whose id is Order_Line.
+ * - `names`: a name more than one element has; `ids` are theirs.
+ * - `nothing`: none of these. Impact by such a reference would report no
+ *   artifacts, which reads the same as "nothing depends on it", so a
+ *   caller refuses it instead.
+ */
+export type ElementResolution =
+  | { readonly found: "id"; readonly id: string; }
+  | { readonly found: "name"; readonly id: string; }
+  | { readonly found: "names"; readonly ids: readonly string[]; }
+  | { readonly found: "nothing"; };
+
+/**
+ * Resolve the element reference a person gives impact: an id, or an
+ * unambiguous object type or fact type name (barwise-5m9). An id wins
+ * over a name, as it is what `analyzeImpact` reads.
+ */
+export function resolveImpactElement(
+  model: OrmModel,
+  reference: string,
+  manifest?: LineageManifest,
+  scope?: ModelScope,
+): ElementResolution {
+  // A scope analyzeImpact would refuse is refused first, so its error is
+  // not hidden behind "names nothing".
+  if (scope) checkScope(scope);
+  const priorIds = model.priorIds;
+  const knownId = model.idKindsHolding(reference).length > 0
+    || (priorIds !== undefined && [...priorIds.values()].includes(reference))
+    || (manifest?.exports.some((exp) =>
+      readsExport(exp, scope) && exp.sources.some((src) => src.elementId === reference)
+    ) ?? false);
+  if (knownId) return { found: "id", id: reference };
+  const ids = [
+    ...model.objectTypes.filter((ot) => ot.name === reference).map((ot) => ot.id),
+    ...model.factTypes.filter((ft) => ft.name === reference).map((ft) => ft.id),
+  ];
+  if (ids.length === 1) return { found: "name", id: ids[0]! };
+  if (ids.length > 1) return { found: "names", ids };
+  return { found: "nothing" };
 }
 
 /**
