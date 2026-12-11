@@ -48,7 +48,12 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { mergeBaselineRows, mergeSummary, readExistingRows } from "./lib/baseline-merge.mjs";
+import {
+  mergeBaselineRows,
+  mergeSummary,
+  readBaselineOrRefuse,
+  readExistingRows,
+} from "./lib/baseline-merge.mjs";
 import { isSpecNotePlaceholder } from "./lib/findings.mjs";
 import {
   CLAIMS_NOTHING_BUILT,
@@ -399,7 +404,7 @@ noteUntrackedInput({
   gate: "audit-spec-status",
 });
 
-const baseline = JSON.parse(readFileSync(BASELINE, "utf8")).specs;
+const baseline = readBaselineOrRefuse(BASELINE, "audit-spec-status").specs;
 const failures = [];
 const seen = new Set();
 // Reported, never failed on. A commit that touches a file a Draft spec
