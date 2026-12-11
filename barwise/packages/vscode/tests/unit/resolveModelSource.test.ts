@@ -9,6 +9,7 @@ import {
   openModelSource,
   resolveOpenModel,
   resolveWriteDir,
+  transcriptText,
 } from "../../src/mcp/resolveModelSource.js";
 
 describe("resolveOpenModel", () => {
@@ -94,5 +95,44 @@ describe("resolveWriteDir", () => {
 
   it("refuses a relative directory when no workspace folder is open", () => {
     expect(() => resolveWriteDir("project", undefined)).toThrow(/no workspace folder/);
+  });
+});
+
+describe("transcriptText", () => {
+  const files: Record<string, string> = {
+    "/work/notes.md": "the notes",
+    "/abs/call.txt": "the call",
+  };
+  const read = (path: string) => files[path];
+
+  it("reads an absolute path, with or without a workspace", () => {
+    expect(transcriptText("/abs/call.txt", undefined, read)).toBe("the call");
+    expect(transcriptText("/abs/call.txt", "/work", read)).toBe("the call");
+  });
+
+  it("reads a relative path from the workspace folder", () => {
+    expect(transcriptText("notes.md", "/work", read)).toBe("the notes");
+    expect(transcriptText("  notes.md  ", "/work", read)).toBe("the notes");
+  });
+
+  it("keeps text with a line break as text, whatever its first line names", () => {
+    expect(transcriptText("notes.md\nCustomers place orders.", "/work", read))
+      .toBe("notes.md\nCustomers place orders.");
+  });
+
+  it("keeps one line of prose as text", () => {
+    expect(transcriptText("Customers place orders.", "/work", read)).toBe(
+      "Customers place orders.",
+    );
+  });
+
+  it("refuses a missing transcript file by its resolved path", () => {
+    expect(() => transcriptText("gone.md", "/work", read)).toThrow(join("/work", "gone.md"));
+  });
+
+  it("refuses a relative transcript file with no workspace to resolve it", () => {
+    expect(() => transcriptText("notes.md", undefined, read)).toThrow(
+      /no workspace folder is open/,
+    );
   });
 });
