@@ -5,6 +5,7 @@ Status: Draft -- no workstream implemented
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-qly
+Plan-reviewed: 98a26d1b (code-review, pr-review)
 Touches: barwise/packages/core/src/mapping/constraintRouting.ts,
 barwise/packages/core/tests/mapping/ConstraintRouting.test.ts,
 barwise/packages/cli/tests/docs/whyOrmExample.test.ts,
