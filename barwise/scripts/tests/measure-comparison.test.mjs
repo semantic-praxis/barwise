@@ -431,6 +431,7 @@ function fakeCore(
   const core = join(dir, "barwise", "packages", "core");
   mkdirSync(join(core, "dist", "diff"), { recursive: true });
   writeFileSync(join(core, "package.json"), JSON.stringify({ type: "module" }));
+  writeFileSync(join(core, "dist", ".tsbuildinfo"), '{"version":"stand-in"}');
   const refuseFile = JSON.stringify(fileEmpty === "refuse");
   const refuseCode = JSON.stringify(codeEmpty === "refuse");
   writeFileSync(
@@ -651,6 +652,7 @@ function fakeSubtypeCore(
   const core = join(dir, "barwise", "packages", "core");
   mkdirSync(join(core, "dist", "diff"), { recursive: true });
   writeFileSync(join(core, "package.json"), JSON.stringify({ type: "module" }));
+  writeFileSync(join(core, "dist", ".tsbuildinfo"), '{"version":"stand-in"}');
   writeFileSync(
     join(core, "dist", "index.js"),
     `
@@ -1481,16 +1483,19 @@ test("malformed builds core before it reads, and records which build a --no-buil
   }
 });
 
-test("heldout records which build of the run's core it scored", () => {
+test("heldout records which build of the run's core it scored, and refuses a core with none", () => {
   const dir = fakeCore();
   try {
-    assert.equal(heldout(dir).report.core.tsbuildinfo, null);
-    const info = join(dir, "barwise", "packages", "core", "dist", ".tsbuildinfo");
-    writeFileSync(info, '{"version":"stand-in"}');
     assert.deepEqual(heldout(dir).report.core, {
       built: "before this run",
       tsbuildinfo: createHash("sha256").update('{"version":"stand-in"}').digest("hex"),
     });
+    // A dist tsc's build did not write: no reading, rather than one that
+    // cannot say which core it scored.
+    rmSync(join(dir, "barwise", "packages", "core", "dist", ".tsbuildinfo"));
+    const r = heldout(dir);
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /no \.tsbuildinfo/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

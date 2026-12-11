@@ -41,9 +41,10 @@
  * after a revert once left the vscode bundle holding reverted code
  * (barwise-r7j). `malformed` builds core the same way: it read a core dist
  * older than its source, and filed the reading under HEAD (barwise-jfs).
- * Where a reading uses a core this run did not build (`--no-build`, and
- * `heldout`, which never builds in the tree it scores), it records a hash
- * of that build's `.tsbuildinfo` beside the commit.
+ * `malformed` and `heldout` (which never builds in the tree it scores)
+ * record a hash of the core build they read, `.tsbuildinfo`'s, beside the
+ * commit, and refuse a core that has none. `startup`, `bundles` and
+ * `corpus` record no build yet (barwise-sqc).
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -174,16 +175,20 @@ function environment() {
  * Which build of core a reading ran against. tsc rewrites `.tsbuildinfo`
  * with a version for every source it compiled, so its hash names the build;
  * HEAD names only the tree, and an mtime misses a deleted source
- * (barwise-jfs). Null when the dist has no `.tsbuildinfo`, which tsc did
- * not write, so nothing ties that dist to a build.
+ * (barwise-jfs). A dist with no `.tsbuildinfo` was not written by tsc's
+ * build, so nothing ties it to one, and the reading is refused.
  */
 function coreBuild(dist, builtByThisRun) {
   const info = join(dist, ".tsbuildinfo");
+  if (!existsSync(info)) {
+    refuse(
+      `${dist} has no .tsbuildinfo, so nothing says which build of core it holds; `
+        + "rebuild it with npm run build.",
+    );
+  }
   return {
     built: builtByThisRun ? "by this run" : "before this run",
-    tsbuildinfo: existsSync(info)
-      ? createHash("sha256").update(readFileSync(info)).digest("hex")
-      : null,
+    tsbuildinfo: createHash("sha256").update(readFileSync(info)).digest("hex"),
   };
 }
 
@@ -375,6 +380,11 @@ async function malformed(args) {
   if (!dir) refuse(`--format ${format}: one of ${Object.keys(MALFORMED_SETS).join(", ")}.`);
   const manifestPath = join(dir, "cases.json");
   if (!existsSync(manifestPath)) refuse(`${manifestPath} is missing.`);
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const { cases } = manifest;
+  // The fixtures say what they are written in; the flag only picks the set.
+  const version = manifest.orm_version ?? "2.0";
+  if (version !== format) refuse(`${manifestPath} states orm_version ${version}, not ${format}.`);
   const build = !args.includes("--no-build");
   if (build) {
     run("npx", [
@@ -399,11 +409,6 @@ async function malformed(args) {
     );
   }
   const core = coreBuild(CORE_DIST, build);
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const { cases } = manifest;
-  // The fixtures say what they are written in; the flag only picks the set.
-  const version = manifest.orm_version ?? "2.0";
-  if (version !== format) refuse(`${manifestPath} states orm_version ${version}, not ${format}.`);
   const read = (file) => readFileSync(join(dir, file), "utf8");
   let results;
   let all;
@@ -442,7 +447,7 @@ async function malformed(args) {
   process.stdout.write(`${"combined (every case in one file)".padEnd(40)} ${one(combined)}\n`);
   if (!build) {
     process.stdout.write(
-      `core built before this run, .tsbuildinfo ${core.tsbuildinfo?.slice(0, 12) ?? "absent"}\n`,
+      `core built before this run, .tsbuildinfo ${core.tsbuildinfo.slice(0, 12)}\n`,
     );
   }
   return 0;
@@ -608,6 +613,7 @@ async function heldout(args) {
   } catch (error) {
     refuse(`could not load the run's built core: ${error?.message ?? error}`);
   }
+  const build = coreBuild(dist, false);
   // The file schema the generated cases are derived from: this checkout's,
   // fixed when the task was grounded, not the run's, which the run could edit.
   // Found from this script's own path, not REPO_ROOT: that follows the
@@ -636,7 +642,7 @@ async function heldout(args) {
   process.stdout.write(
     `${
       JSON.stringify(
-        { task, path, core: coreBuild(dist, false), passed: cases.length - failed, failed, cases },
+        { task, path, core: build, passed: cases.length - failed, failed, cases },
         null,
         2,
       )
