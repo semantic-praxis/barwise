@@ -103,6 +103,9 @@ beforeEach(() => {
   draftResult = makeDraftResult();
   sampledResult = undefined;
   delete process.env["BARWISE_CALL_LOG"];
+  // Calls only, not implementations: a test that asserts no model call
+  // must not see the previous test's.
+  vi.clearAllMocks();
 });
 
 afterEach(() => {
@@ -285,14 +288,14 @@ describe("barwise import transcript (merge into existing --output)", () => {
     expect(readFileSync(outFile, "utf8")).toContain("name: Merged");
     expect(result.stderr).not.toContain("Warning:");
 
-    // The merge path diffs as every merge path must (iri-identity 6a):
-    // with recognition on, merge refuses, and this path then writes nothing.
+    // The merge path diffs as every merge path must (iri-identity 6a);
+    // with recognition on, merge would refuse.
     const { diffModels, MERGE_DIFF_OPTIONS, mergeAndValidate } = await import("@barwise/core/diff");
     expect(vi.mocked(diffModels).mock.lastCall?.[2]).toBe(MERGE_DIFF_OPTIONS);
     expect(vi.mocked(mergeAndValidate).mock.lastCall?.[2]).toBe(diffResult);
   });
 
-  it("warns when the merged model has validation issues", async () => {
+  it("leaves the existing file untouched and exits 1 when the merge has structural errors", async () => {
     const outFile = join(dir, "existing.orm.yaml");
     writeFileSync(outFile, 'orm_version: "1.1"\nmodel:\n  name: existing\n');
     diffResult = {
@@ -306,9 +309,13 @@ describe("barwise import transcript (merge into existing --output)", () => {
       isValid: false,
     };
 
+    const before = readFileSync(outFile, "utf8");
     const result = await runCli(["import", "transcript", transcriptFile, "--output", outFile]);
-    expect(result.exitCode).toBe(0);
-    expect(result.stderr).toContain("Warning: Merged model has 1 validation issue(s).");
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(
+      `the merge into ${outFile} produced 1 structural error(s): bad`,
+    );
+    expect(readFileSync(outFile, "utf8")).toBe(before);
   });
 
   it("leaves the existing file untouched and exits 1 when the merge is refused", async () => {
@@ -333,7 +340,7 @@ describe("barwise import transcript (merge into existing --output)", () => {
     expect(readFileSync(outFile, "utf8")).toBe(before);
   });
 
-  it("leaves an unreadable existing --output untouched and exits 1 naming it", async () => {
+  it("refuses an unreadable existing --output before any model call, leaving it untouched", async () => {
     const outFile = join(dir, "existing.orm.yaml");
     writeFileSync(outFile, "not: valid: yaml: at: all: :\n");
 
@@ -342,6 +349,8 @@ describe("barwise import transcript (merge into existing --output)", () => {
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(`${outFile} exists but is not a readable ORM model`);
     expect(readFileSync(outFile, "utf8")).toBe(before);
+    const { processTranscript } = await import("@barwise/llm");
+    expect(vi.mocked(processTranscript)).not.toHaveBeenCalled();
   });
 
   it("writes --trail on the no-change path, and leaves the model alone", async () => {

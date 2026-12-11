@@ -1,3 +1,4 @@
+import type { OrmModel } from "@barwise/core";
 import { annotateOrmYaml } from "@barwise/core/annotation";
 import { diffModels, MERGE_DIFF_OPTIONS, mergeAndValidate } from "@barwise/core/diff";
 import {
@@ -85,6 +86,25 @@ export function addTranscriptSubcommand(importCmd: Command): void {
             return;
           }
 
+          // An existing --output is the user's model, and the extraction will
+          // merge into it. Read it before any model call: an unreadable file
+          // refuses the import, and finding that out after n paid
+          // extractions would throw all of them away.
+          let existingModel: OrmModel | undefined;
+          if (opts.output && existsSync(opts.output)) {
+            try {
+              existingModel = serializer.deserialize(readFile(opts.output));
+            } catch (err) {
+              process.stderr.write(
+                `Error: ${opts.output} exists but is not a readable ORM model `
+                  + `(${(err as Error).message}). It was left unchanged and nothing was extracted; `
+                  + "choose another --output or move the file aside.\n",
+              );
+              process.exitCode = 1;
+              return;
+            }
+          }
+
           // One sink for both records, correlated by this import, so a
           // call's cost and what the pipeline did with its answer sit
           // together in the log. Undefined unless BARWISE_CALL_LOG is
@@ -122,28 +142,16 @@ export function addTranscriptSubcommand(importCmd: Command): void {
           const result = sampled
             ?? await processTranscript(transcript, client, processorOptions);
 
-          // If --output targets an existing file, do a non-interactive merge.
-          // The existing file is the user's model and the extraction is a
-          // draft, so every path that cannot merge leaves the file as it is
-          // and exits non-zero with the reason (barwise-v01, barwise-ihc).
-          // Before, a refused merge and an unreadable file both wrote the bare
-          // draft over it, deleting every element the extraction did not
-          // reproduce -- the second with no message at all.
+          // Merge into the existing model read above, non-interactively.
+          // The extraction is a draft, so every path that cannot merge
+          // cleanly leaves the file as it is and exits non-zero with the
+          // reason (barwise-v01, barwise-ihc), as `barwise merge` does.
+          // Before, a refused merge wrote the bare draft over the file,
+          // deleting every element the extraction did not reproduce, and a
+          // merge with structural errors was written with only a warning.
           let finalModel = result.model;
           let unchanged = false;
-          if (opts.output && existsSync(opts.output)) {
-            let existingModel;
-            try {
-              existingModel = serializer.deserialize(readFile(opts.output));
-            } catch (err) {
-              process.stderr.write(
-                `Error: ${opts.output} exists but is not a readable ORM model `
-                  + `(${(err as Error).message}). It was left unchanged and nothing was written; `
-                  + "choose another --output or move the file aside.\n",
-              );
-              process.exitCode = 1;
-              return;
-            }
+          if (existingModel) {
             const diff = diffModels(existingModel, result.model, MERGE_DIFF_OPTIONS);
 
             if (diff.hasChanges) {
@@ -163,10 +171,13 @@ export function addTranscriptSubcommand(importCmd: Command): void {
                 accepted,
               );
 
-              if (!mergeResult.model) {
+              if (!mergeResult.model || !mergeResult.isValid) {
                 const reason = mergeResult.diagnostics.map((d) => d.message).join("; ");
+                const what = mergeResult.model
+                  ? `produced ${mergeResult.diagnostics.length} structural error(s)`
+                  : "was refused";
                 process.stderr.write(
-                  `Error: the merge into ${opts.output} was refused`
+                  `Error: the merge into ${opts.output} ${what}`
                     + (reason ? `: ${reason}` : "")
                     + ". The file was left unchanged and nothing was written.\n",
                 );
@@ -174,11 +185,6 @@ export function addTranscriptSubcommand(importCmd: Command): void {
                 return;
               }
               finalModel = mergeResult.model;
-              if (!mergeResult.isValid) {
-                process.stderr.write(
-                  `Warning: Merged model has ${mergeResult.diagnostics.length} validation issue(s).\n`,
-                );
-              }
             } else {
               // Nothing to write, but the rest still runs: --trail describes
               // this extraction whether or not it changed the model.
