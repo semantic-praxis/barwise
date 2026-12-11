@@ -1320,6 +1320,62 @@ describe("incomplete instances", () => {
   });
 });
 
+describe("unknown role keys", () => {
+  // barwise-1001: barwise-945's key axis. Customer has Rating, as measured
+  // in 945's notes.
+  function rated(roleValues: Record<string, string>) {
+    const model = new OrmModel({ name: "Test" });
+    const customer = model.addObjectType({
+      name: "Customer",
+      kind: "entity",
+      referenceMode: "customer_id",
+    });
+    const rating = model.addObjectType({ name: "Rating", kind: "value" });
+    const ft = model.addFactType({
+      name: "Customer has Rating",
+      roles: [
+        { name: "has", playerId: customer.id, id: "r0" },
+        { name: "is of", playerId: rating.id, id: "r1" },
+      ],
+      readings: ["{0} has {1}", "{1} is of {0}"],
+    });
+    model.addPopulation({ factTypeId: ft.id }).addInstance({ id: "i1", roleValues });
+    return model;
+  }
+  const unknownKeys = (model: OrmModel) =>
+    populationValidationRules(model, graphFor(model)).filter(
+      (d) => d.ruleId === "population/unknown-role-key",
+    );
+
+  it("reports a key that is no role of the instance's fact type, naming it", () => {
+    const diags = unknownKeys(rated({ r0: "C1", r1: "2", extra: "x" }));
+    expect(diags).toHaveLength(1);
+    expect(diags[0]!.severity).toBe("error");
+    expect(diags[0]!.elementId).toBe("i1");
+    expect(diags[0]!.message).toBe(
+      `Population instance "i1" of fact type "Customer has Rating" has a value under "extra", which is no role of that fact type. Every key of an instance must be one of its fact type's role ids.`,
+    );
+  });
+
+  it("reports a role id of another fact type, beside the missing role it stands for", () => {
+    const model = rated({ r0: "C1", r9: "2" });
+    const diags = populationValidationRules(model, graphFor(model)).map((d) => d.ruleId);
+    expect(diags).toContain("population/unknown-role-key");
+    expect(diags).toContain("population/incomplete-instance");
+  });
+
+  it("lists every unknown key of an instance in one finding", () => {
+    const diags = unknownKeys(rated({ r0: "C1", r1: "2", a: "x", b: "y" }));
+    expect(diags).toHaveLength(1);
+    expect(diags[0]!.message).toContain(`"a", "b"`);
+  });
+
+  it("stays silent on a conforming tuple", () => {
+    const model = rated({ r0: "C1", r1: "2" });
+    expect(populationValidationRules(model, graphFor(model))).toEqual([]);
+  });
+});
+
 describe("deontic modality", () => {
   function violatingModel(modality: "alethic" | "deontic") {
     const model = new OrmModel({ name: "Test" });
