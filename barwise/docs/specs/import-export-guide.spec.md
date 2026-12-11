@@ -1,11 +1,12 @@
 # The import and export guide states what the registry holds, and what each export drops
 
-Status: Accepted -- workstream 1 implemented 2026-12-11; workstreams 2 and 3 not started
+Status: Accepted -- workstreams 1 and 2 implemented 2026-12-11; workstream 3 not started
 
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-4hh
 Touches: barwise/docs/IMPORT_EXPORT.md, barwise/docs/NORMA_VS_ORM_YAML.md,
+barwise/docs/CLI.md,
 +barwise/packages/cli/tests/docs/importExportDocs.test.ts,
 barwise/packages/cli/tests/docs/gettingStartedDocs.test.ts,
 barwise/trial/loss-sets/ddl.json, barwise/trial/loss-sets/norma.json,
@@ -360,3 +361,46 @@ Workstream 1, 2026-12-11:
   unchecked on RT-B.
 - The drift test also fails on a second section for one format and on a
   matrix cell other than Yes or --, from the code review.
+
+Workstream 2, 2026-12-11:
+
+- Each "What it drops" list was read from the exporter's code and
+  checked by exporting probe models (a model with a ring, frequency,
+  exclusion, subset, a constraint over subtypes, deontic constraints,
+  derived fact types, a unary, an objectification, a range, a note, an
+  alias and populations; a fact type between two value types; learn's
+  order-fulfillment step-08; the auction-project domains; and for NORMA
+  an export, re-import and diff of all twelve trial kernels).
+- Drops that were neither a format limit nor tracked became issues, so
+  every entry can name one: barwise-l9o (deontic written as enforced, all
+  four relational exports), barwise-hyw (a fact type between two value
+  types dropped by the mapping), barwise-dqx (no rows for absorbed fact
+  types in DDL and dbt), barwise-f4e (OpenAPI and Avro drop what their
+  formats can carry), barwise-s0g (DDL and dbt drop readings, notes,
+  aliases and the model name), barwise-hdo (no dbt test for a value
+  constraint), barwise-uq9 (NORMA drops aliases, formality, a subtype's
+  defining rule and the model header), and barwise-pl9 (the Ossie round
+  trip and loss set this workstream was to file). barwise-vbt is
+  unrelated to the lists: `import model` on a directory path fails with
+  EISDIR before it can refuse a directory format, found while checking
+  the new CLI.md line.
+- The drift test now also requires every export section to have a list
+  whose entries each say "format limit" or name an issue the tracker has.
+  It does not require the issue to be open: closing an issue is a
+  tracker-only change (`check:tracker-closes`), so an open-issue check
+  would make every such close fail a CLI test.
+- barwise-ro8's constraint half did not reproduce: C02, the kernel the
+  issue names, now round-trips through NORMA with no constraint change,
+  and no other kernel showed one. Its definition half still holds, so
+  the guide cites ro8 for definitions only in the new list and leaves
+  the Round trip paragraph to workstream 3's re-grade.
+- The NORMA export writes diagram positions (writeDiagrams); the guide's
+  section already said so, and the stale code comment is barwise-xfh.
+- Scope said `docs/CLI.md` already documented every option. It did not:
+  `export` had no `--dialect`, and `import transcript` had none of
+  `--samples`, `--alternatives` and `--trail`. All four are added
+  there too, and `import model --format` now lists `sql`.
+- The shared export options were documented as read by every export.
+  Ossie reads none of them and runs no validation, NORMA reads only
+  `--strict`, and only DDL and dbt read `--no-examples`; the guide now
+  says which export reads each.
