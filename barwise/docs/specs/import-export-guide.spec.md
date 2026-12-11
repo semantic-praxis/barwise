@@ -404,3 +404,12 @@ Workstream 2, 2026-12-11:
   Ossie reads none of them and runs no validation, NORMA reads only
   `--strict`, and only DDL and dbt read `--no-examples`; the guide now
   says which export reads each.
+- From the code review: the CLI.md lines this workstream added copy
+  registry values (the dialects for `export --dialect` and
+  `import sql --dialect`, the text importers for `import model --format`,
+  the `--samples` range), so the drift test reads them against
+  `SQL_DIALECTS`, the importers with `parse`, and `MIN_SAMPLES` and
+  `MAX_SAMPLES`. The drops check now also reads issue ids in a list's
+  lead-in, ends a list at its first blank line, and accepts "Format
+  limit" only at the start of a sentence. The NORMA `uuid` entry cites
+  barwise-ro8 because PR #1060, which fixes it, tracks it there.

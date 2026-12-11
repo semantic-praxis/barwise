@@ -35,7 +35,7 @@ Each export section ends with **What it drops**: what a model can hold
 that the artifact does not carry, and how you learn of it (reported
 beside the artifact, written as a comment in it, or silent). Each entry
 says either "format limit", when the target format has no way to say
-it, or names the open issue that tracks carrying it.
+it, or names the issue that tracks carrying it.
 
 The DDL, OpenAPI, Avro, dbt and Ossie exports report the constraints
 they could not carry,
@@ -443,10 +443,8 @@ it is silent):
 - Aliases, a derivation rule's formality, a subtype's defining rule, and
   the model's namespace, imports, source context and domain context.
   barwise-uq9.
-- A `uuid` data type: written, but not read back by the NORMA importer.
-  barwise-ro8.
-- Diagram shape styling. Format limit as the export stands: only
-  positions are written.
+- A `uuid` or `binary` data type: written, but not read back by the
+  NORMA importer. barwise-ro8 (its data-type part).
 
 ---
 

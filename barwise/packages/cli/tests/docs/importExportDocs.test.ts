@@ -37,11 +37,13 @@ import { resolveDialectProfile } from "@barwise/core/mapping";
 import { SQL_DIALECTS } from "@barwise/core/sql";
 import { registerDbtFormats } from "@barwise/dbt";
 import { registerStandardFormats } from "@barwise/formats";
+import { MAX_SAMPLES, MIN_SAMPLES } from "@barwise/llm";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const GUIDE = fileURLToPath(new URL("../../../../docs/IMPORT_EXPORT.md", import.meta.url));
+const CLI_REFERENCE = fileURLToPath(new URL("../../../../docs/CLI.md", import.meta.url));
 const TRACKER = fileURLToPath(new URL("../../../../../.beads/issues.jsonl", import.meta.url));
 
 /** Section heading (after `### `) to the registry names it documents. */
@@ -272,12 +274,24 @@ function dropProblems(markdown: string, issues: ReadonlySet<string>): string[] {
       out.push(`line ${s.line}: "### ${s.heading}" has no **What it drops** list`);
       continue;
     }
+    // The lead-in (up to the first entry) may cite issues too; the list
+    // ends at the first blank line after an entry.
+    let lead = s.body[at]!;
     const entries: string[] = [];
     for (const l of s.body.slice(at + 1)) {
       if (l.startsWith("- ")) entries.push(l.slice(2));
       else if (l.startsWith("  ") && entries.length > 0) {
         entries[entries.length - 1] += ` ${l.trim()}`;
-      } else if (entries.length > 0 && l.trim() !== "") break;
+      } else if (entries.length > 0) break;
+      else lead += ` ${l.trim()}`;
+    }
+    const leadUnknown = [...lead.matchAll(/\bbarwise-[a-z0-9]+(?:\.[0-9]+)?\b/g)]
+      .map((m) => m[0])
+      .filter((id) => !issues.has(id));
+    if (leadUnknown.length > 0) {
+      out.push(
+        `"### ${s.heading}" names ${leadUnknown.join(", ")}, which the tracker does not have`,
+      );
     }
     if (entries.length === 0) {
       out.push(`line ${s.line}: "### ${s.heading}" has an empty **What it drops** list`);
@@ -291,7 +305,7 @@ function dropProblems(markdown: string, issues: ReadonlySet<string>): string[] {
             e.slice(0, 60)
           }`,
         );
-      } else if (ids.length === 0 && !/format limit/i.test(e)) {
+      } else if (ids.length === 0 && !/(?:^|\. )Format limit\b/.test(e)) {
         out.push(
           `"### ${s.heading}" has an entry with no issue and no "format limit": ${e.slice(0, 60)}`,
         );
@@ -470,5 +484,58 @@ describe("docs/IMPORT_EXPORT.md says what each export drops", () => {
     expect(dropProblems(wrong, trackerIds).join("\n")).toMatch(
       /"### NORMA XML" has no \*\*What it drops\*\* list/,
     );
+  });
+});
+
+/** One option's bullet under a `### ` command heading in CLI.md, whitespace collapsed. */
+function cliBullet(markdown: string, command: string, flag: string): string | undefined {
+  const lines = markdown.split("\n");
+  const start = lines.indexOf(`### ${command}`);
+  if (start < 0) return undefined;
+  for (let i = start + 1; i < lines.length && !lines[i]!.startsWith("### "); i++) {
+    if (!lines[i]!.startsWith(`- \`${flag}`)) continue;
+    let text = lines[i]!;
+    for (let j = i + 1; j < lines.length && lines[j]!.startsWith("  "); j++) {
+      text += ` ${lines[j]!.trim()}`;
+    }
+    return text;
+  }
+  return undefined;
+}
+
+describe("docs/CLI.md's copies of registry values agree with the code", () => {
+  const reference = readFileSync(CLI_REFERENCE, "utf8");
+  const codeSpans = (text: string | undefined): string[] =>
+    [...(text ?? "").matchAll(/`([a-z]+)`/g)].map((m) => m[1]!);
+
+  it("lists every SQL dialect for export --dialect and import sql --dialect", () => {
+    for (
+      const [command, flag] of [["export", "--dialect <name>"], [
+        "import sql",
+        "--dialect <dialect>",
+      ]]
+    ) {
+      const bullet = cliBullet(reference, command!, flag!);
+      expect(bullet, `${command} ${flag}`).toBeDefined();
+      expect(codeSpans(bullet).filter((w) => w !== "ddl").sort(), `${command} ${flag}`).toEqual(
+        [...SQL_DIALECTS].sort(),
+      );
+    }
+  });
+
+  it("lists, for import model --format, every importer that reads text", () => {
+    const bullet = cliBullet(reference, "import model", "--format <");
+    const listed = /--format <([^>]+)>/.exec(bullet ?? "")?.[1]?.split("|").sort();
+    const textReaders = registered.filter((f) => f.importer?.parse !== undefined).map((f) => f.name)
+      .sort();
+    expect(listed).toEqual(textReaders);
+  });
+
+  it("gives import transcript --samples the range the command accepts", () => {
+    const bullet = cliBullet(reference, "import transcript", "--samples <n>");
+    expect(/\((\d+) to (\d+);/.exec(bullet ?? "")?.slice(1, 3)).toEqual([
+      String(MIN_SAMPLES),
+      String(MAX_SAMPLES),
+    ]);
   });
 });
