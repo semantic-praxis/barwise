@@ -1,6 +1,6 @@
 # The DDL export writes an exclusive-or, inclusive-or or exclusion over one table's columns as a CHECK
 
-Status: Draft -- no workstream implemented
+Status: Implemented -- workstream 1 (see Implementation notes)
 
 Created: 2026-12-11
 Last-updated: 2026-12-11
@@ -236,6 +236,23 @@ None.
 - A golden or assertion outside the Touches list that has to change.
   Refused shapes are meant to keep their exact output, so that would mean
   the helper accepted a shape it should refuse.
+
+## Implementation notes
+
+- Workstream 1 landed as the sketch: `roleChoiceColumns` and
+  `choicePredicate`, called from `routeAcross` before its last spill.
+  The constraint, not its `roleIds`, is passed, so the kind check and the
+  missing-roles check are the helper's.
+- The refusals the tests pin: a single role, a repeated role, a unary
+  role, a composite key, a role stored in an associative table, a column
+  in another player's table (the objectified fact's key), and roles
+  stored in two tables. Each keeps "not expressible in SQL DDL" at
+  `nearestTable`.
+- The only golden that moved is `constraints-showcase.ddl.txt`: the
+  exclusive-or comment became a CHECK on `person`. No formats or vscode
+  assertion changed, as the plan review predicted.
+- `whyOrmExample.test.ts` derives the dialects without CHECK from the
+  profiles, so a dialect that gains or loses CHECK fails it.
 
 ## Non-goals
 
