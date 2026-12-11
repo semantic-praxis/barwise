@@ -37,10 +37,10 @@
     },
     "C01/small/1/roundtrip-diff:fhir-openapi": {
       "severity": "S1",
-      "class": "openapi-export-comment-header",
-      "issue": "barwise-sxh",
-      "note": "The default OpenAPI export writes a /* comment */ header when the model has diagnostics (which it always has after barwise-lh9), so the .json is not JSON and the importer returns an empty model with exit 0 (barwise-sxh).",
-      "detail": "145 delta(s) outside the declared loss set: removed object_type Patient; removed object_type Provider; removed object_type Payer; removed object_type Facility; removed object_type Department; removed object_type Encounter; removed object_type InpatientEncounter; removed object_type OutpatientEncount"
+      "class": "openapi-import-roundtrip",
+      "issue": "barwise-j8c",
+      "note": "An imported OpenAPI model exported as OpenAPI and imported again is not the same model: reference modes come back renamed (patientId to patient_id), entities gain preferred identifiers, and reference fact types come back named by their property (barwise-j8c). Until barwise-sxh these rows read as an empty re-import; the imported models carry no validation errors, so that header was no longer what failed them.",
+      "detail": "143 delta(s) outside the declared loss set: modified object_type Patient (referenceMode, definition); modified object_type Provider (preferredIdentifier, definition); modified object_type Payer (referenceMode, definition); modified object_type Facili"
     },
     "C01/small/4/read-back-diff-ddl:ansi": {
       "severity": "S1",
@@ -471,10 +471,10 @@
     },
     "C07/small/1/roundtrip-diff:tmf-openapi": {
       "severity": "S1",
-      "class": "openapi-export-comment-header",
-      "issue": "barwise-sxh",
-      "note": "The default OpenAPI export writes a /* comment */ header when the model has diagnostics (which it always has after barwise-lh9), so the .json is not JSON and the importer returns an empty model with exit 0 (barwise-sxh).",
-      "detail": "140 delta(s) outside the declared loss set: removed object_type Party; removed object_type Individual; removed object_type Organization; removed object_type Customer; removed object_type Subscriber; removed object_type Country; removed object_type Operator; removed object_type ProductSpecification"
+      "class": "openapi-import-roundtrip",
+      "issue": "barwise-j8c",
+      "note": "An imported OpenAPI model exported as OpenAPI and imported again is not the same model: reference modes come back renamed (patientId to patient_id), entities gain preferred identifiers, and reference fact types come back named by their property (barwise-j8c). Until barwise-sxh these rows read as an empty re-import; the imported models carry no validation errors, so that header was no longer what failed them.",
+      "detail": "140 delta(s) outside the declared loss set: modified object_type Party (referenceMode, definition); modified object_type Individual (preferredIdentifier); modified object_type Organization (preferredIdentifier); modified object_type Customer (referen"
     },
     "C07/small/4/read-back-diff-ddl:ansi": {
       "severity": "S1",
