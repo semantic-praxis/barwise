@@ -200,28 +200,31 @@ function resolveConstraintsForFactType(
       ? xorPairs.mandatoryByExclusion.get(nc.id)
       : undefined;
     const source = (mandatoryId !== undefined ? constraintById.get(mandatoryId) : undefined) ?? nc;
-    const mapped = mapNormaConstraint(
+    const all = mapNormaConstraint(
       source,
       nft,
       xorPairs.exclusiveOrIds.has(source.id),
       joinDecoder,
     );
-    if (!mapped) continue;
-    if (mapped.type === "exclusive_or") {
-      // Both halves of a pair map to the same exclusive_or, and a file may
-      // list them in one fact type or two; the pair maps once. A second,
-      // distinct pair over the same roles says the same thing.
-      const xor = exclusiveOrToAdd(ids, source, mapped);
-      if (xor) constraints.push(xor);
-      continue;
+    for (const mapped of all) {
+      if (mapped.type === "exclusive_or") {
+        // Both halves of a pair map to the same exclusive_or, and a file may
+        // list them in one fact type or two; the pair maps once. A second,
+        // distinct pair over the same roles says the same thing.
+        const xor = exclusiveOrToAdd(ids, source, mapped);
+        if (xor) constraints.push(xor);
+        continue;
+      }
+      const named = ctx.namedIdentifiers.has(source.id);
+      const flagged = isPreferred(source);
+      const comparable = constraints.filter((c) => preferred.has(c) === flagged);
+      if (!named && holdsSame(comparable, mapped)) continue;
+      // A ring of combined type maps to several; the allocator gives the
+      // second and later `<id>_2`, `<id>_3`.
+      const added = { ...mapped, id: ids.claim(source) };
+      if (flagged) preferred.add(added);
+      constraints.push(added);
     }
-    const named = ctx.namedIdentifiers.has(source.id);
-    const flagged = isPreferred(source);
-    const comparable = constraints.filter((c) => preferred.has(c) === flagged);
-    if (!named && holdsSame(comparable, mapped)) continue;
-    const added = { ...mapped, id: ids.claim(source) };
-    if (flagged) preferred.add(added);
-    constraints.push(added);
   }
 
   return constraints;

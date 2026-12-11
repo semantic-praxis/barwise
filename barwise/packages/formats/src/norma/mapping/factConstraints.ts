@@ -10,6 +10,7 @@ import {
   type Constraint,
   type ExternalConstraint,
   type JoinOperand,
+  type RingType,
   type ValueComparisonOperator,
 } from "@barwise/core";
 import type {
@@ -31,19 +32,22 @@ import type { ConstraintIdAllocator } from "./context.js";
 import type { NormaJoinDecoder } from "./joinPaths.js";
 
 /**
- * Map a single NORMA constraint to a Barwise Constraint.
- * Returns undefined if the constraint cannot be mapped (e.g., it references
- * roles outside this fact type).
+ * Map a single NORMA constraint to the Barwise constraints it states: none
+ * when it cannot be mapped (e.g., it references roles outside this fact
+ * type), one for most, and one per part for a ring of combined type
+ * (barwise-vc3).
  */
 export function mapNormaConstraint(
   nc: NormaConstraint,
   nft: NormaFactType,
   exclusiveOrHalf: boolean,
   joinDecoder?: NormaJoinDecoder,
-): Constraint | undefined {
+): Constraint[] {
   const factRoleIds = new Set(nft.roles.map((r) => r.id));
-  const mapped = mapByType(nc, factRoleIds, exclusiveOrHalf, joinDecoder);
-  return mapped && withModality(nc, mapped);
+  const mapped = nc.type === "ring"
+    ? nc.ringTypes.map((ringType) => mapRingConstraint(nc, ringType, factRoleIds))
+    : [mapByType(nc, factRoleIds, exclusiveOrHalf, joinDecoder)];
+  return mapped.flatMap((c) => (c === undefined ? [] : [withModality(nc, c)]));
 }
 
 /**
@@ -136,8 +140,6 @@ function mapByType(
       return mapExclusionConstraint(nc, exclusiveOrHalf, joinDecoder);
     case "equality":
       return mapEqualityConstraint(nc, joinDecoder);
-    case "ring":
-      return mapRingConstraint(nc, factRoleIds);
     case "value_comparison":
       return mapValueComparisonConstraint(nc, factRoleIds);
     default:
@@ -375,6 +377,7 @@ function decodeSequenceOperands(
  */
 function mapRingConstraint(
   nc: NormaRingConstraint,
+  ringType: RingType,
   factRoleIds: Set<string>,
 ): Constraint | undefined {
   if (nc.joinPath || nc.unreadableJoin) return undefined;
@@ -384,7 +387,7 @@ function mapRingConstraint(
     type: "ring",
     roleId1: relevantRoles[0]!,
     roleId2: relevantRoles[1]!,
-    ringType: nc.ringType,
+    ringType,
   };
 }
 
@@ -398,6 +401,7 @@ function mapRingConstraint(
  */
 export function mapJoinRing(
   nc: NormaRingConstraint,
+  ringType: RingType,
   joinDecoder: NormaJoinDecoder,
 ): Constraint | undefined {
   if (!nc.joinPath) return undefined;
@@ -407,7 +411,7 @@ export function mapJoinRing(
   const step = operand.path.steps[0];
   if (operand.path.steps.length === 1 && step && operand.projection.length === 2 && from !== to) {
     const [roleId1, roleId2] = from === 0 ? [step.entry, step.exit] : [step.exit, step.entry];
-    return { type: "ring", roleId1, roleId2, ringType: nc.ringType };
+    return { type: "ring", roleId1, roleId2, ringType };
   }
-  return { type: "join_ring", operand, ringType: nc.ringType };
+  return { type: "join_ring", operand, ringType };
 }

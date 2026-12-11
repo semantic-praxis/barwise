@@ -657,7 +657,7 @@ describe("NormaXmlParser", () => {
       const c = doc.constraints[0]!;
       expect(c.type).toBe("ring");
       if (c.type === "ring") {
-        expect(c.ringType).toBe("irreflexive");
+        expect(c.ringTypes).toEqual(["irreflexive"]);
         expect(c.roleRefs).toEqual(["_r1", "_r2"]);
       }
     });
@@ -694,7 +694,7 @@ describe("NormaXmlParser", () => {
       const doc = parseNormaXml(xml);
       const c = doc.constraints[0]!;
       if (c.type === "ring") {
-        expect(c.ringType).toBe("purely_reflexive");
+        expect(c.ringTypes).toEqual(["purely_reflexive"]);
       }
     });
 

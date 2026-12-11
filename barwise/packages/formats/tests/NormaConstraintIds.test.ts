@@ -1022,11 +1022,14 @@ describe("NORMA import keeps every distinct constraint", () => {
   });
 
   it("keeps two ring constraints of different types on one role pair", () => {
-    const ring = (id: string, ringType: NormaRingConstraint["ringType"]): NormaConstraint => ({
+    const ring = (
+      id: string,
+      ringType: NormaRingConstraint["ringTypes"][number],
+    ): NormaConstraint => ({
       type: "ring",
       id: asNormaId(id),
       name: "",
-      ringType,
+      ringTypes: [ringType],
       roleRefs: [asNormaId("_r-manager"), asNormaId("_r-managed")],
     });
     expect(ids(people(), [ring("_ring1", "irreflexive"), ring("_ring2", "asymmetric")]))
