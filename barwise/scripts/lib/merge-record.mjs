@@ -335,10 +335,13 @@ export function parseVerdict(body) {
  * verdict from someone with write access speaks for the review a merge
  * relied on).
  *
- * The one reading of "which comments count": this gate applies it after a
- * merge and merge-guard applies it before one, so a verdict cannot pass one
- * and not the other (barwise-7k4.dc7, where the guard took only a
- * 40-character head and any author).
+ * The one reading of which comments are verdicts on a head: this gate
+ * applies it after a merge and merge-guard before one, so the two cannot
+ * disagree about whether a comment is a verdict (barwise-7k4.dc7, where the
+ * guard took only a 40-character head and any author). The rest of the
+ * judgement is not shared: the guard looks at the latest verdict alone,
+ * while this gate also dates it against the merge and applies decision 4's
+ * two-non-merge rule.
  */
 export function verdictOn(comment, head) {
   const v = parseVerdict(comment?.body);
@@ -346,6 +349,24 @@ export function verdictOn(comment, head) {
       && WRITERS.has(comment.author_association)
     ? v.verdict
     : null;
+}
+
+// How a verdict line opens, whatever follows it.
+const VERDICT_OPENING = /^\*{0,2}Review verdict on head ([0-9a-f]{7,40})\b/i;
+
+/**
+ * True when a comment by someone with write access opens as a verdict on
+ * `head` but verdictOn cannot read it, as `**do not merge** (CI red).`
+ * does. This gate passes over such a line. merge-guard refuses on it: before
+ * a merge, a refusal worded off the grammar must not leave an older
+ * `merge` standing as the latest verdict.
+ */
+export function unreadableVerdictOn(comment, head) {
+  if (verdictOn(comment, head) !== null || !WRITERS.has(comment?.author_association)) {
+    return false;
+  }
+  const m = VERDICT_OPENING.exec(String(comment?.body ?? "").split("\n")[0].trim());
+  return m !== null && String(head).toLowerCase().startsWith(m[1].toLowerCase());
 }
 
 /**
