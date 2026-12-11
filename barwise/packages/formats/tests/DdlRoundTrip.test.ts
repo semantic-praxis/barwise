@@ -467,6 +467,39 @@ describe("a one-to-one between two entities", () => {
     ).toBe(true);
   });
 
+  // Read from DDL first, not from a model: the export has to put the
+  // foreign key back on the table it came from, or the round trip moves
+  // the column to the other side of the one-to-one (barwise-u0e).
+  it.each([true, false])(
+    "puts a unique foreign key back on its own table (annotate %s)",
+    (annotate) => {
+      const { model } = ddl.parse(`
+        CREATE TABLE person (person_id INT PRIMARY KEY);
+        CREATE TABLE passport (passport_id INT PRIMARY KEY,
+          person_id INT NOT NULL UNIQUE REFERENCES person (person_id));`);
+      const { text } = new DdlExportFormat().export(model, { annotate });
+      const table = (name: string) =>
+        text.match(new RegExp(`CREATE TABLE ${name} \\(([^;]*)\\);`))![1]!;
+      expect(table("passport"), text).toContain(
+        "FOREIGN KEY (person_id) REFERENCES person (person_id)",
+      );
+      expect(table("passport"), text).toContain("UNIQUE (person_id)");
+      expect(table("person"), text).not.toContain("passport");
+      const again = ddl.parse(text).model;
+      const person = again.getObjectTypeByName("Person")!;
+      const passport = again.getObjectTypeByName("Passport")!;
+      const ft = again.factTypes.find((f) =>
+        f.roles.some((r) => r.playerId === person.id)
+        && f.roles.some((r) => r.playerId === passport.id)
+      )!;
+      const unique = ft.internalConstraints
+        .filter((c) => c.type === "internal_uniqueness" && c.roleIds.length === 1)
+        .map((c) => ft.getRoleById((c as { roleIds: string[]; }).roleIds[0]!)!.playerId)
+        .sort();
+      expect(unique, text).toEqual([person.id, passport.id].sort());
+    },
+  );
+
   it("adds no far uniqueness for a UNIQUE over the foreign key and another column", () => {
     const { model } = ddl.parse(`
       CREATE TABLE customer (customer_id INTEGER NOT NULL, PRIMARY KEY (customer_id));
