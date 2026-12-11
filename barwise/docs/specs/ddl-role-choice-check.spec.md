@@ -131,6 +131,10 @@ clauses and spilled comments already.
 
 ## Target architecture
 
+Provisional: a sketch of the shape, not built yet. The names
+`roleChoiceColumns` and `choicePredicate` are the plan, and the
+implementation notes will record where they differ.
+
 ```ts
 // constraintRouting.ts, in routeAcross, after the subtype branch and the
 // unique branch, before the last spill
@@ -220,6 +224,17 @@ None.
 - The trial lane's `model-roundtrip:ddl` rows are graded on the diff of the
   round trip, which loses the rule before and after; run `trial:offline`
   to confirm no row changes.
+
+## Tripwires
+
+- A model with a qualifying constraint nested in one fact type. The scan
+  found none; one would reopen the nested branch this spec drops.
+- Any trial row that changes under `trial:offline`. The round trip loses
+  the rule before and after, so a change means the CHECK reached the
+  importer in a way the spec did not expect.
+- A golden or assertion outside the Touches list that has to change.
+  Refused shapes are meant to keep their exact output, so that would mean
+  the helper accepted a shape it should refuse.
 
 ## Non-goals
 
