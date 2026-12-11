@@ -105,6 +105,7 @@ const normaKindToConceptual: Record<string, ConceptualDataTypeName> = {
   // Numeric types
   signed_integer_numeric: "integer",
   unsigned_integer_numeric: "integer",
+  unsigned_tiny_integer_numeric: "integer",
   signed_small_integer_numeric: "integer",
   unsigned_small_integer_numeric: "integer",
   signed_large_integer_numeric: "integer",
@@ -118,6 +119,7 @@ const normaKindToConceptual: Record<string, ConceptualDataTypeName> = {
 
   // Boolean
   true_or_false_logical: "boolean",
+  yes_or_no_logical: "boolean",
 
   // Date/time types
   date_and_time_temporal: "datetime",
@@ -153,6 +155,11 @@ export function resolveDataType(
 
   const normaDt = dataTypeById.get(dataTypeRef);
   if (!normaDt) return undefined;
+
+  // NORMA writes its whole DataTypes list into every file, and a value
+  // type with no chosen type refers to UnspecifiedDataType. That is no
+  // data type, not "other", which would export as text.
+  if (normaDt.kind === "unspecified") return undefined;
 
   const conceptualName = normaKindToConceptual[normaDt.kind] ?? "other";
 
