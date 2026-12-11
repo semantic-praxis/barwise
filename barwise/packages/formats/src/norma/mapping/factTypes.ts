@@ -219,6 +219,14 @@ function resolveConstraintsForFactType(
     const flagged = isPreferred(source);
     const comparable = constraints.filter((c) => preferred.has(c) === flagged);
     if (!named && holdsSame(comparable, mapped)) continue;
+    // A constraint across fact types goes to the model, which already holds
+    // it when an earlier fact type lists the same rule: checked model-wide,
+    // as phase 3's `addUnlessHeld` does, so it maps once (barwise-emt). One
+    // that identifies an entity is spared, as there.
+    if (
+      !named && !flagged && isExternalConstraint(mapped)
+      && holdsSame(ctx.model.constraints, mapped)
+    ) continue;
     const added = { ...mapped, id: ids.claim(source) };
     if (flagged) preferred.add(added);
     constraints.push(added);
