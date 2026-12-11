@@ -1,6 +1,6 @@
 # Column names in a DDL import compare the way SQL compares them
 
-Status: Draft -- no workstream implemented
+Status: Implemented -- workstream 1 (see Implementation notes); workstreams 2 and 3 not started
 Created: 2026-10-09
 Last-updated: 2026-12-11
 Tracking: barwise-yvx (and barwise-sl4, which workstream 1 closes)
@@ -308,3 +308,17 @@ also renames one value type is decided when this is grounded.
 - No change to how table names or dbt column names are compared.
 - No dialect detection.
 - No change to what the DDL exporter writes.
+
+## Implementation notes
+
+Workstream 1, 2026-12-11. `parseTableDefinition` respells the PRIMARY
+KEY, UNIQUE and FOREIGN KEY column lists as planned. The several-match
+warning is given once for each name however many constraints name it.
+`tests/ddlConstraintColumnCase.test.ts` holds the acceptance cases;
+`compositeForeignKey.test.ts` and `referenceInference.test.ts` changed
+as WS1 lists. Removing each respelling, the single-match return, the
+warning, its once-per-name guard or its exact-spelling branch fails a
+test (`scripts/mutate.mjs`, seven of seven); a comment-only change does
+not. Before the change, all three constraint kinds were dropped as the
+issue describes: the foreign key and the UNIQUE with no warning, the
+PRIMARY KEY with "names "ID", which is not a column".
