@@ -19,8 +19,8 @@ on VS Code. Its internal dependencies are the Upstream rows of
 ```
 src/
   index.ts              Main entry point (bin shebang)
-  cli.ts                Commander program definition
-  closedPipe.ts         EPIPE on stdout/stderr ends quietly (both entry points)
+  cli.ts                Commander program definition; main(), which both entries run
+  closedPipe.ts         A closed stdout/stderr pipe ends the process quietly
   commands/
     validate.ts         barwise validate <file>
     verbalize.ts        barwise verbalize <file>
