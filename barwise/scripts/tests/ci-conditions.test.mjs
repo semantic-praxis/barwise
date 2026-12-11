@@ -73,6 +73,15 @@ test("classify: the coverage inventory is not docs-only, so the build and check:
   assert.equal(classify(["barwise/docs/specs/eval-transcript-realism.spec.md"]).docsOnly, true);
 });
 
+test("classify: the extension's README and CHANGELOG are not docs-only, so packaging runs", () => {
+  // Both ship in the .vsix and vsce validates them; a change to either must
+  // run the packaging step, while the package's CLAUDE.md stays docs-only
+  // (barwise-1052).
+  assert.equal(classify(["barwise/packages/vscode/README.md"]).docsOnly, false);
+  assert.equal(classify(["barwise/packages/vscode/CHANGELOG.md"]).docsOnly, false);
+  assert.equal(classify(["barwise/packages/vscode/CLAUDE.md"]).docsOnly, true);
+});
+
 test("classify: optimizer fires on the lane or the CLI it shells out to, and nothing else", () => {
   assert.equal(classify(["barwise/optimizer/CLAUDE.md"]).optimizer, true);
   assert.equal(classify(["barwise/packages/cli/src/index.ts"]).optimizer, true);

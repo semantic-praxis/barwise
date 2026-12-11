@@ -30,7 +30,7 @@ hooks: ## Install git hooks (husky)
 install: build bundle-mcp ## Build and install CLI, MCP server, and VS Code extension
 	cd packages/cli && npm link
 	cd packages/mcp && npm link
-	cd packages/vscode && npx @vscode/vsce package --no-dependencies --skip-license
+	npm run --workspace=barwise-vscode package
 	code --install-extension packages/vscode/barwise-vscode-$(shell node -p "require('./packages/vscode/package.json').version").vsix
 	@echo ""
 	@echo "Installed:"
@@ -140,7 +140,7 @@ clean: ## Remove all dist/ directories
 # -- Packaging ---------------------------------------------------------
 
 vsix: build ## Build VS Code extension VSIX
-	cd packages/vscode && npx @vscode/vsce package --no-dependencies --skip-license
+	npm run --workspace=barwise-vscode package
 
 # -- Convenience -------------------------------------------------------
 

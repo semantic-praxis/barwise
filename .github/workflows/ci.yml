@@ -501,6 +501,14 @@ jobs:
       - run: npm run --workspace=barwise-vscode check:webview
         if: steps.changes.outputs.docs_only != 'true'
 
+      # The packaging release.yml runs, run on every pull request. Only the
+      # release ran vsce, so a @types/vscode ahead of engines.vscode passed
+      # CI and broke the release (barwise-1052), and a license vsce could
+      # not find shipped as no license, with a warning nobody read. After
+      # build, because it packages dist/.
+      - run: npm run --workspace=barwise-vscode package
+        if: steps.changes.outputs.docs_only != 'true'
+
       # The optimizer lane, which until now ran in no CI at all. Its own
       # spec called the guard "the Python lane has its own pytest run,
       # executed by hand" -- and a hand-run guard is run when someone
