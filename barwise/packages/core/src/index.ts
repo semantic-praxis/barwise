@@ -196,11 +196,13 @@ export {
   MappingSerializer,
 } from "./serialization/MappingSerializer.js";
 export {
+  describeMigrationNote,
   DeserializationError,
   type MigrationNote,
   type MigrationResult,
   OrmYamlSerializer,
   readDocument20,
+  unmergeableReason,
   writeDocument,
   writeDocument40,
 } from "./serialization/OrmYamlSerializer.js";

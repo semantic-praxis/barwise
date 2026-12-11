@@ -557,6 +557,23 @@ merged model over that file** and reports the path in `writtenTo`. Pass the
 base as inline YAML to get the result without a write. The CLI's
 `barwise merge` differs: it never modifies its inputs.
 
+A base in a format before the current one is read as `barwise migrate`
+reads it and written back in the current format. The result then carries
+`migratedFrom` (the version the base stated) and `migrationNotes`, each
+a change reading it made beyond its format, in the words `barwise
+migrate` prints: an `is_preferred` flag that identifies no entity type
+is dropped, and of two flags naming one entity only one stays preferred.
+A base already in the current format carries neither field.
+An incoming model in an older format is read the same way and left as
+it is; `incomingMigratedFrom` and `incomingMigrationNotes` say what
+reading it changed.
+
+An incoming model in format 2.0 that names elements it does not define
+and carries `is_preferred` flags is refused with an error, and nothing
+is written: reading such a fragment cannot place its flags, and merging
+the rest would drop them. `barwise merge` and `barwise migrate`
+refuse it too.
+
 ---
 
 ### rename_element

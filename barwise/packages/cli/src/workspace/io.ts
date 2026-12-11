@@ -2,7 +2,7 @@
  * File I/O helpers for the CLI.
  */
 
-import { type OrmModel, OrmYamlSerializer } from "@barwise/core";
+import { type MigrationResult, type OrmModel, OrmYamlSerializer } from "@barwise/core";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const serializer = new OrmYamlSerializer();
@@ -20,19 +20,19 @@ const serializer = new OrmYamlSerializer();
  *   rather than refused. A whole model loaded to be used does not.
  */
 export function loadModel(filePath: string, options?: { lenient?: boolean; }): OrmModel {
-  let yaml: string;
-  try {
-    yaml = readFileSync(filePath, "utf-8");
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") {
-      throw new Error(`File not found: ${filePath}`, { cause: err });
-    }
-    throw new Error(`Cannot read file: ${filePath} (${(err as Error).message})`, { cause: err });
-  }
+  return readModel(filePath, options).model;
+}
 
+/**
+ * `loadModel`, keeping what reading the file changed beyond its format
+ * (`MigrationResult`): the version it stated, and the notes a 2.0 file's
+ * `is_preferred` flags produce. For a command that has to act on those
+ * notes rather than lose them (barwise-n9n.f06).
+ */
+export function readModel(filePath: string, options?: { lenient?: boolean; }): MigrationResult {
+  const yaml = readFile(filePath);
   try {
-    return serializer.deserialize(yaml, options);
+    return serializer.migrate(yaml, options);
   } catch (err) {
     throw new Error(`Failed to parse ${filePath}: ${(err as Error).message}`, { cause: err });
   }
