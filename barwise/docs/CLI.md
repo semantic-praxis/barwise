@@ -321,7 +321,8 @@ writes over it nor removes it. Remove it by hand and run again.
 
 Exit codes: 0 when every file was migrated or already current; 1 under
 `--check` when a file would be rewritten; 2 when any file could not be
-migrated, or `--format` is unknown.
+migrated, `--format` is unknown, or commander rejects the command line
+(an unknown option, say), as it does for every command.
 
 Options:
 
@@ -382,9 +383,9 @@ model, so YAML comments in a rewritten file are lost, as with `migrate`.
 
 Exit codes: 0 when the rename was written; 1 under `--check` when a file
 would be rewritten; 2 when the rename was refused, a file could not be
-read, `--format` is unknown, or the write failed. A mistake commander
-itself rejects (an unknown option, an option missing its value) exits 1,
-as it does for every command; see barwise-o5y.
+read, `--format` is unknown, or the write failed. A command line commander
+itself rejects (an unknown option, an option missing its value) exits 2,
+as it does for every command.
 
 Options:
 
@@ -423,7 +424,7 @@ Options:
 - `--focus <name>` -- review only this entity or fact type
 - `--provider <anthropic|openai|ollama>` -- auto-detects from env vars if omitted
 - `--model <model>` -- model override for the provider
-- `--api-key <key>` -- **removed.** Supplying it exits 1; set
+- `--api-key <key>` -- **removed.** Supplying it exits 2; set
   `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the environment instead. A key
   in argv reaches shell history, CI logs and `/proc/<pid>/cmdline`
   (`docs/specs/keyless-model-access.spec.md`).
@@ -661,7 +662,7 @@ Options:
 - `--provider <anthropic|openai|ollama>` -- LLM provider (auto-detects
   from env vars if omitted)
 - `--model <name>` -- model override for the LLM provider
-- `--api-key <key>` -- **removed.** Supplying it exits 1; set
+- `--api-key <key>` -- **removed.** Supplying it exits 2; set
   `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the environment instead. A key
   in argv reaches shell history, CI logs and `/proc/<pid>/cmdline`
   (`docs/specs/keyless-model-access.spec.md`).
@@ -702,7 +703,7 @@ Options:
 - `--model <models...>` -- LLM model names to use, repeatable (required)
 - `--provider <anthropic|openai|ollama>` -- auto-detects from env vars
   if omitted
-- `--api-key <key>` -- **removed.** Supplying it exits 1; set
+- `--api-key <key>` -- **removed.** Supplying it exits 2; set
   `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the environment instead. A key
   in argv reaches shell history, CI logs and `/proc/<pid>/cmdline`
   (`docs/specs/keyless-model-access.spec.md`).

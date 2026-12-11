@@ -80,12 +80,15 @@ export async function runCli(args: string[]): Promise<RunResult> {
   }) as typeof process.stderr.write;
 
   try {
+    // createProgram installs the exit override on every command, so commander
+    // throws here instead of exiting, with the code the binary exits with
+    // (docs/specs/cli-usage-exit-code.spec.md). This used to add its own
+    // override to the root only, which reached no subcommand: a subcommand's
+    // rejected command line called process.exit, and read below as 1.
     const program = await createProgram(version, commandNameIn(args));
-    // Prevent Commander from calling process.exit on errors.
-    program.exitOverride();
     await program.parseAsync(["node", "barwise", ...args]);
   } catch (err) {
-    // Commander throws on exitOverride -- capture the code.
+    // A thrown CommanderError carries its exit code; anything else is 1.
     const exitErr = err as { exitCode?: number; code?: string; };
     if (
       exitErr.code === "commander.helpDisplayed"

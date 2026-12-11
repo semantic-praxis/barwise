@@ -59,8 +59,8 @@ in `keyless-model-access.spec.md`; detecting a key that leaks anyway is
   through `detectProvider()`, and VS Code with `llmProvider: "anthropic"`
   and no stored secret, whose `AnthropicLlmClient` falls back to
   `ANTHROPIC_API_KEY`.
-- A script passing `--api-key` fails with exit 1 and the key is not
-  used. On the five declaring commands the message names the variable and
+- A script passing `--api-key` fails with exit 2, could not answer, and
+  the key is not used (docs/specs/cli-usage-exit-code.spec.md). On the five declaring commands the message names the variable and
   says to rotate, unless commander reports another argument or option
   error first (a missing required one, an unknown one, an invalid
   choice); every other command reports an unknown option.

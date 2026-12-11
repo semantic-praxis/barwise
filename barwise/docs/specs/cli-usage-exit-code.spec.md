@@ -1,6 +1,6 @@
 # A command line the CLI rejects exits 2, on every command
 
-Status: Draft -- no workstream implemented
+Status: Implemented (see Implementation notes)
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-o5y
@@ -217,3 +217,21 @@ as `bootRegistration.test.ts` does.
 
 - No change to any command's own exit codes from its action.
 - No change to commander's messages.
+
+## Implementation notes
+
+- Implemented as planned, in one pull request. Run with the override in
+  place and the tests unchanged, the cli suite failed eight tests, all
+  named in the Inventory: the seven `apiKeyFlag.test.ts` cases (three
+  expectations, one of them inside a loop over the five declaring
+  commands) and `import batch` without `--model`.
+- `tests/usageExitCode.test.ts` holds the acceptance cases, the walk
+  over every command the full program builds (each parsed alone with an
+  unknown option, as the bin entry loads it), and `dist/index.js` as a
+  child process. The bundle case is in `releaseBundle.test.ts`.
+- Mutations, each caught: the walk cut to the root alone; every error
+  passed through unchanged; 1 in place of 2; `index.ts`'s catch setting
+  1; `bundle-entry.ts` without its catch. A comment-only control was not
+  caught. `apiKeyFlag.ts`'s `exitCode: 2` back to 1 is not caught and
+  cannot be: the walk maps every non-zero exit to 2. It stays 2 so the
+  refusal reads as what it exits with.

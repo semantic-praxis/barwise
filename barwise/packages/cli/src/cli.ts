@@ -5,7 +5,7 @@
  * when it is needed (docs/specs/cli-lazy-command-loading.spec.md).
  */
 
-import { Command } from "commander";
+import { Command, CommanderError } from "commander";
 import { installApiKeyRefusal } from "./commands/apiKeyFlag.js";
 
 interface CommandEntry {
@@ -148,6 +148,21 @@ export async function createProgram(version = "0.0.0-dev", only?: string): Promi
   for (const command of chosen.length > 0 ? chosen : COMMANDS) {
     await command.register(program, version);
   }
+
+  // A command line commander rejects -- an unknown option, a missing
+  // argument, a group with no subcommand, the --api-key refusal -- exits 2,
+  // "could not answer", never commander's 1: `migrate --check`, `rename
+  // --check`, `lineage status` and `import batch` use 1 for a finding, so a
+  // typo would read as one (docs/specs/cli-usage-exit-code.spec.md). The
+  // callback throws rather than exits, so the entries and runCli read the
+  // same code. Installed on the finished tree rather than inherited:
+  // commander copies it only into commands made with command(), and one
+  // added with addCommand() would keep exiting 1 with nothing failing.
+  const usage = (err: CommanderError): never => {
+    throw err.exitCode === 0 ? err : new CommanderError(2, err.code, err.message);
+  };
+  const tree = (c: Command): Command[] => [c, ...c.commands.flatMap(tree)];
+  for (const c of tree(program)) c.exitOverride(usage);
 
   return program;
 }
