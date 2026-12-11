@@ -132,6 +132,12 @@ Options:
 - `--no-annotate` -- exclude TODO/NOTE annotations
 - `--strict` -- fail on validation errors
 - `--no-examples` -- exclude population example data
+- `--dialect <name>` -- for `ddl`: the SQL dialect to write, one of
+  `ansi` (the default), `snowflake`, `bigquery`, `postgres`, `mysql`,
+  `redshift` or `databricks`. It decides which constraints are written
+  as enforced clauses, which as `NOT ENFORCED` (or commented)
+  informational ones, and which only as comments
+  ([Dialects](IMPORT_EXPORT.md#dialects)). Any other value is refused.
 - `--surrogate-keys` -- for `ddl` and `dbt`: give every table keyed
   on several columns a generated key (`<table>_key`, `VARCHAR(32)`, the
   hash `dbt_utils.generate_surrogate_key` computes), and make every
@@ -541,7 +547,9 @@ barwise import model flights.ontology.yaml --format ossie
 
 Options:
 
-- `--format <ddl|openapi|norma|ossie>` -- source format (required).
+- `--format <ddl|openapi|norma|ossie|sql>` -- source format (required).
+  The formats that read a directory (`dbt`, `typescript`, `java`,
+  `kotlin`) are refused here; each has its own subcommand below.
   `ossie` reads an Apache Ossie ontology document at version
   `0.2.0.dev0` and refuses any other version; each construct it cannot
   carry is a warning (`docs/specs/ossie-ontology-format.spec.md`), and so
@@ -668,6 +676,13 @@ Options:
 - `--base-url <url>` -- Ollama server URL (ollama provider only)
 - `--name <name>` -- model name (defaults to filename)
 - `--no-annotate` -- skip TODO/NOTE annotations in output
+- `--samples <n>` -- extract n times (2 to 5; 1 is the plain import)
+  and report where the runs disagree as ambiguities. The model written is
+  the run that agrees most with the others. Multiplies the model cost by n.
+- `--alternatives` -- also report one alternative framing at the top
+  structural fork
+- `--trail` -- write a `<model>.trail.json` reasoning-trail file beside
+  the model; needs `--output`, and without it no trail is written
 
 Provider auto-detection checks environment variables in order:
 

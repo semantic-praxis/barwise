@@ -7,6 +7,13 @@ generate downstream artifacts from validated models.
 All formats are available through the CLI (`barwise`), MCP server
 (`barwise-mcp`), VS Code extension (`@barwise`), and programmatic API.
 
+The formats are the ten in the format registry, each named here as
+`--format` takes it; the [format matrix](#format-matrix) lists what each
+reads and writes, and a test in the CLI package fails when the matrix or
+a format's section here disagrees with the registry. Transcript import
+is not one of them: it is its own command, described under
+[Transcript import (LLM)](#transcript-import-llm).
+
 ---
 
 ## Exports
@@ -41,9 +48,10 @@ the mapping does not enforce is reported too; DDL comments it with the reason fo
 
 **Format name**: `ddl`
 
-**What it produces**: ANSI-compatible `CREATE TABLE` statements with
-primary keys, foreign keys, `NOT NULL` constraints, and `UNIQUE`
-constraints. Population data renders as `INSERT INTO` statements.
+**What it produces**: `CREATE TABLE` statements for one SQL dialect
+(`--dialect`, `ansi` when it is not given) with primary keys, foreign
+keys, `NOT NULL` constraints, and `UNIQUE` and `CHECK` constraints where
+the dialect has them; see [Dialects](#dialects). Population data renders as `INSERT INTO` statements.
 
 **When to use it**:
 
@@ -99,6 +107,38 @@ INSERT INTO patient (patient_id, patient_name) VALUES ('P001', 'Alice');
 constraints (acyclic, intransitive, etc.), and complex multi-role
 uniqueness constraints are documented as SQL comments with the FORML
 verbalization and pseudocode predicate.
+
+#### Dialects
+
+`--dialect` names the engine the DDL is for. Each dialect routes four
+kinds of constraint one of three ways
+(`core/src/mapping/dialectCapabilities.ts`):
+
+- **native**: the engine parses and enforces the clause.
+- **informational**: the engine accepts the clause but does not enforce
+  it. The export marks it `NOT ENFORCED` where the dialect has that
+  syntax, and otherwise with a comment.
+- **absent**: the engine has no such clause. The constraint becomes a
+  SQL comment and is reported beside the artifact, like any constraint
+  the export could not carry.
+
+| Dialect      | Primary key   | Foreign key   | UNIQUE        | CHECK  |
+| ------------ | ------------- | ------------- | ------------- | ------ |
+| `ansi`       | native        | native        | native        | native |
+| `snowflake`  | informational | informational | informational | absent |
+| `bigquery`   | informational | informational | absent        | absent |
+| `postgres`   | native        | native        | native        | native |
+| `mysql`      | native        | native        | native        | native |
+| `redshift`   | informational | informational | informational | absent |
+| `databricks` | informational | informational | absent        | native |
+
+`NOT NULL` is enforced by every dialect and is not routed. Data types
+are written the same way for every dialect. Any other `--dialect` value
+is refused.
+
+```sh
+barwise export clinic.orm.yaml --format ddl --dialect snowflake --output schema.sql
+```
 
 ---
 
@@ -265,6 +305,58 @@ Each `.avsc` file contains a standard Avro record schema:
 
 ---
 
+### NORMA XML
+
+**Format name**: `norma`
+
+**What it produces**: A NORMA `.orm` XML file that NORMA (Natural ORM
+Architect) can open: object types, reference schemes, fact types and
+their readings, constraints, subtypes, objectification and conceptual
+data types. It writes no diagram geometry, so the file opens in NORMA
+with an empty diagram surface.
+
+**Example**:
+
+```sh
+barwise export clinic.orm.yaml --format norma --output clinic.orm
+```
+
+**What it reports**: nothing beside the file. Unlike the relational
+exports, it returns no list of constraints it could not carry. `--strict`
+refuses a model with validation errors, as for every export.
+
+**Known open defects**: a model exported here and imported back does not
+come back whole. Subset, exclusion and external uniqueness constraints
+come back on other roles and definitions are dropped (barwise-ro8), and
+the population sample flag is dropped, so a valid model can come back
+invalid (barwise-oph).
+
+---
+
+### Apache Ossie
+
+**Format name**: `ossie`
+
+**What it produces**: An Apache Ossie ontology document in YAML, at Ossie
+version `0.2.0.dev0`. A comment block at the top of the document names
+every construct of the model the document could not carry, one
+`# barwise:` line each. The export then reads its own output back
+through the Ossie importer and adds a line for anything that comes back
+different with no line naming it
+(`docs/specs/ossie-export-verified-by-reimport.spec.md`). Each constraint
+it cannot express is also reported beside the artifact, as for the
+relational exports.
+
+**Example**:
+
+```sh
+barwise export flights.orm.yaml --format ossie --output flights.ontology.yaml
+```
+
+The mapping is `docs/specs/ossie-ontology-format.spec.md`.
+
+---
+
 ## Imports
 
 Import formats produce draft ORM models from existing artifacts. The
@@ -379,6 +471,8 @@ remain. Reference modes are inferred from `id`-suffixed properties.
 
 ### NORMA XML
 
+**Format name**: `norma`
+
 **What it consumes**: NORMA `.orm` XML files produced by the NORMA
 modeling tool (Natural ORM Architect).
 
@@ -406,8 +500,11 @@ barwise import model hospital.orm --format norma
 - Preferred identifiers (including external uniqueness)
 - Role-level value constraints
 
-**Confidence**: `high` -- NORMA XML is a native ORM format. The
-mapping is nearly lossless.
+**Confidence**: `high` -- NORMA XML is a native ORM format, and the
+import reads NORMA's own constructs deterministically. That rates the
+import of a file NORMA wrote, not a round trip: a model exported to
+NORMA and imported back currently loses what barwise-ro8 and barwise-oph
+name (see the [NORMA export](#norma-xml)).
 
 **Limitations**:
 
@@ -415,8 +512,6 @@ mapping is nearly lossless.
   own layouts)
 - NORMA extensions and custom annotations are not imported
 - Some rare constraint patterns may produce import warnings
-- Value ranges and open-ended bounds are not yet imported (only
-  enumerated values), tracked in `barwise-5t9.1`
 
 For a full conceptual comparison of NORMA XML and `.orm.yaml` -- design
 intent, a coverage matrix, and the known import gaps -- see
@@ -424,7 +519,108 @@ intent, a coverage matrix, and the known import gaps -- see
 
 ---
 
-### Transcript (LLM)
+### SQL
+
+**Format name**: `sql`
+
+**What it consumes**: Raw SQL: one file, or a directory of `.sql` files
+(DDL, migrations, queries).
+
+**Example**:
+
+```sh
+barwise import sql schema.sql
+barwise import sql ./migrations --dialect postgres --output model.orm.yaml
+```
+
+**What it infers**: When the input declares tables, each `CREATE TABLE`
+becomes an entity type through the same reader as the `ddl` import, and
+the joins, `CHECK` and `CASE` patterns mined from the rest are reported
+on top. A table the queries mention but no statement declares is named
+in a warning, not invented. Input with no `CREATE TABLE` at all (query
+files only) builds its entity types from the tables and joins the
+queries mention (`docs/specs/sql-import-reads-tables.spec.md`).
+`--dialect` takes the seven values listed under [Dialects](#dialects)
+and refuses any other. The options are in
+[`import sql`](CLI.md#import-sql).
+
+---
+
+### dbt
+
+**Format name**: `dbt`
+
+**What it consumes**: A dbt project directory: the schema YAML files
+under `models/` (or the project root when there is no `models/`), and
+the SQL models, compiled with `dbt compile` or, without dbt, by a stub
+Jinja renderer.
+
+**Example**:
+
+```sh
+barwise import dbt ./dbt_project --output model.orm.yaml
+```
+
+**What it infers**: an entity type for each model with an identifiable
+key, fact types for its columns and relationship tests, and the
+constraints its tests and SQL patterns state. A model with no
+identifiable key is skipped. The SQL dialect is detected from the
+environment and the dbt profiles ([`import dbt`](CLI.md#import-dbt)).
+
+---
+
+### Apache Ossie
+
+**Format name**: `ossie`
+
+**What it consumes**: An Apache Ossie ontology document in YAML or JSON,
+at Ossie version `0.2.0.dev0`; any other version is refused.
+
+**Example**:
+
+```sh
+barwise import model flights.ontology.yaml --format ossie
+```
+
+**Confidence**: `high` when nothing was dropped; `medium` when a warning
+names a construct the model does not carry, or a field the pinned
+schema does not define (`docs/specs/ossie-ontology-format.spec.md`,
+`docs/specs/ossie-unknown-fields.spec.md`).
+
+---
+
+### TypeScript, Java and Kotlin
+
+**Format name**: `typescript`
+
+**Format name**: `java`
+
+**Format name**: `kotlin`
+
+**What it consumes**: A code project directory. Each importer starts the
+language's language server when one is available (`--lsp-command` names
+another) and falls back to pattern matching on the source when none
+starts. It reads type definitions, enumerations, validation functions
+and state transitions. No model is called.
+
+**Example**:
+
+```sh
+barwise import typescript ./my-app --output model.orm.yaml
+barwise import java ./service --lsp-command jdtls
+barwise import kotlin ./service
+```
+
+The options are in [`import typescript / java / kotlin`](CLI.md#import-typescript--java--kotlin).
+
+---
+
+## Transcript import (LLM)
+
+Transcript import is not a registered format and has no row in the
+matrix: it is the `barwise import transcript` command, which calls a
+language model, where every format above reads its input
+deterministically.
 
 **What it consumes**: Natural language text describing a business
 domain. Meeting transcripts, requirements documents, domain expert
@@ -472,6 +668,17 @@ quality. Every extracted element includes provenance tracing back to
 the source text (line numbers, excerpts). Conformance validation
 catches structural issues before the model is constructed.
 
+**Options worth knowing** (all in [`import transcript`](CLI.md#import-transcript)):
+
+- `--samples <n>` extracts n times (2 to 5; 1 is the plain import) and
+  reports where the runs disagree as ambiguities; the model written is
+  the run that agrees most with the others. It multiplies the model cost
+  by n.
+- `--alternatives` also reports one alternative framing at the top
+  structural fork.
+- `--trail` writes a `<model>.trail.json` reasoning-trail file beside
+  the model. It needs `--output`; without it, no trail is written.
+
 **Post-extraction workflow**:
 
 1. Review the generated `.orm.yaml` for accuracy
@@ -484,14 +691,23 @@ catches structural issues before the model is constructed.
 
 ## Format matrix
 
-| Format     | Import | Export | Confidence | Multi-file |
-| ---------- | ------ | ------ | ---------- | ---------- |
-| DDL        | Yes    | Yes    | medium     | No         |
-| OpenAPI    | Yes    | Yes    | medium     | No         |
-| dbt        | --     | Yes    | --         | Yes        |
-| Avro       | --     | Yes    | --         | Yes        |
-| NORMA XML  | Yes    | --     | high       | No         |
-| Transcript | Yes    | --     | variable   | No         |
+One row per registered format. Import reads a file unless the
+section says a directory; "Export writes" is whether an export is one
+file or several. Confidence is in each format's section, where it can
+say why.
+
+| Format       | Import | Export | Export writes |
+| ------------ | ------ | ------ | ------------- |
+| `ddl`        | Yes    | Yes    | one file      |
+| `openapi`    | Yes    | Yes    | one file      |
+| `dbt`        | Yes    | Yes    | several files |
+| `avro`       | --     | Yes    | several files |
+| `norma`      | Yes    | Yes    | one file      |
+| `ossie`      | Yes    | Yes    | one file      |
+| `sql`        | Yes    | --     | --            |
+| `typescript` | Yes    | --     | --            |
+| `java`       | Yes    | --     | --            |
+| `kotlin`     | Yes    | --     | --            |
 
 ---
 
@@ -506,7 +722,7 @@ records:
 - Timestamp of the export
 - Which ORM elements produced each output artifact
 
-Use `@barwise /lineage` or `barwise lineage` to check whether exported
-artifacts are stale (model changed since last export). Use
-`@barwise /impact` or `barwise impact` to see which artifacts would be
-affected by changing a specific model element.
+Use `@barwise /lineage` or `barwise lineage status` to check whether
+exported artifacts are stale (model changed since last export). Use
+`@barwise /impact` or `barwise lineage impact` to see which artifacts
+would be affected by changing a specific model element.
