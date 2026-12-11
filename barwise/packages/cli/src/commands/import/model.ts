@@ -1,19 +1,33 @@
 import { getImporter, listImporters, OrmYamlSerializer } from "@barwise/core";
 import type { Command } from "commander";
+import { statSync } from "node:fs";
 import { basename, extname } from "node:path";
 import { readFile, writeOutput } from "../../workspace/io.js";
 import { INFER_REFERENCES_HELP } from "./shared.js";
 
 /**
- * The registered importers this command can run: the ones that parse text.
- * A directory format (dbt, typescript, java, kotlin) has only parseAsync and
- * its own subcommand; listing it here sent users to an EISDIR (barwise-1075).
- * Read from the importer itself, so the list is what the action can call.
+ * The registered importers this command can run: text formats with a
+ * `parse`. A directory format (dbt, typescript, java, kotlin) has its own
+ * subcommand; listing it here sent users to an EISDIR (barwise-1075). Both
+ * the declared `inputKind` and `parse` are read, so a directory format
+ * that gains a sync helper is still not offered.
  */
 function textImporterNames(): string[] {
   return listImporters()
     .map((f) => f.name)
-    .filter((name) => typeof getImporter(name)?.parse === "function");
+    .filter((name) => {
+      const importer = getImporter(name);
+      return importer?.inputKind !== "directory" && typeof importer?.parse === "function";
+    });
+}
+
+/** Whether the source is a directory; a path that cannot be read is not. */
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false; // readFile reports it, as before
+  }
 }
 
 export function addModelSubcommand(importCmd: Command): void {
@@ -68,15 +82,19 @@ export function addModelSubcommand(importCmd: Command): void {
           }
 
           // Before the source is read, so a directory gets this answer and
-          // not EISDIR.
-          if (!format.parse) {
-            const own = importCmd.commands.some((c) => c.name() === opts.format);
-            process.stderr.write(
-              `Error: Format "${opts.format}" reads a directory, not a file. `
-                + (own
-                  ? `Use 'barwise import ${opts.format} <dir>'.\n`
-                  : "Use a directory-based import command instead.\n"),
-            );
+          // not EISDIR. A directory format, or any format given a directory
+          // (sql reads one), is run by the subcommand of its name.
+          if (!format.parse || format.inputKind === "directory" || isDirectory(source)) {
+            const directoryFormat = !format.parse || format.inputKind === "directory";
+            const problem = directoryFormat
+              ? `format "${opts.format}" reads a directory`
+              : `${source} is a directory`;
+            const remedy = importCmd.commands.some((c) => c.name() === opts.format)
+              ? `Use 'barwise import ${opts.format} <dir>'.`
+              : directoryFormat
+              ? "Use a directory-based import command instead."
+              : "Give it a file.";
+            process.stderr.write(`Error: 'import model' reads a file, but ${problem}. ${remedy}\n`);
             process.exitCode = 1;
             return;
           }
