@@ -777,12 +777,14 @@ function writeSubtypeFacts(
 
   // Each constraint over subtypes, over the meta-roles of the subtype facts
   // it names and no others: an exclusive-or as an exclusion and a
-  // disjunctive mandatory, as NORMA states a partition. A group of one is
-  // not written: NORMA reads a mandatory over one role as a simple one, and
-  // an exclusion over one states nothing. "Each Person is an Employee" is
-  // therefore lost on export (barwise-yx8). Each id is derived from its
-  // kind and supertype, so one model exports it the same every time; a
-  // second constraint of one kind over one supertype takes its own id.
+  // disjunctive mandatory, as NORMA states a partition. A disjunctive
+  // mandatory over one subtype ("Each Person is an Employee") is NORMA's
+  // simple mandatory on that supertype meta-role, which the importer reads
+  // back as one (barwise-yx8). An exclusion or exclusive-or over one
+  // subtype states nothing NORMA can draw and is not written. Each id is
+  // derived from its kind and supertype, so one model exports it the same
+  // every time; a second constraint of one kind over one supertype takes its
+  // own id.
   const used = new Set<string>();
   const idFor = (kind: "excl" | "exh", supertypeId: string, c: Constraint) => {
     const byGroup = toNormaId(`subtype_${kind}_${supertypeId}`);
@@ -794,6 +796,18 @@ function writeSubtypeFacts(
   };
   for (const c of model.constraints) {
     const named = subtypeFactIdsOf(c).flatMap((id) => metaRole.get(id) ?? []);
+    if (named.length === 1 && c.type === "disjunctive_mandatory") {
+      constraints.push({
+        type: "mandatory",
+        id: idFor("exh", named[0]!.supertypeId, c),
+        name: "",
+        ...(c.modality === "deontic" ? ({ modality: "deontic" } as const) : {}),
+        isSimple: true,
+        isImplied: false,
+        roleRefs: [asNormaId(named[0]!.roleId)],
+      });
+      continue;
+    }
     if (named.length < 2) continue;
     const supertypeId = named[0]!.supertypeId;
     // One over two supertypes, which validation reports, is no partition
