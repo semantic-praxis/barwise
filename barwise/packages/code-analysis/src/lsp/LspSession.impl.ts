@@ -102,6 +102,7 @@ export class LspSessionImpl implements LspSession {
     if (this.stopped) return;
     this.stopped = true;
 
+    let exitSent = false;
     try {
       // LSP shutdown handshake. A server that is alive but stuck never
       // answers, so the wait is bounded; close() below kills it either way.
@@ -112,18 +113,18 @@ export class LspSessionImpl implements LspSession {
           timer = setTimeout(() => resolve(false), SHUTDOWN_WAIT_MS);
         }),
       ]).finally(() => clearTimeout(timer));
-      if (answered) this.rpc.sendNotification("exit", null);
+      if (answered) {
+        this.rpc.sendNotification("exit", null);
+        exitSent = true;
+      }
     } catch {
       // Server may already be gone
     }
 
-    // Allow a moment for clean exit, then force close
-    await new Promise<void>((resolve) => {
-      setTimeout(() => {
-        this.rpc.close();
-        resolve();
-      }, 500);
-    });
+    // Allow a moment for a clean exit, which only an answered handshake
+    // can bring about, then force close.
+    if (exitSent) await new Promise<void>((resolve) => setTimeout(resolve, 500));
+    this.rpc.close();
   }
 
   private ensureAlive(): void {

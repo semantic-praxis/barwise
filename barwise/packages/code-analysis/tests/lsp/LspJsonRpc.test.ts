@@ -233,6 +233,8 @@ describe("LspJsonRpc", () => {
     const { child, rpc } = connect();
     child.emit("exit", 1);
     await expect(rpc.sendRequest("shutdown")).rejects.toThrow("LSP server exited with code 1");
+    rpc.sendNotification("exit");
+    await settle();
     expect(child.sent()).toEqual([]);
     // Each refusal is its own error, carrying the cause it shares.
     const first = (await rpc.sendRequest("a").catch((e: unknown) => e)) as Error;

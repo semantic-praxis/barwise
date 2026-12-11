@@ -124,18 +124,21 @@ describe("LspSessionImpl", () => {
     const stopping = lsp.stop().then(() => (done = true));
     await vi.advanceTimersByTimeAsync(1999);
     expect(done).toBe(false);
-    await vi.advanceTimersByTimeAsync(1 + 500);
+    await vi.advanceTimersByTimeAsync(1);
     await stopping;
     expect(child.sent().map((m) => m["method"])).toEqual(["shutdown"]);
     expect(child.killed).toBe(true);
   });
 
-  it("leaves no timer behind once the server has answered the shutdown", async () => {
+  it("gives an answering server a moment to exit, and leaves no timer behind", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const { lsp } = session({ shutdown: null });
+    const { lsp, child } = session({ shutdown: null });
     const stopping = lsp.stop();
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(child.killed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
     await stopping;
+    expect(child.killed).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
 

@@ -86,6 +86,8 @@ export class LspJsonRpc extends EventEmitter {
    * Send a JSON-RPC notification (no response expected).
    */
   sendNotification(method: string, params?: unknown): void {
+    // Nothing is listening once the connection has ended.
+    if (this.ended) return;
     const message = { jsonrpc: "2.0", method, params };
     this.sendMessage(message);
   }
