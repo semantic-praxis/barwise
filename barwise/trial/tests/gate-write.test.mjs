@@ -30,7 +30,9 @@ function run(args) {
   const log = console.log;
   console.log = (...a) => lines.push(a.join(" "));
   try {
-    return { code: runGate(args), lines };
+    // The rows are planted, not graded, so whether they are current is not
+    // this file's question (staleResults.test.mjs asks it).
+    return { code: runGate({ staleness: () => undefined, ...args }), lines };
   } finally {
     console.log = log;
   }

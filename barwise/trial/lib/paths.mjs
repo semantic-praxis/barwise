@@ -231,3 +231,74 @@ export function staleGenerated(customerDir, tier) {
   }
   return undefined;
 }
+
+/** A short content hash of the files given, in order. */
+function contentHash(files) {
+  const h = createHash("sha256");
+  for (const f of files) h.update(readFileSync(f));
+  return h.digest("hex").slice(0, 16);
+}
+
+/**
+ * What a results row was graded against: the generated tier, by its
+ * manifest (which records every generated artifact's hash), and the two
+ * bundles. The runner stamps each row with this; `staleResults` compares
+ * it with the same function's answer now.
+ */
+export function gradedAgainst(customerDir, tier) {
+  return {
+    generated: contentHash([join(generatedDir(customerDir, tier), "manifest.json")]),
+    bundles: contentHash([CLI_BUNDLE, MCP_BUNDLE]),
+  };
+}
+
+/**
+ * Why the results rows cannot be judged as they stand, or undefined when
+ * they can (barwise-e0q). The runner refuses to grade over stale bundles
+ * or a stale generated tier and exits without writing, which leaves the
+ * previous run's rows in place; a gate that read them would print PASS
+ * over inputs nobody graded. So the gate asks the runner's own questions
+ * (`staleBundles`, `staleGenerated`) and one more of each row: were the
+ * tier and bundles it was graded against still the ones on disk.
+ */
+export function staleResults(rows, tier) {
+  if (!bundlesPresent()) return "the CLI or MCP bundle is missing";
+  const bundles = staleBundles();
+  if (bundles.length) return `${relative(BARWISE_DIR, bundles[0].bundle)} ${bundles[0].why}`;
+  return staleRows(rows, (id) => {
+    const [dir, ...more] = listCustomerDirs(id);
+    if (!dir || more.length) {
+      return `the results hold rows for customer ${id}, which has no package`;
+    }
+    const manifest = join(generatedDir(dir, tier), "manifest.json");
+    if (!existsSync(manifest)) return `customer ${id} has no generated ${tier} tier`;
+    const generated = staleGenerated(dir, tier);
+    if (generated) return `customer ${id}'s generated ${tier} tier ${generated}`;
+    return { ...gradedAgainst(dir, tier), manifest: relative(BARWISE_DIR, manifest) };
+  });
+}
+
+/**
+ * The per-row half of `staleResults`, apart from the disk so it can be
+ * tested: `current(customerId)` gives what a row of that customer would be
+ * graded against now (`gradedAgainst` plus the manifest's path, for the
+ * message), or a string saying why that customer cannot be judged at all.
+ */
+export function staleRows(rows, current) {
+  const now = new Map();
+  for (const r of rows) {
+    if (!now.has(r.customer)) now.set(r.customer, current(r.customer));
+    const c = now.get(r.customer);
+    if (typeof c === "string") return c;
+    if (!r.graded) {
+      return `the rows for customer ${r.customer} predate the record of what they were graded against`;
+    }
+    if (r.graded.generated !== c.generated) {
+      return `the rows for customer ${r.customer} were graded before ${c.manifest} was regenerated`;
+    }
+    if (r.graded.bundles !== c.bundles) {
+      return `the rows for customer ${r.customer} were graded before the bundles were rebuilt`;
+    }
+  }
+  return undefined;
+}

@@ -39,6 +39,7 @@ import {
   bundlesPresent,
   generatedDir,
   generationInputs,
+  gradedAgainst,
   listCustomerDirs,
   resultsPath,
   SCALE,
@@ -229,8 +230,14 @@ async function offline(customers, tier, sprints, opts) {
   const runs = plannedSprints(sprints);
   const path = resultsPath(tier);
   const prior = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : { tier, results: [] };
+  // Rows of a customer whose package is gone can never be re-run, so they
+  // could only go stale; the gate refuses over them (staleResults).
+  const known = new Set(
+    listCustomerDirs().map((d) => d.slice(d.lastIndexOf("/") + 1).split("-")[0]),
+  );
   const kept = prior.results.filter((r) =>
-    !customers.some((c) => c.id === r.customer) || !runs.has(r.sprint)
+    known.has(r.customer)
+    && (!customers.some((c) => c.id === r.customer) || !runs.has(r.sprint))
   );
   const fresh = [];
   for (const customer of customers) {
@@ -248,8 +255,11 @@ async function offline(customers, tier, sprints, opts) {
       );
       process.exit(2);
     }
+    // What this customer's rows are graded against, so the gate can tell
+    // whether they still describe the inputs on disk (barwise-e0q).
+    const graded = gradedAgainst(customer.dir, tier);
     const record = (r) => {
-      const row = { customer: customer.id, tier, ...r };
+      const row = { customer: customer.id, tier, ...r, graded };
       fresh.push(row);
       const tag = row.status === "pass"
         ? "PASS"

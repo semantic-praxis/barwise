@@ -16,7 +16,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isTrialRowUnclassified } from "../../scripts/lib/findings.mjs";
 import { classify, loadCatalog } from "./classify.mjs";
-import { BASELINE_PATH, FINDINGS_DIR, resultsPath } from "./paths.mjs";
+import { BASELINE_PATH, FINDINGS_DIR, resultsPath, staleResults } from "./paths.mjs";
 
 export const keyOf = (r) => `${r.customer}/${r.tier}/${r.sprint}/${r.step}`;
 
@@ -140,6 +140,7 @@ export function runGate({
   write = false,
   baselinePath = BASELINE_PATH,
   resultsFile = resultsPath(tier),
+  staleness = staleResults,
 } = {}) {
   const path = resultsFile;
   if (!existsSync(path)) {
@@ -149,6 +150,16 @@ export function runGate({
   const { results } = JSON.parse(readFileSync(path, "utf8"));
   if (!results?.length) {
     console.error(`trial gate: results file for tier ${tier} is empty; the run recorded nothing`);
+    return 2;
+  }
+  // The runner refuses to grade stale inputs and leaves the previous rows in
+  // place, so rows that no longer describe what is on disk are a refusal,
+  // not a pass (barwise-e0q).
+  const stale = staleness(results, tier);
+  if (stale) {
+    console.error(
+      `trial gate: cannot judge the ${tier} results: ${stale}. Run trial:offline (after trial:generate or a bundle rebuild, if the runner asks).`,
+    );
     return 2;
   }
   const baseline = existsSync(baselinePath)
