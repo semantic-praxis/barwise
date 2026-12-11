@@ -9,13 +9,16 @@ barwise/packages/code-analysis/src/formats/jvmModelBuilder.ts,
 +barwise/packages/code-analysis/src/formats/nonEntityNames.ts,
 +barwise/packages/code-analysis/tests/formats/nonEntityNames.test.ts,
 barwise/packages/code-analysis/tests/formats/TypeScriptImportFormat.test.ts,
+barwise/packages/code-analysis/tests/formats/JavaImportFormat.test.ts,
+barwise/packages/code-analysis/tests/formats/KotlinImportFormat.test.ts,
 barwise/packages/code-analysis/tests/formats/jvmModelBuilder.test.ts,
-barwise/trial-baseline.json
+barwise/trial-baseline.json,
+barwise/trial/findings/catalog.json
 
 In one sentence: the TypeScript, Java and Kotlin importers stop dropping
-a class named `Event`, `Request`, `Result` or any other name on their
-non-entity list when it has an identifier field, read one shared list,
-and name every class they still skip in a warning.
+a class named exactly `Event`, `Request`, `Result` or another name on
+their non-entity list when it has an identifier field, read one shared
+list, and name every class they still skip in a warning.
 
 ## Principle
 
@@ -27,7 +30,7 @@ ordinary domain nouns: C06's logistics repository has
 `class Event { eventId; eventTimestamp }`, and the import returns
 `ScanEvent` and `ShipmentEvent` but no `Event`
 (`trial/findings/barwise-tn4/`). The two lists are also a must-agree
-copy that already disagrees: the JVM one adds nine names and seven
+copy that already disagrees: the JVM one adds ten exact names and seven
 suffixes.
 
 ## Scope
@@ -35,11 +38,13 @@ suffixes.
 In scope:
 
 - When a class or interface's name is exactly one on the non-entity
-  list and it has an identifier field, the importer shall import it as
-  an entity type, as it imports any other class. An identifier field is
-  `id`, `<name>Id` or `<name>_id`, the fields `inferReferenceMode`
-  already reads, or on the JVM a field the class's `@Id` annotation
-  marks.
+  list and it has an identifier, the importer shall import it as an
+  entity type, as it imports any other class. It has an identifier when
+  its collected members include `id`, `<camel>Id` or `<snake>_id`
+  (`eventId`, `event_id` for `Event`), or, on the JVM, when an `@Id`
+  annotation names it as its class. The exact test runs before the
+  suffix test, so `Service` with an `id` is kept and `OrderService` is
+  not.
 - When the importer skips a class or interface as a non-entity, it
   shall name it in one warning per import, which the CLI prints on
   stderr.
@@ -49,22 +54,34 @@ In scope:
 
 Out of scope:
 
-- A name that matches by suffix (`OrderService`, `UserProps`,
+- A name that matches only by suffix (`OrderService`, `UserProps`,
   `OrderDto`). It stays skipped, now by name in the warning. A DTO
   carries the id of the entity it copies, so a field cannot tell it
   from the entity.
 - `@Entity`-annotated JVM classes. They already bypass the list.
+- A guiding model that names a listed type. `filterByGuidingModel` runs
+  in the context assemblers, before the builder, and the builder does
+  not know which names a guiding model declared; a declared `Event`
+  with no identifier is still skipped, now by name. Filed as
+  barwise-nno: a declared name should bypass the list.
+- Members the collectors do not read today: TypeScript fields with an
+  access modifier (`public eventId: string`), constructor parameter
+  properties, and Kotlin constructor properties
+  (`class Request(val id: Long)`; barwise-dyq covers Kotlin classes
+  with no body). A class whose identifier is declared only that way is
+  still skipped, and named. Filed as barwise-34o for
+  TypeScript.
 - Deciding entity-ness from structure alone (Alternatives).
 
 ## Inventory
 
-| Module                                                                                | Current state                                              | Verdict                                                           |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------- |
-| `TypeScriptImportFormat.ts` `buildModelFromContext`, `UTILITY_TYPES`, `isUtilityType` | 17 exact names, two suffixes; skipped silently             | reads `nonEntityNames.ts`; keeps an identified class; one warning |
-| `jvmModelBuilder.ts` `buildModelFromJvmContext`, `UTILITY_TYPES`, `isUtilityType`     | the 17 plus 9 exact names, nine suffixes; skipped silently | the same, with the JVM additions                                  |
-| `jvmModelBuilder.ts` `inferReferenceMode`                                             | reads `@Id`, `id`, `<camel>Id`                             | unchanged; the identifier test reads the same fields              |
-| `TypeScriptImportFormat.ts` `inferReferenceMode`                                      | reads `id`, `<camel>Id`                                    | unchanged                                                         |
-| `trial-baseline.json` row `C06/small/1/import:platform-typescript`                    | open, barwise-tn4                                          | removed once the trial lane passes it                             |
+| Module                                                                                | Current state                                                                 | Verdict                                                                               |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `TypeScriptImportFormat.ts` `buildModelFromContext`, `UTILITY_TYPES`, `isUtilityType` | 17 exact names, two suffixes; skipped silently                                | reads `nonEntityNames.ts`; keeps an identified class; one warning                     |
+| `jvmModelBuilder.ts` `buildModelFromJvmContext`, `UTILITY_TYPES`, `isUtilityType`     | the 17 plus 10 exact names, nine suffixes; skipped silently                   | the same, with the JVM additions and `@Id`                                            |
+| `context/TypeCollector.ts` `extractMembers`                                           | reads `name:`, `readonly name:`, `val`/`var name:`, Java `private Type name;` | unchanged; its limits are out of scope                                                |
+| `trial-baseline.json` row `C06/small/1/import:platform-typescript`                    | open, barwise-tn4                                                             | removed once the trial lane passes it                                                 |
+| `trial/findings/catalog.json` class `code-import-utility-name-skip`                   | names barwise-tn4                                                             | removed with its last row, since `check:findings` fails a class whose issue is closed |
 
 No other module reads either list (`grep UTILITY_TYPES`, `isUtilityType`
 over `packages/`).
@@ -75,27 +92,38 @@ over `packages/`).
 // nonEntityNames.ts
 export type Language = "typescript" | "jvm";
 
-/** Why a type is skipped as a non-entity by name, or undefined to keep it. */
-export function nonEntityByName(
+/** Whether a type is skipped by name; an exact match yields to an identifier. */
+export function skippedByName(
   name: string,
   language: Language,
   identified: boolean,
-): "exact" | "suffix" | undefined;
+): boolean;
 
-/** The one warning naming every type skipped in an import. */
-export function skippedWarning(names: readonly string[]): string | undefined;
+/** Whether the members name an identifier: id, <camel>Id or <snake>_id. */
+export function hasIdentifierMember(
+  name: string,
+  members: readonly string[] | undefined,
+): boolean;
+
+/** The one warning naming every type skipped in an import, or undefined. */
+export function skippedWarning(
+  names: readonly string[],
+  language: Language,
+): string | undefined;
 ```
 
-An exact match returns `undefined` when `identified` is true, so the
-caller has one test and one push per skipped name. Each builder works
-out `identified` from the fields its own `inferReferenceMode` reads, so
-the importer that names a reference mode and the one that keeps the
-class agree on what an identifier is.
+Each builder computes `identified` as `hasIdentifierMember(...)`, or on
+the JVM also an `@Id` annotation whose `className` is the type, and
+pushes the name when `skippedByName` is true. The warning, for a JVM
+import that skipped two:
 
-The warning reads: `Skipped 3 classes and interfaces whose names mark
-them as non-entities: OrderController, OrderService, Props. A class
-with an id field (id, <name>Id or <name>_id) is kept whatever its name.`
-Names are sorted and de-duplicated, so the warning is deterministic.
+`Skipped 2 classes or interfaces whose names mark them as non-entities:
+OrderController, OrderService. A type with an identifier (a field id,
+<name>Id or <name>_id, or an @Id field) is kept unless its name only
+ends in a listed word.`
+
+It says "1 class or interface" for one, sorts and de-duplicates the
+names, and leaves out "or an @Id field" for TypeScript.
 
 ## Alternatives considered
 
@@ -105,63 +133,78 @@ Names are sorted and de-duplicated, so the warning is deterministic.
   an exception with a message field would all import as entity types,
   and the trial's other customers would grow names nobody modelled.
   It is the bigger behaviour change for the same finding.
-- **Only warn** (option a). `Event` would still be missing; the trial
-  would move from a silent drop to a named one, which still fails the
-  acceptance in barwise-tn4.
+- **Only warn** (option a). `Event` would still be missing, which fails
+  barwise-tn4's acceptance.
 - **Let an identifier rescue suffix matches too.** `OrderDto` usually
   has `id`, so DTOs would come back as entities beside the entity they
   copy.
 - **Register the two lists as a parity pair** instead of sharing them.
-  They are already different on purpose (framework names are JVM
-  conventions); a parity check would have to encode the difference
-  anyway. One module that names the addition says it once.
+  They differ on purpose (framework names are JVM conventions); a
+  parity check would have to encode the difference anyway. One module
+  that names the addition says it once.
+- **Widen `extractMembers` here** to read access modifiers. Every
+  import's members would change, and with them reference modes across
+  the trial; it is its own change, barwise-34o.
 
 ## Workstreams (each independently shippable)
 
 ### 1. One list, identified classes kept, skips named
 
 One pull request: `nonEntityNames.ts`, both builders reading it, the
-warning, tests, and the trial baseline row removed.
+warning, tests, and the trial baseline row and catalog class removed.
 
-Acceptance:
+Acceptance, through the import formats on source files unless named
+otherwise:
 
-- TypeScript: `class Event { eventId: string; eventTimestamp: string }`
-  imports `Event` as an entity type with reference mode `eventId`; an
-  `interface Props { title: string }` is skipped and named in the
-  warning; `class OrderService { private repo: Repo }` is skipped and
+- TypeScript: `export class Event { eventId: string; eventTimestamp:
+  string; }` imports `Event` as an entity type with reference mode
+  `eventId`; `interface Props { title: string }` is skipped and named
+  in the warning; `class OrderService { repo: Repo }` is skipped and
   named.
-- Java and Kotlin, through `buildModelFromJvmContext`: a class `Request`
-  with `id` imports; one with an `@Id`-annotated field `requestNo`
-  imports; `OrderService` and `OrderController` stay skipped and are
-  named; a class `Event` with no identifier field stays skipped and is
-  named.
-- No warning when nothing is skipped.
-- The trial lane passes `C06/small/1/import:platform-typescript`, and
-  its baseline row is removed (the gate fails a stale row).
-- Removing the `identified` rescue, or the warning, fails a test.
+- Java: `public class Event { private Long eventId; ... }` imports
+  `Event`; `public class Request { @Id private String requestNo; }`
+  imports `Request` (the `@Id` rule); `public class OrderService` is
+  skipped and named.
+- Kotlin: `class Event { val eventId: Long = 0 }` imports `Event`.
+- Through `buildModelFromJvmContext`: an identified `Service` is kept
+  and `OrderService` with `id` is not (exact before suffix); `Event`
+  with no identifier is skipped and named.
+- `nonEntityNames.test.ts`: the warning's text, singular and plural,
+  per language; no warning when nothing is skipped.
+- The trial lane passes `C06/small/1/import:platform-typescript`; its
+  baseline row and catalog class are removed. Other rows whose detail
+  counts names on stderr (the C05 and C11 Kotlin imports) may change
+  detail, and are updated in the same pull request if they do.
+- Removing the identifier rescue, the exact-before-suffix order, or the
+  warning fails a test.
 
 ## API and migration impact
 
 - No export changes: `nonEntityNames.ts` is internal to
   `@barwise/code-analysis`.
-- An import of a repository with an identified `Event`, `Request`,
-  `Result` (and the rest of the exact names) now has one more entity
-  type, and every import that skips a class has one more warning line.
-  A guiding model still filters types as before; the rescue runs before
-  it, as the name check does today.
+- An import of a repository with an identified type on the exact list
+  has one more entity type, and with it the fact types the member-name
+  rules derive from it: TypeScript's step 4 and the JVM `@ManyToOne`
+  rule match a member name such as `event` to an entity `Event`, so
+  `class Shipment { event: Event }` now gives a fact type between
+  `Shipment` and `Event`. Every import that skips a class has one more
+  warning line.
 
 ## Open decisions (for review)
 
 - **Which names an identifier rescues.** Recommended: exact names only,
   in both languages, the JVM framework names included (`Service` alone
   is a telecom noun as much as `Event` is a logistics one). Suffix
-  matches stay skipped by name and are named in the warning.
+  matches stay skipped and are named in the warning.
 
 ## Risks and testing
 
 - Trial customers other than C06 may hold an identified class on the
-  exact list; the trial lane shows each as a new name in an import, and
-  the gate reports it.
+  exact list, and gain an entity and its fact types; the trial lane
+  shows each, and the gate reports a new failure if one breaks an
+  expectation.
+- Rows whose detail counts what stderr names may change detail
+  (Acceptance).
 - After the change: `npm run build`, code-analysis tests, the trial
   lane.
 
