@@ -28,6 +28,17 @@ export interface SourceReference {
 // Extraction response (what the LLM produces)
 // ---------------------------------------------------------------------------
 
+/**
+ * An extracted object type's kind, reading an omitted one as an entity.
+ * The type says `kind` is present, but nothing checks a model's response
+ * against it before conformance and the parser read it, and the two read
+ * an omitted kind differently: conformance as a value type, the parser as
+ * an entity (barwise-edg). Both ask this, so they judge one model.
+ */
+export function extractedKind(ot: Pick<ExtractedObjectType, "kind">): "entity" | "value" {
+  return ot.kind ?? "entity";
+}
+
 export interface ExtractedObjectType {
   readonly name: string;
   readonly kind: "entity" | "value";

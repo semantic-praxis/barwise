@@ -75,6 +75,43 @@ describe("ExtractionConformance", () => {
     });
   });
 
+  describe("an object type whose kind was omitted (barwise-edg)", () => {
+    it("reads it as an entity, as the parser does, so its identifier fact type keeps is_preferred", () => {
+      const input = makeResponse({
+        object_types: [
+          { name: "Supplier", reference_mode: "supplier_code", source_references: REF },
+          { name: "SupplierCode", kind: "value", source_references: REF },
+        ] as never,
+        fact_types: [
+          {
+            name: "Supplier has SupplierCode",
+            roles: [
+              { player: "Supplier", role_name: "has" },
+              { player: "SupplierCode", role_name: "identifies" },
+            ],
+            readings: ["{0} has {1}"],
+            source_references: REF,
+          },
+        ],
+        inferred_constraints: [
+          {
+            type: "internal_uniqueness",
+            fact_type: "Supplier has SupplierCode",
+            roles: ["Supplier"],
+            description: "Each Supplier has at most one SupplierCode",
+            confidence: "high",
+            is_preferred: true,
+            source_references: REF,
+          },
+        ],
+      });
+
+      const { response, corrections } = enforceConformance(input);
+      expect(corrections).toEqual([]);
+      expect(response.inferred_constraints[0]!.is_preferred).toBe(true);
+    });
+  });
+
   describe("population checks", () => {
     it("removes populations with empty instances", () => {
       const input = makeResponse({
