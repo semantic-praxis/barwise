@@ -21,7 +21,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -38,8 +38,14 @@ test("classify: an empty change is not docs-only, as the shell's [ -n ] guard ha
 });
 
 test("classify: Markdown and .beads/ only is docs-only; one source file is not", () => {
-  assert.equal(classify(["README.md", ".beads/issues.jsonl"]).docsOnly, true);
-  assert.equal(classify(["README.md", "barwise/packages/core/src/x.ts"]).docsOnly, false);
+  assert.equal(
+    classify(["barwise/docs/NORMA_VS_ORM_YAML.md", ".beads/issues.jsonl"]).docsOnly,
+    true,
+  );
+  assert.equal(
+    classify(["barwise/docs/NORMA_VS_ORM_YAML.md", "barwise/packages/core/src/x.ts"]).docsOnly,
+    false,
+  );
   // A .md suffix is required, not a .md substring.
   assert.equal(classify(["notes.md.bak"]).docsOnly, false);
 });
@@ -50,6 +56,50 @@ test("classify: an ADR is Markdown but not docs-only, so check:adr-tests runs wh
   assert.equal(classify(["barwise/docs/specs/x.spec.md"]).docsOnly, true);
   // The index of ADRs is not one, as isAdr has it.
   assert.equal(classify(["barwise/docs/adr/README.md"]).docsOnly, true);
+});
+
+test("classify: Markdown a package test reads is not docs-only, so the test runs (barwise-esc)", () => {
+  // Every tracked Markdown path a package test quotes, from the repo root or
+  // from barwise/: the docs tests resolve their guides that way. A quoted
+  // name that is no tracked file (a temp file, a fixture name) is not one.
+  const root = resolve(SCRIPTS, "..", "..");
+  const git = (...args) =>
+    execFileSync("git", ["ls-files", "-z", ...args], { cwd: root, encoding: "utf8" })
+      .split("\0").filter(Boolean);
+  const tracked = new Set(git("*.md"));
+  const read = new Set();
+  for (const file of git("barwise/packages/*/tests/**").filter((f) => /\.[mc]?[jt]sx?$/.test(f))) {
+    for (
+      const [, path] of readFileSync(join(root, file), "utf8").matchAll(/["']([^"'\s$]+\.md)["']/g)
+    ) {
+      for (const candidate of [path, `barwise/${path}`]) {
+        if (tracked.has(candidate)) read.add(candidate);
+      }
+    }
+  }
+  // The scan itself is checked: the docs tests' guides must be among what it found.
+  for (
+    const p of [
+      "README.md",
+      "GETTING_STARTED.md",
+      "barwise/docs/CLI.md",
+      "barwise/docs/tutorial/order-fulfillment.md",
+    ]
+  ) {
+    assert.ok(read.has(p), `the scan did not find ${p}`);
+  }
+  for (const p of read) assert.equal(classify([p]).docsOnly, false, p);
+  // Test data no quoted path names: read by directory.
+  for (
+    const p of [
+      "barwise/packages/promptlab/evals/clinic-appointments.transcript.md",
+      "barwise/packages/llm/tests/fixtures/transcripts/order-management.md",
+    ]
+  ) assert.equal(classify([p]).docsOnly, false, p);
+  // Prose no test reads stays docs-only.
+  for (const p of ["barwise/docs/NORMA_VS_ORM_YAML.md", "barwise/packages/core/CLAUDE.md"]) {
+    assert.equal(classify([p]).docsOnly, true, p);
+  }
 });
 
 test("classify: the vendored Ossie schema README is not docs-only, so the pin test runs", () => {

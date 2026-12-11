@@ -32,6 +32,18 @@ const DOCS_ONLY = /\.md$|^\.beads\//;
  */
 const GATE_INPUT = new RegExp(
   [
+    // Markdown a test reads: the guides and reference pages the docs tests
+    // check commands and tools against, the tutorial the learn drift test
+    // renders, the eval transcripts promptlab embeds and the llm transcript
+    // fixture. Docs-only would skip each test on the one change it guards
+    // (barwise-esc). ci-conditions.test.mjs finds every tracked Markdown
+    // path a package test quotes and fails while one is docs-only.
+    /^(?:README|GETTING_STARTED)\.md$/.source,
+    /^barwise\/docs\/(?:getting-started\/|tutorial\/|(?:CLI|MCP|ORM_PROJECT_GUIDE)\.md$)/.source,
+    /^barwise\/examples\/README\.md$/.source,
+    /^barwise\/packages\/vscode\/README\.md$/.source,
+    /^barwise\/packages\/promptlab\/evals\//.source,
+    /^barwise\/packages\/llm\/tests\/fixtures\//.source,
     /^barwise\/docs\/adr\/(?!(?:.*\/)?README\.md$)/.source,
     // The vendored Ossie schema's README names the upstream commit, and a
     // formats test holds it to `schemas/ossie/pin.json`; docs-only would
