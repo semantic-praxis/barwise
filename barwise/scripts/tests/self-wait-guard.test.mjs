@@ -50,6 +50,25 @@ const REFUSED = [
   // pattern would run on into `&& echo done` and match nothing.
   ["a -c body that ends at its quote", `bash -c 'pgrep -f gates' && echo done`, /"gates"/],
   [
+    "a -c body that ends in the pgrep, inside a longer command",
+    `timeout 60 bash -c 'npm run gates & sleep 1; pgrep -f gates' && echo up`,
+    /"gates"/,
+  ],
+  ["an option after the pattern", `pgrep -f "ci:local" -u root`, /"ci:local"/],
+  ["timeout with option values", `timeout -k 5 60 pgrep -f ci:local`, /"ci:local"/],
+  ["sudo with an option value", `sudo -u build pgrep -f ci:local`, /"ci:local"/],
+  ["a pattern after --", `while pgrep -f -- "-config prod"; do sleep 5; done`, /"-config prod"/],
+  ["an assignment before the command", `FOO=1 pgrep -f ci:local`, /"ci:local"/],
+  // -TSTP is a signal; read as options, its final P would take -f as a value.
+  ["pkill with a signal", `pkill -TSTP -f ci:local`, /pkill -f "ci:local"/],
+  ["a value attached to its option", `pgrep -uroot -f ci:local`, /"ci:local"/],
+  [
+    "a shell option with a value before -c",
+    `bash -o pipefail -c 'pgrep -f ci:local'`,
+    /"ci:local"/,
+  ],
+  ["a full path", `/usr/bin/pgrep -f ci:local`, /"ci:local"/],
+  [
     "a launch plus a bracketed wait",
     `npm run ci:local > log & until ! pgrep -f "[c]i:local"; do sleep 10; done`,
     /\[c\]i:local/,
@@ -90,10 +109,31 @@ const ALLOWED = [
   // A bare `>` takes its target with it; read as the pattern, /dev/null
   // would match the text and refuse the bracket form.
   [
-    "the bracket form with a spaced redirection",
-    `until ! pgrep -f "[c]i:local" > /dev/null; do sleep 1; done`,
+    "the bracket form after a spaced redirection",
+    `until ! pgrep > /dev/null -f "[c]i:local"; do sleep 1; done`,
   ],
+  // A file descriptor belongs to its operator; read as a word, 2 would be
+  // the pattern and match.
+  ["the bracket form after 2>", `until ! pgrep 2>/dev/null -f "[c]i:local"; do sleep 1; done`],
+  // As a regex the alternation matches the text; only the expansion rule,
+  // for an unquoted $, lets it through.
+  ["a pattern with an unquoted expansion", `pgrep -f 'ci:local|'$SUFFIX`],
+  ["an escaped quote inside a quoted word", `echo "say \\"; pgrep -f see \\" when it hangs"`],
+  ["a comment", `echo hi # x; pgrep -f ci:local`],
+  // -e is not -c: the word is the name of a script to run.
+  ["a shell run on a file", `sh -e 'pgrep -f ci:local'`],
   ["a mid-sentence mention", `git log --grep "the pgrep -f trap"`],
+  ["a keyword before pgrep in prose", `git log --grep "wait until pgrep -f finishes"`],
+  ["a commit message", `git commit -m "loop until pgrep -f exits"`],
+  [
+    "a line of a quoted message that starts with the loop",
+    `git commit -m 'fix\n\nuntil ! pgrep -f ci:local hung'`,
+  ],
+  [
+    "inline code in a single-quoted description",
+    "node scripts/beads-crud.mjs create --description 'Hit `until ! pgrep -f \"ci:local\"` again'",
+  ],
+  ["a variable pattern before an option value", `pgrep -f "$NAME" -u root`],
   [
     "a heredoc body",
     `git commit -F - <<'EOF'\nuntil ! pgrep -f "ci:local"; do sleep 10; done\nEOF`,

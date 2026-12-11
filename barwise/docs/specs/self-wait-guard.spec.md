@@ -19,10 +19,11 @@ command finds itself.
 ## Principle
 
 **A finding is closed by a mechanism, not a document.** Root CLAUDE.md
-has warned since the second occurrence that `until ! pgrep -f
+has warned since the first occurrence that `until ! pgrep -f
 "ci:local"; do sleep 10; done` waits on itself, and says in the same
-paragraph that remembering it is not a countermeasure. The third
-occurrence came on 2026-12-11, with the warning in context
+paragraph that remembering it is not a countermeasure. The second came
+with the warning written down, and the third on 2026-12-11, with the
+warning in context
 (barwise-v1c). Its exact text was not kept: it was a `pgrep -f` wait on
 a background gate run whose pattern the wait itself matched. The only
 form recorded word for word is the CLAUDE.md example.
@@ -55,14 +56,19 @@ In scope:
   refuses a `pkill`, the message shall name killing by process id and
   the bracket form, since a `pkill` that matches itself ends the shell
   running it.
-- When `pgrep` or `pkill` stands in command position at any depth the
-  text shows (line start; after `;`, `&`, `|`, `(`, `{`, `!`, a
-  backtick or `$(`; after `until`, `while`, `if`, `elif`, `then`,
-  `do`, `else`, `time`, `exec`, `nohup`, `env`, `sudo`, `xargs`,
-  `nice`, or `timeout` and its duration; or right after an opening
-  quote, which is how a `bash -c '...'` or `bash -lc "..."` body
-  begins), the hook shall judge it. A mention mid-sentence (`the pgrep
-  -f trap`) is not in command position and shall not be judged.
+- When `pgrep` or `pkill` is the program a simple command runs, after
+  any shell keywords (`!`, `{`, `until`, `while`, `if`, `elif`,
+  `then`, `do`, `else`, `time`, `exec`, `command`, `nohup`),
+  assignments, and the wrappers `timeout`, `env`, `sudo`, `nice` and
+  `xargs` with their options, the hook shall judge it. A simple command
+  ends at an unquoted `;`, `&`, `|`, `(`, `)`, backtick or newline,
+  so the command inside `$(...)` is one.
+- When a simple command runs `sh`, `bash`, `dash`, `zsh` or `ksh` with
+  an option cluster holding `c` (`-c`, `-lc`, `-o pipefail -c`), the
+  hook shall read the `-c` body as commands too, since that is where
+  the self-match is certain. Any other quoted string is one word and
+  shall not be read as commands: a commit message or a `--grep` that
+  mentions `until ! pgrep -f x` is prose.
 - When the command holds a heredoc, the hook shall not read its body,
   using `withoutHeredocBodies` from `scripts/lib/python-uv-rules.mjs`.
 - When the pattern holds a shell expansion (`$x`, `${x}`, `$(...)`, a
@@ -89,25 +95,31 @@ Out of scope:
 ## Target architecture
 
 One file, `barwise/scripts/hooks/self-wait-guard.mjs`, beside the
-three guards already registered for `Bash` in `.claude/settings.json`:
+three guards already registered for `Bash` in `.claude/settings.json`.
+It reads the command the way a shell does, in four small parts:
 
-1. Read the hook's JSON from stdin; on failure, exit 1.
-2. Take the command, drop heredoc bodies, and join `\`-continued
-   lines.
-3. Find each `pgrep` or `pkill` in command position, by one regular
-   expression over the raw text: the boundary list above, then the
-   word. Raw text, not quote-blanked text, because the certain case is
-   inside a `-c` body's quotes; the command-position rule is what keeps
-   prose out instead.
-4. Read the words after it up to an unquoted `;`, `&`, `|`, `)`, a
-   newline or the quote that opened its context, honouring `\"` and
-   `\'` as escaped quotes. Drop redirections (`>x`, `2>&1`, `> x`).
-5. The flags are the words starting with `-`; the pattern is the last
-   remaining word, with one layer of quotes (plain or escaped) removed.
-   pgrep takes one pattern, after its options, so the last operand is it
-   whatever options with values come before (`-u root`, `--uid root`,
-   `--parent 1`).
-6. Test the pattern against the whole raw command. A match is a finding.
+1. `tokenize`: words with quotes resolved (single quotes literal,
+   double quotes honouring the backslash escapes of `"`, `$`, a
+   backslash and a backtick), each marked when it holds an expansion
+   (`$x`, `${x}`, `$(`, a backtick); separators at an unquoted `;`,
+   `&`, `|`, `(`, `)`, backtick and newline; a redirection's target
+   dropped (`2>&1`, `> /dev/null`); a `#` at a word's start running to
+   the end of the line; a backslash before a newline joining the lines.
+2. `program`: a simple command's words from its program name on, past
+   keywords, assignments and wrappers.
+3. `parseCall`: a `pgrep` or `pkill` call read as getopt reads it, which
+   permutes, so options may follow the pattern: option letters, long
+   options, and the operands, honouring `--`, the options that take a
+   value (attached or separate), and `pkill`'s `-SIGNAL`.
+4. `scan`: for each simple command, recurse into a shell's `-c` body
+   (to a depth of three), or judge a `pgrep` or `pkill` call: `-f` or
+   `--full` present, `-x` and `-v` absent, a first operand with no
+   expansion, and that operand, as a regex (case-insensitive under
+   `-i`), matching the whole raw command.
+
+Heredoc bodies are dropped first with `withoutHeredocBodies` from
+`scripts/lib/python-uv-rules.mjs`, the one helper shared with
+`python-uv-guard`.
 
 ## Alternatives considered
 
@@ -148,12 +160,12 @@ paragraph.
   `$`, `|`) mean the same in both; a POSIX class such as
   `[[:alpha:]]` is still valid JavaScript and may be judged wrongly. A
   wrong judgment costs one refusal or one miss.
-- **Prose.** A quoted string that starts with `pgrep -f` (`echo "pgrep
-  -f x is wrong"`) is in command position by the quote rule and is
-  refused. That trade buys the `-c` body; a commit message written
-  with `-F` and a heredoc is never read.
+- **Prose.** A quoted string is one word, so prose is never read as
+  commands, whatever it says. The cost is on the other side: a `pgrep`
+  inside a double-quoted `"$(...)"` is part of a word and is not seen.
 - **Missed forms.** A pattern built in a variable, a `pgrep` inside a
-  script file the command runs, and `$'...'` quoting are not seen.
+  script file the command runs, a `$(...)` inside double quotes, and
+  `$'...'` quoting are not seen.
 - Tests, driven as Claude Code drives the hook (JSON on stdin, verdict
   in the exit code). Refused: the CLAUDE.md example; `while pgrep -f`;
   `x=$(pgrep -f y)`; `timeout 5 pgrep -f`; `sh -c '...'`; `timeout
@@ -164,7 +176,9 @@ paragraph.
   (`npm run ci:local & until ! pgrep -f "[c]i:local"`), which the
   bracket cannot rescue. Allowed: the bracket form alone; a pid wait;
   `pgrep` without `-f`; `-xf` and `-vf`; a pattern in a variable; a
-  mid-sentence mention; a heredoc body. Unreadable input exits 1. Each
+  mid-sentence mention; a heredoc body; prose in a commit message,
+  a multi-line message and inline code. 53 tests in all, each review
+  finding among them. Unreadable input exits 1. Each
   refusal branch gets a mutation run with `scripts/mutate.mjs`.
 
 ## Non-goals
@@ -174,20 +188,29 @@ harness's choice; the guard is correct either way.
 
 ## Implementation notes
 
-- The first build missed `sh -c 'while pgrep -f x'`: a keyword had to
-  follow whitespace, and there it follows the opening quote. A keyword or
-  wrapper now has an edge of its own, which carries the quote too.
-- Not in command position, so not judged: a wrapper with its own options
-  (`nice -n 5 pgrep`, `env FOO=1 pgrep`) and a full path
-  (`/usr/bin/pgrep`). No occurrence has used either.
-- Mutations (`scripts/mutate.mjs`), each caught after the tests below
-  were added for the first four: the expansion rule, `-i`, the quote
-  that ends a `-c` body, a bare `>` taking its target, `-x`, `-v`,
-  `-f` itself, escaped quotes, last operand versus first, the
-  continuation join, heredoc bodies, the `pkill` message, unreadable
-  input, the `while` keyword, the `timeout` duration, the quote edge,
-  and the literal fallback for a pattern JavaScript cannot compile. A
-  comment-only control was not caught.
+- The first build searched the raw text for `pgrep` after a separator,
+  keyword or opening quote. Its implementation review found four ways
+  that failed: it refused prose (a commit message whose words put
+  `until` before `pgrep`, a line of a multi-line message, inline code
+  in a description), it missed a `-c` body that ended in the pgrep
+  inside a longer command, it took the last operand as the pattern
+  though getopt lets options follow it (`pgrep -f "$NAME" -u root`
+  read `root`), and it missed wrappers with option values. Each
+  answer was another special case in the search, so the hook now reads
+  the command as a shell does (Target architecture), and each failure
+  is a test.
+- The account of when the warning was written now agrees in all three
+  places: CLAUDE.md said it was written after the first occurrence, and
+  this spec and the hook's header said after the second.
+- Mutations (`scripts/mutate.mjs`), 33 of 33 caught on the final code,
+  one per branch of the four parts: quoting, escapes, expansions,
+  separators, the file descriptor and target of a redirection, comments,
+  each keyword class, assignments, wrapper values and operands, `--`,
+  long and short option values, `pkill` signals, the `-c` cluster,
+  `-o`, the recursion, `-x`, `-v`, `-i`, `--full`, heredocs, the
+  `pkill` message, the literal fallback, a full program path, and
+  unreadable input. Six of them first survived and got the tests that
+  now catch them. A comment-only control was not caught.
 - The hook runs in sessions that load the repository's
   `.claude/settings.json`. A session started outside the repository,
   as the one that wrote this was, does not load it, so the 2026-12-11

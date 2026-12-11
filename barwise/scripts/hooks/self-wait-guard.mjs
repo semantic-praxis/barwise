@@ -8,8 +8,8 @@
  * wherever the command text is some process's arguments: a `bash -c` or
  * `sh -c` body, or a harness that passes the command as an argument,
  * which earlier Claude Code versions did. Root CLAUDE.md warned about it
- * after the second occurrence and the third came anyway, so the warning
- * is now this refusal.
+ * after the first occurrence, and the second and third came anyway, so
+ * the warning is now this refusal.
  *
  * Measured on 2026-12-11: the current harness evals the command from an
  * environment variable, so a loop it runs directly does NOT match itself,
@@ -19,11 +19,15 @@
  * means every one (a literal matches the text that spells it); the
  * bracket form, `[c]i:local`, is the one-character way out.
  *
- * Commands are read as raw text, not quote-blanked like python-uv-guard,
- * because the certain case is inside a `-c` body's quotes. What keeps
- * prose out instead is command position: `pgrep` must follow a separator,
- * a keyword, a wrapper or an opening quote, so "the pgrep -f trap" in a
- * sentence is not judged.
+ * The command is read the way a shell reads it, not searched as text:
+ * words with their quotes resolved, cut into simple commands at unquoted
+ * separators, with keywords and wrappers stripped from the front. A
+ * quoted string is one word, so prose in a commit message or a `--grep`
+ * is never a command; the one quoted string read as commands is the body
+ * of a shell's `-c`, where the self-match is certain. The first version
+ * searched raw text for `pgrep` after a separator or a quote, and review
+ * found it refusing commit messages and missing a `-c` body that ended in
+ * the pgrep; a small parser has fewer special cases than that search.
  *
  * Exit codes are Claude Code's hook contract: 0 runs the command, 2 blocks
  * it and hands stderr to the agent, and 1 is shown to the user without
@@ -33,80 +37,207 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { withoutHeredocBodies } from "../lib/python-uv-rules.mjs";
 
-/**
- * What may stand right before a command: a line start, a separator, a
- * subshell or group opener, `!`, a substitution, a keyword that takes a
- * command, a wrapper, `timeout` and its duration, or an opening quote (a
- * `bash -c '...'` body). The keyword or wrapper has an edge of its own,
- * so `'while pgrep` is seen. Groups 1 and 2 are the opening quote,
- * when there is one, and group 3 the tool.
- */
-const EDGE = String.raw`(?:^|[;&|({!\x60]|\$\(|(['"]))`;
-/** The same, and whitespace, before a keyword or wrapper; group 2 is the quote. */
-const WORD_EDGE = String.raw`(?:^|\s|[;&|({!\x60]|\$\(|(['"]))`;
-const WORDS = String.raw`(?:until|while|if|elif|then|do|else|time|exec|nohup|env|sudo|xargs|nice|`
-  + String.raw`timeout(?:\s+-\S+)*\s+\S+)`;
-const BEFORE = String.raw`(?:${EDGE}|${WORD_EDGE}[ \t]*${WORDS}\s)`;
-const CALL = new RegExp(String.raw`${BEFORE}[ \t]*(pgrep|pkill)(?=\s)`, "gm");
-
-/** A shell expansion: the text does not show the value. */
-const EXPANSION = /\$[A-Za-z_{(]|\x60/;
+/** A `$` and the character after it, when they start an expansion. */
+const EXPANSION = /^\$[A-Za-z_{(0-9@*#?$!-]/;
 
 /**
- * The words after a pgrep or pkill, up to the end of its command. `\"`
- * and `\'` count as quotes, since inside a `bash -c "..."` body they are
- * the inner shell's quotes. A bare `opener` ends the body it opened.
+ * Words and separators, as a shell reads them. A word is `{ value,
+ * expands }` with its quotes resolved; a separator is the string "|".
+ * `(`, `)` and a backtick separate too, so the command in `$(...)` or
+ * backticks is read as one (the `$` stays behind as an expansion). A redirection's target is dropped, and a `#` at a
+ * word's start runs to the end of the line.
  */
-export function wordsAfter(text, start, opener) {
-  const words = [];
-  let cur = "";
-  let inWord = false;
-  let quote = null;
-  for (let i = start; i < text.length; i++) {
-    let c = text[i];
-    let escaped = false;
-    if (c === "\\" && (text[i + 1] === '"' || text[i + 1] === "'")) {
-      c = text[++i];
-      escaped = true;
-    }
-    if (quote) {
-      if (c === quote.ch && escaped === quote.escaped) quote = null;
-      else cur += c;
-      continue;
-    }
-    if (!escaped && c === opener) break;
-    if (c === '"' || c === "'") {
-      quote = { ch: c, escaped };
-      inWord = true;
-      continue;
-    }
-    if (/[;&|)\n\x60]/.test(c)) break;
-    if (/\s/.test(c)) {
-      if (inWord) words.push(cur);
-      cur = "";
-      inWord = false;
-      continue;
-    }
-    cur += c;
-    inWord = true;
-  }
-  if (inWord) words.push(cur);
-  return words;
-}
-
-/** Words with redirections removed: `>x`, `2>`, and a bare `>` with its target. */
-function withoutRedirections(words) {
+export function tokenize(text) {
   const out = [];
-  for (let i = 0; i < words.length; i++) {
-    if (/^\d*(?:>>?|<)$/.test(words[i])) i++;
-    else if (!/^\d*(?:>>?|<)/.test(words[i])) out.push(words[i]);
+  let value = "";
+  let started = false;
+  let expands = false;
+  let dropNext = false;
+  const end = () => {
+    if (started && !dropNext) out.push({ value, expands });
+    if (started) dropNext = false;
+    value = "";
+    started = false;
+    expands = false;
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "\\") {
+      // A backslash before a newline joins the lines and adds nothing.
+      if (text[i + 1] !== "\n") {
+        value += text[i + 1] ?? "";
+        started = true;
+      }
+      i++;
+    } else if (c === "'") {
+      const close = text.indexOf("'", i + 1);
+      const stop = close < 0 ? text.length : close;
+      value += text.slice(i + 1, stop);
+      i = stop;
+      started = true;
+    } else if (c === '"') {
+      let j = i + 1;
+      for (; j < text.length && text[j] !== '"'; j++) {
+        if (text[j] === "\\" && /["\\$\x60]/.test(text[j + 1] ?? "")) j++;
+        else if (EXPANSION.test(text.slice(j, j + 2)) || text[j] === "\x60") expands = true;
+        value += text[j];
+      }
+      i = j;
+      started = true;
+    } else if (c === "$" && EXPANSION.test(text.slice(i, i + 2))) {
+      value += c;
+      expands = true;
+      started = true;
+    } else if (/[;&|()\n\x60]/.test(c)) {
+      end();
+      out.push("|");
+    } else if (c === "<" || c === ">") {
+      // A file descriptor before the operator (`2>`) is part of it.
+      if (/^\d+$/.test(value)) started = false;
+      end();
+      while (/[<>&|]/.test(text[i + 1] ?? "")) i++;
+      dropNext = true;
+    } else if (c === "#" && !started) {
+      while (i + 1 < text.length && text[i + 1] !== "\n") i++;
+    } else if (c === " " || c === "\t") {
+      end();
+    } else {
+      value += c;
+      started = true;
+    }
   }
+  end();
   return out;
 }
 
-/** A short-option cluster holding `letter`, or the long form. */
-const hasOption = (flags, letter, long) =>
-  flags.some((f) => f === long || new RegExp(String.raw`^-[a-zA-Z]*${letter}[a-zA-Z]*$`).test(f));
+/** Simple commands: the runs of words between separators. */
+function commands(tokens) {
+  const out = [[]];
+  for (const t of tokens) {
+    if (t === "|") out.push([]);
+    else out.at(-1).push(t);
+  }
+  return out.filter((c) => c.length > 0);
+}
+
+/** Words before a command that run it: shell keywords and plain prefixes. */
+const KEYWORDS = new Set([
+  "!",
+  "{",
+  "until",
+  "while",
+  "if",
+  "elif",
+  "then",
+  "do",
+  "else",
+  "time",
+  "exec",
+  "command",
+  "nohup",
+]);
+
+/** Wrappers that run their argument: options that take a value, and operands before it. */
+const WRAPPERS = {
+  timeout: { values: ["-s", "--signal", "-k", "--kill-after"], operands: 1 },
+  env: { values: ["-u", "--unset", "-C", "--chdir", "-S", "--split-string"], operands: 0 },
+  sudo: { values: ["-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-T", "-U"], operands: 0 },
+  nice: { values: ["-n", "--adjustment"], operands: 0 },
+  xargs: { values: ["-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s"], operands: 0 },
+};
+
+/** A command's words from its program name on, past keywords, assignments and wrappers. */
+function program(words) {
+  let i = 0;
+  for (;;) {
+    const w = words[i]?.value;
+    if (w === undefined) return [];
+    if (KEYWORDS.has(w) || /^[A-Za-z_]\w*=/.test(w)) {
+      i++;
+      continue;
+    }
+    const wrapper = WRAPPERS[w];
+    if (!wrapper) return words.slice(i);
+    i++;
+    while (words[i]?.value.startsWith("-") || (w === "env" && /^\w+=/.test(words[i]?.value))) {
+      i += wrapper.values.includes(words[i].value) ? 2 : 1;
+    }
+    i += wrapper.operands;
+  }
+}
+
+/** pgrep and pkill options that take a value (procps-ng). */
+const SHORT_VALUE = new Set(["d", "g", "G", "P", "s", "t", "u", "U", "F", "r", "O", "q"]);
+const LONG_VALUE = new Set([
+  "--delimiter",
+  "--pgroup",
+  "--group",
+  "--parent",
+  "--session",
+  "--terminal",
+  "--euid",
+  "--uid",
+  "--pidfile",
+  "--runstates",
+  "--older",
+  "--signal",
+  "--ns",
+  "--nslist",
+  "--cgroup",
+  "--env",
+  "--queue",
+]);
+
+/**
+ * A pgrep or pkill call read as getopt reads it, which permutes: options
+ * may come before or after the pattern. Returns `{ letters, long,
+ * operands }`.
+ */
+export function parseCall(tool, args) {
+  const letters = new Set();
+  const long = new Set();
+  const operands = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i].value;
+    if (a === "--") {
+      operands.push(...args.slice(i + 1));
+      break;
+    }
+    if (a.startsWith("--")) {
+      const name = a.split("=")[0];
+      long.add(name);
+      if (LONG_VALUE.has(name) && !a.includes("=")) i++;
+    } else if (a.startsWith("-") && a.length > 1) {
+      // pkill takes a signal as -9, -TERM or -SIGKILL.
+      if (tool === "pkill" && /^-(\d+|[A-Z]+)$/.test(a)) continue;
+      for (let k = 1; k < a.length; k++) {
+        letters.add(a[k]);
+        if (SHORT_VALUE.has(a[k])) {
+          if (k === a.length - 1) i++;
+          break;
+        }
+      }
+    } else {
+      operands.push(args[i]);
+    }
+  }
+  return { letters, long, operands };
+}
+
+/** The shells whose `-c` body is read as commands. */
+const SHELLS = new Set(["sh", "bash", "dash", "zsh", "ksh"]);
+
+/** The `-c` body of a shell call's arguments, or null. */
+function commandBody(args) {
+  let hasC = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i].value;
+    if (/^[-+][oO]$/.test(a)) i++;
+    else if (/^[-+][A-Za-z]+$/.test(a)) hasC ||= a[0] === "-" && a.includes("c");
+    else if (!a.startsWith("--")) return hasC ? a : null;
+  }
+  return null;
+}
 
 /** Whether `pattern` (an ERE, read as a JavaScript regex) matches `text`. */
 function matches(pattern, text, ignoreCase) {
@@ -119,21 +250,32 @@ function matches(pattern, text, ignoreCase) {
   }
 }
 
+/** Adds to `out` each self-matching call in `text`, judged against `whole`. */
+function scan(text, whole, out, depth) {
+  for (const words of commands(tokenize(text))) {
+    const [name, ...args] = program(words);
+    const tool = name?.value.split("/").at(-1);
+    if (SHELLS.has(tool) && depth < 3) {
+      const body = commandBody(args);
+      if (body !== null) scan(body, whole, out, depth + 1);
+      continue;
+    }
+    if (tool !== "pgrep" && tool !== "pkill") continue;
+    const { letters, long, operands } = parseCall(tool, args);
+    const pattern = operands[0];
+    if (!(letters.has("f") || long.has("--full")) || pattern === undefined) continue;
+    if (letters.has("x") || long.has("--exact")) continue;
+    if (letters.has("v") || long.has("--inverse")) continue;
+    if (pattern.expands) continue;
+    const ignoreCase = letters.has("i") || long.has("--ignore-case");
+    if (matches(pattern.value, whole, ignoreCase)) out.push({ tool, pattern: pattern.value });
+  }
+}
+
 /** Each self-matching pgrep or pkill in a command: `{ tool, pattern }`. */
 export function selfMatches(command) {
-  const text = withoutHeredocBodies(command).replace(/\\\n/g, " ");
   const out = [];
-  for (const m of text.matchAll(CALL)) {
-    const tool = m[3];
-    const words = withoutRedirections(wordsAfter(text, m.index + m[0].length, m[1] ?? m[2]));
-    const flags = words.filter((w) => /^-./.test(w));
-    const pattern = words.filter((w) => !/^-./.test(w)).at(-1);
-    if (!hasOption(flags, "f", "--full") || pattern === undefined) continue;
-    if (hasOption(flags, "x", "--exact") || hasOption(flags, "v", "--inverse")) continue;
-    if (EXPANSION.test(pattern)) continue;
-    const ignoreCase = hasOption(flags, "i", "--ignore-case");
-    if (matches(pattern, command, ignoreCase)) out.push({ tool, pattern });
-  }
+  scan(withoutHeredocBodies(command), command, out, 0);
   return out;
 }
 
@@ -143,15 +285,15 @@ const BRACKET =
 
 function message({ tool, pattern }) {
   const head = `\`${tool} -f "${pattern}"\` matches this command's own text.`;
+  const where = " Wherever that text is a process's arguments (a `bash -c`\n"
+    + "  body, or a harness that passes the command as an argument),";
   if (tool === "pkill") {
-    return `${head} Wherever that text is a process's arguments (a \`bash -c\`\n`
-      + "  body, or a harness that passes the command as an argument), it kills the\n"
+    return `${head}${where} it kills the\n`
       + "  shell running it. Ways out:\n"
       + "  - kill by process id: `kill $pid`, with the id from `$!` when you started it;\n"
       + `  - ${BRACKET}`;
   }
-  return `${head} Wherever that text is a process's arguments (a \`bash -c\`\n`
-    + "  body, or a harness that passes the command as an argument), it finds itself:\n"
+  return `${head}${where} it finds itself:\n`
     + "  a wait never ends and a check always says the process is running. Ways out:\n"
     + "  - start the job and wait on its id: `job & pid=$!; wait $pid`, or\n"
     + "    `while kill -0 $pid 2>/dev/null; do sleep 10; done`;\n"
@@ -165,7 +307,7 @@ function main() {
   try {
     input = JSON.parse(readFileSync(0, "utf8"));
   } catch {
-    // Falls through to the refusal below.
+    // Falls through to the not-checked exit below.
   }
   const command = input?.tool_input?.command;
   if (typeof command !== "string") {
