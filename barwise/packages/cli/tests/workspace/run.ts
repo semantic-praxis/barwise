@@ -31,8 +31,18 @@ const { version } = JSON.parse(
  * hook that first test takes about 1.2s alone. Only the import is warmed:
  * work an action does on each call, such as loading the eval suite, stays
  * in the test. Every test file that runs `prompt` calls this once, at top
- * level (tests/promptWarmup.test.ts checks). Why the import costs
- * what it does is barwise-xlw.
+ * level (tests/promptWarmup.test.ts checks).
+ *
+ * What the import costs, measured on 2026-12-11 (barwise-xlw): vitest runs
+ * the workspace packages' `dist` through its own module runner, since the
+ * packages are links outside node_modules, so a file's first import of
+ * core, llm and promptlab took about 0.6s here against about 0.15s for Node
+ * alone (about 1.0s at #689's commit). Coverage made no difference, since
+ * it instruments only this package's src. Two other suites running beside
+ * it tripled the cost, and the pre-push gate runs every package's suite at
+ * once on four cores: that oversubscription, not the work, was the 8x.
+ * Marking those dists external halved the import but left the whole suite
+ * no faster, so the warm-up stays the fix.
  */
 export function warmPromptCommand(): void {
   beforeAll(async () => {
