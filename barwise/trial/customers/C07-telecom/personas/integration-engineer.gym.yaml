@@ -77,7 +77,7 @@ checks:
       the model only has the relationship, there is no identifier to put
       on the invoice line.
   - kind: requires_verbalization
-    sentence: "The combination of Msisdn and Country is unique across fact types."
+    sentence: "For each Msisdn and Country, at most one Subscriber has that Msisdn and is numbered in that Country."
     hint: "The composite key: MSISDN is unique only together with the country code."
     diagnosis: >-
       If the model says the number alone is unique, the first roaming

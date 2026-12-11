@@ -5,6 +5,7 @@
 import type { ConstraintModel } from "../../model/constraintModel.js";
 import type { FactType } from "../../model/FactType.js";
 import type { ValueRange } from "../../model/ObjectType.js";
+import { splitReading } from "../../model/ReadingOrder.js";
 import type { Role } from "../../model/Role.js";
 import {
   buildVerbalization,
@@ -299,13 +300,35 @@ export function verbalizeValueConstraint(
 }
 
 /**
- * "The combination of {roles...} is unique across fact types."
+ * External uniqueness, in the FORML sentence when the constraint has the
+ * usual shape: each role in a binary of its own, whose other role is
+ * played by one object type (barwise-irx).
+ *
+ *   For each Building and RoomNumber, at most one Room is in that
+ *   Building and has that RoomNumber.
+ *
+ * Each clause is a reading that opens with the common player's role. When
+ * any binary has no such reading, every clause is a whole reading, which
+ * the sentence then needs a subject for:
+ *
+ *   For each Building and RoomNumber, there is at most one Room such
+ *   that that Building houses that Room and that RoomNumber numbers that
+ *   Room.
+ *
+ * Any other shape -- a role in a fact type that is not a binary, two roles
+ * in one fact type, no common player, a player named twice -- keeps the
+ * sentence that names the players only: "The combination of A and B is
+ * unique across fact types." Those need a join path to say which instances
+ * the combination identifies, and the constraint does not carry one.
  */
 export function verbalizeExternalUniqueness(
   roleIds: readonly string[],
   sourceId: string,
   model: ConstraintModel,
 ): Verbalization {
+  const formal = externalUniquenessReading(roleIds, model);
+  if (formal) return buildVerbalization(sourceId, "constraint", formal);
+
   const segments: VerbalizationSegment[] = [
     textSeg("The combination of "),
   ];
@@ -328,4 +351,65 @@ export function verbalizeExternalUniqueness(
   segments.push(textSeg(" is unique across fact types."));
 
   return buildVerbalization(sourceId, "constraint", segments);
+}
+
+/** One constrained role: its binary, and the indexes of both its roles there. */
+interface ExternalArm {
+  readonly factType: FactType;
+  readonly own: number;
+  readonly common: number;
+}
+
+/**
+ * The FORML sentence for an external uniqueness, or undefined when the
+ * constraint is not one role in each of two or more binaries whose other
+ * roles share one player that none of the constrained roles has.
+ */
+function externalUniquenessReading(
+  roleIds: readonly string[],
+  model: ConstraintModel,
+): VerbalizationSegment[] | undefined {
+  if (roleIds.length < 2) return undefined;
+  const arms: ExternalArm[] = [];
+  for (const roleId of roleIds) {
+    const factType = model.factTypes.find((ft) => ft.hasRole(roleId));
+    if (!factType || factType.arity !== 2) return undefined;
+    if (arms.some((a) => a.factType.id === factType.id)) return undefined;
+    const own = factType.roles.findIndex((r) => r.id === roleId);
+    arms.push({ factType, own, common: 1 - own });
+  }
+  const playerOf = (arm: ExternalArm, index: number) => arm.factType.roles[index]!.playerId;
+  const commonId = playerOf(arms[0]!, arms[0]!.common);
+  if (arms.some((a) => playerOf(a, a.common) !== commonId)) return undefined;
+  const named = arms.map((a) => playerOf(a, a.own));
+  // "For each Person and Person" names nobody, and a constrained role
+  // played by the common player would make "that Room" mean two rooms.
+  if (new Set(named).size !== named.length || named.includes(commonId)) return undefined;
+
+  const segments: VerbalizationSegment[] = [kwSeg("For each ")];
+  arms.forEach((arm, i) => {
+    if (i > 0) segments.push(textSeg(i === arms.length - 1 ? " and " : ", "));
+    segments.push(rolePlayer(model, arm.factType, arm.own));
+  });
+  segments.push(textSeg(", "));
+
+  const first = arms[0]!;
+  const common = rolePlayer(model, first.factType, first.common);
+  const openings = arms.map((a) => openingReading(a.factType, a.common));
+  if (openings.every((o) => o !== undefined)) {
+    segments.push(kwSeg("at most one "), common, textSeg(" "));
+    arms.forEach((arm, i) => {
+      if (i > 0) segments.push(kwSeg(" and "));
+      segments.push(...quantifiedReading(model, arm.factType, openings[i]!.rest, arm.own));
+    });
+  } else {
+    segments.push(kwSeg("there is at most one "), common, kwSeg(" such that "));
+    arms.forEach((arm, i) => {
+      if (i > 0) segments.push(kwSeg(" and "));
+      const parts = splitReading(arm.factType.readings[0]!.template).parts;
+      segments.push(...quantifiedReading(model, arm.factType, parts, arm.common, "that "));
+    });
+  }
+  segments.push(textSeg("."));
+  return segments;
 }
