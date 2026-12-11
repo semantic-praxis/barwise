@@ -42,8 +42,10 @@ describe("barwise import transcript when Ollama cannot be reached", () => {
     ]);
 
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain(`Error: Could not reach Ollama at ${baseUrl} (ECONNREFUSED).`);
-    expect(result.stderr).toContain("ANTHROPIC_API_KEY nor OPENAI_API_KEY");
+    expect(result.stderr).toContain(
+      `Error: Could not reach Ollama at ${baseUrl} (fetch failed: ECONNREFUSED).`,
+    );
+    expect(result.stderr).toContain("set ANTHROPIC_API_KEY or OPENAI_API_KEY");
     expect(result.stderr).not.toMatch(/^Error: fetch failed$/m);
   });
 });

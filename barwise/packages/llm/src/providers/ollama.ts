@@ -30,6 +30,7 @@
 
 import { suggestContextWindow } from "../budget.js";
 import type { CompletionRequest, CompletionResponse, LlmClient } from "../LlmClient.js";
+import { KEYED_PROVIDERS } from "./detection.js";
 import { describeOpenAiStop } from "./stopReason.js";
 
 export interface OllamaClientOptions {
@@ -74,10 +75,17 @@ interface OllamaChatChunk {
  * Ollama is what auto-detection falls back to with no key set, so this
  * is the first error a new user meets, and fetch's own text for it is a
  * bare "fetch failed" (barwise-ckt). It names the URL that was tried and
- * the variables that pick another provider. The cause's code
- * (ECONNREFUSED and the like) stays in the message: the eval lane's
- * retry classifier and the call log read the message to tell a
- * connection failure from a terminal one.
+ * the variables that pick another provider. fetch's text and the cause's
+ * code (ECONNREFUSED and the like) both stay in the message: the eval
+ * lane's retry classifier and the call log read the message, and
+ * "fetch failed" is what makes every connection failure retryable there,
+ * whatever its code.
+ *
+ * A base URL that is not an http or https address is the caller's
+ * mistake, and starting Ollama would not fix it, so that gets its own
+ * text. fetch's error for it is no help either: "Failed to parse URL"
+ * for some, a bare "fetch failed" with cause "unknown scheme" for
+ * `localhost:11434`, which parses with `localhost:` as the scheme.
  */
 function unreachable(baseUrl: string, error: unknown): Error {
   const cause = error instanceof Error ? error.cause : undefined;
@@ -85,11 +93,18 @@ function unreachable(baseUrl: string, error: unknown): Error {
       && typeof cause.code === "string"
     ? cause.code
     : undefined;
-  const detail = code ?? (error instanceof Error ? error.message : String(error));
+  const message = error instanceof Error ? error.message : String(error);
+  if (code === "ERR_INVALID_URL" || !/^https?:\/\//i.test(baseUrl)) {
+    return new Error(
+      `Ollama's base URL ${baseUrl} is not an http or https address (${message}).`,
+      { cause: error },
+    );
+  }
+  const variables = KEYED_PROVIDERS.map((p) => p.variable).join(" or ");
   return new Error(
-    `Could not reach Ollama at ${baseUrl} (${detail}). Ollama is the provider used when `
-      + "neither ANTHROPIC_API_KEY nor OPENAI_API_KEY is set: start Ollama at that address, "
-      + "or set one of those variables to use another provider.",
+    `Could not reach Ollama at ${baseUrl} (${code ? `${message}: ${code}` : message}). `
+      + `Start Ollama at that address. To use another provider, set ${variables}; `
+      + "with no provider named, the first one set is used.",
     { cause: error },
   );
 }

@@ -55,26 +55,37 @@ describe("classifyFailure", () => {
     expect(classifyFailure(new TypeError("fetch failed"))).toBe("transient");
   });
 
-  it("retries Ollama's unreachable-server error as it retried fetch's own", async () => {
-    // The provider rewords "fetch failed" so a new user is told what to
-    // do (barwise-ckt). A server that is still starting is worth a retry,
-    // so the new wording must keep the class the old one had.
-    const realFetch = globalThis.fetch;
-    const cause = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:11434"), {
-      code: "ECONNREFUSED",
-    });
-    globalThis.fetch =
-      (() => Promise.reject(new TypeError("fetch failed", { cause }))) as unknown as typeof fetch;
-    try {
-      const error = await new OllamaLlmClient()
-        .complete({ systemPrompt: "s", userMessage: "u" })
-        .then(() => undefined, (e: unknown) => e);
-      expect(error).toBeInstanceOf(Error);
-      expect(classifyFailure(error)).toBe("transient");
-    } finally {
-      globalThis.fetch = realFetch;
-    }
-  });
+  it.each([
+    "ECONNREFUSED",
+    "ENOTFOUND",
+    "EHOSTUNREACH",
+    "ENETUNREACH",
+    "EAI_AGAIN",
+    "UND_ERR_CONNECT_TIMEOUT",
+    "UND_ERR_SOCKET",
+  ])(
+    "retries Ollama's unreachable-server error with cause %s, as it retried fetch's own",
+    async (code) => {
+      // The provider rewords "fetch failed" so a new user is told what to
+      // do (barwise-ckt). Before, every connection failure was transient
+      // here through that text, whatever its code, and most codes are in no
+      // other pattern; the new wording has to keep the class.
+      const realFetch = globalThis.fetch;
+      const cause = Object.assign(new Error(`connect ${code}`), { code });
+      globalThis.fetch =
+        (() => Promise.reject(new TypeError("fetch failed", { cause }))) as unknown as typeof fetch;
+      try {
+        const error = await new OllamaLlmClient()
+          .complete({ systemPrompt: "s", userMessage: "u" })
+          .then(() => undefined, (e: unknown) => e);
+        expect(error).toBeInstanceOf(Error);
+        expect((error as Error).message).toContain("Could not reach Ollama");
+        expect(classifyFailure(error)).toBe("transient");
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    },
+  );
 
   it("keeps auth wording terminal even when it says terminated", () => {
     expect(classifyFailure(new Error("api key terminated"))).toBe("terminal");

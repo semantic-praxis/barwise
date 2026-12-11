@@ -30,8 +30,9 @@ describe("import_transcript when Ollama cannot be reached", () => {
         new OllamaLlmClient({ baseUrl }),
       ),
     ).rejects.toThrow(
-      `Could not reach Ollama at ${baseUrl} (ECONNREFUSED). Ollama is the provider used when `
-        + "neither ANTHROPIC_API_KEY nor OPENAI_API_KEY is set",
+      `Could not reach Ollama at ${baseUrl} (fetch failed: ECONNREFUSED). `
+        + "Start Ollama at that address. To use another provider, set ANTHROPIC_API_KEY "
+        + "or OPENAI_API_KEY",
     );
   });
 });

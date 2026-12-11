@@ -11,6 +11,7 @@
  * carrying `done: true` with the stop reason and token counts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { detectProvider, KEYED_PROVIDERS } from "../../src/providers/detection.js";
 import { extractJson, OllamaLlmClient } from "../../src/providers/ollama.js";
 
 const realFetch = globalThis.fetch;
@@ -326,10 +327,9 @@ describe("OllamaLlmClient when the server cannot be reached", () => {
     );
 
     expect(error?.message).toBe(
-      "Could not reach Ollama at http://localhost:11434 (ECONNREFUSED). "
-        + "Ollama is the provider used when neither ANTHROPIC_API_KEY nor OPENAI_API_KEY "
-        + "is set: start Ollama at that address, or set one of those variables to use "
-        + "another provider.",
+      "Could not reach Ollama at http://localhost:11434 (fetch failed: ECONNREFUSED). "
+        + "Start Ollama at that address. To use another provider, set ANTHROPIC_API_KEY "
+        + "or OPENAI_API_KEY; with no provider named, the first one set is used.",
     );
     expect(error?.cause).toBe(original);
   });
@@ -339,7 +339,7 @@ describe("OllamaLlmClient when the server cannot be reached", () => {
     const client = new OllamaLlmClient({ baseUrl: "http://box:9999/" });
 
     await expect(client.complete({ systemPrompt: "s", userMessage: "u" })).rejects.toThrow(
-      "Could not reach Ollama at http://box:9999 (ECONNREFUSED)",
+      "Could not reach Ollama at http://box:9999 (fetch failed: ECONNREFUSED)",
     );
   });
 
@@ -350,6 +350,54 @@ describe("OllamaLlmClient when the server cannot be reached", () => {
     await expect(client.complete({ systemPrompt: "s", userMessage: "u" })).rejects.toThrow(
       "Could not reach Ollama at http://localhost:11434 (fetch failed)",
     );
+  });
+
+  it.each(["localhost:11434", "http://bad host:1", "ftp://box"])(
+    "says a base url %s is not an http address, not that Ollama is down",
+    async (baseUrl) => {
+      // Starting Ollama would not fix a malformed address. Real fetch,
+      // because its errors for these differ: "Failed to parse URL" for
+      // some, a bare "fetch failed" for an unknown scheme.
+      globalThis.fetch = realFetch;
+      const client = new OllamaLlmClient({ baseUrl });
+
+      const error = await client.complete({ systemPrompt: "s", userMessage: "u" }).then(
+        () => undefined,
+        (e: unknown) => e as Error,
+      );
+
+      expect(error?.message).toContain(
+        `Ollama's base URL ${baseUrl} is not an http or https address (`,
+      );
+      expect(error?.message).not.toContain("Could not reach Ollama");
+    },
+  );
+
+  it("names every variable auto-detection reads, from the list it reads them from", async () => {
+    // The message and detectProvider share KEYED_PROVIDERS; this pins
+    // that each variable the message names does pick another provider.
+    fetchMock.mockRejectedValueOnce(refused());
+    const error = await new OllamaLlmClient()
+      .complete({ systemPrompt: "s", userMessage: "u" })
+      .then(() => undefined, (e: unknown) => e as Error);
+    const named = error?.message.match(/\b[A-Z]+_API_KEY\b/g) ?? [];
+    expect(named).toEqual(KEYED_PROVIDERS.map((p) => p.variable));
+
+    const saved = Object.fromEntries(named.map((v) => [v, process.env[v]]));
+    try {
+      for (const v of named) delete process.env[v];
+      expect(detectProvider()).toBe("ollama");
+      for (const v of named) {
+        process.env[v] = "set";
+        expect(detectProvider()).not.toBe("ollama");
+        delete process.env[v];
+      }
+    } finally {
+      for (const [v, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[v];
+        else process.env[v] = value;
+      }
+    }
   });
 
   it("reads the code from the error a real refused connection gives", async () => {
@@ -364,7 +412,7 @@ describe("OllamaLlmClient when the server cannot be reached", () => {
     const client = new OllamaLlmClient({ baseUrl: `http://127.0.0.1:${port}` });
 
     await expect(client.complete({ systemPrompt: "s", userMessage: "u" })).rejects.toThrow(
-      `Could not reach Ollama at http://127.0.0.1:${port} (ECONNREFUSED)`,
+      `Could not reach Ollama at http://127.0.0.1:${port} (fetch failed: ECONNREFUSED)`,
     );
   });
 });
