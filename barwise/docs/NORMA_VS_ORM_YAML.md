@@ -359,7 +359,8 @@ format.
 
 In practice: import a NORMA model to bring it into barwise, treat
 `.orm.yaml` as the source of truth, and export back to NORMA whenever a
-NORMA user needs the model -- the conceptual core survives the loop.
+NORMA user needs the model -- most of the conceptual core survives the
+loop, apart from the open losses in [Round-trip status](#round-trip-status).
 
 ---
 
@@ -370,19 +371,21 @@ Two round-trips, per the norma-export spec:
 - **RT-A, `model -> NORMA -> model`.** Lossless for the constructs the
   round-trip tests cover, except entity-type default values (NORMA's
   default seats are the value type and the role) and barwise
-  annotations. Not lossless on larger models: the enterprise trial found
-  subset, exclusion and external uniqueness constraints landing on
-  another fact type over the same roles, and definitions dropped
-  (barwise-ro8), and the population sample flag dropped (barwise-oph).
-  Both are open. Pinned by the `@barwise/formats` round-trip tests over
-  the fixture corpus and the construct suites.
+  annotations, pinned by the `@barwise/formats` round-trip tests over
+  the fixture corpus and the construct suites. Not lossless on larger
+  models: the enterprise trial found subset, exclusion and external
+  uniqueness constraints landing on another fact type over the same
+  roles, and definitions dropped (barwise-ro8), and the population
+  sample flag dropped (barwise-oph). Both are open.
 - **RT-B, `NORMA -> model -> NORMA`.** Semantically lossless for the
-  conceptual core -- verified by importing each NORMA fixture,
+  conceptual core of the NORMA fixtures -- verified by importing each NORMA fixture,
   exporting, re-importing, and diffing (`barwise diff` reports no
   changes). A foreign NORMA file loses the unwired/unmodeled constructs
   in the audit above at the _import_ step, plus the derived OIAL and
   relational layers barwise recomputes; the exporter faithfully
-  re-emits everything that survives.
+  re-emits everything that survives. barwise-ro8 and barwise-oph were
+  found going the other way (RT-A), on larger models than the fixtures;
+  whether they also occur here has not been checked.
 
 One check remains manual: loading a barwise-exported `.orm` in the
 NORMA add-in itself (tracked in the manual test plan; needs a NORMA

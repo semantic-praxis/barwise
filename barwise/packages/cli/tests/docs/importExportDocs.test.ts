@@ -91,6 +91,8 @@ interface Row {
   readonly line: number;
   readonly imports: boolean;
   readonly exports: boolean;
+  /** A cell that is neither `Yes` nor `--`, if any. */
+  readonly bad: string | undefined;
 }
 
 /** The matrix rows under `## Format matrix`: `| \`name\` | Yes | -- |`. */
@@ -99,10 +101,18 @@ function matrix(lines: readonly string[]): Row[] | undefined {
   if (start < 0) return undefined;
   const rows: Row[] = [];
   for (let i = start + 1; i < lines.length && !lines[i]!.startsWith("## "); i++) {
-    const m = /^\|\s*`([^`]+)`\s*\|\s*(\S+)\s*\|\s*(\S+)\s*\|\s*$/.exec(lines[i]!);
-    if (m) {
-      rows.push({ name: m[1]!, line: i + 1, imports: m[2] === "Yes", exports: m[3] === "Yes" });
-    }
+    const m = /^\|\s*`([^`]+)`\s*\|([^|]*)\|([^|]*)\|\s*$/.exec(lines[i]!);
+    if (!m) continue;
+    const cells = [m[2]!.trim(), m[3]!.trim()];
+    // Only the two values the guide uses: anything else would read as "no".
+    const bad = cells.find((c) => c !== "Yes" && c !== "--");
+    rows.push({
+      name: m[1]!,
+      line: i + 1,
+      imports: cells[0] === "Yes",
+      exports: cells[1] === "Yes",
+      bad,
+    });
   }
   return rows;
 }
@@ -127,6 +137,12 @@ function problems(markdown: string, formats: readonly Registered[]): string[] {
     }
     if (seen.has(row.name)) out.push(`matrix line ${row.line}: \`${row.name}\` has a second row`);
     seen.add(row.name);
+    if (row.bad !== undefined) {
+      out.push(
+        `matrix line ${row.line}: \`${row.name}\` has the cell "${row.bad}"; a cell is Yes or --`,
+      );
+      continue;
+    }
     if (row.imports !== (f.importer !== undefined)) {
       out.push(
         `matrix line ${row.line}: \`${row.name}\` Import is ${row.imports ? "Yes" : "--"}, but it ${
@@ -166,6 +182,10 @@ function problems(markdown: string, formats: readonly Registered[]): string[] {
           out.push(
             `line ${s.line}: "### ${s.heading}" is under ${h2}, but \`${name}\` has no ${side}`,
           );
+          continue;
+        }
+        if (documented.has(name)) {
+          out.push(`line ${s.line}: \`${name}\` has a second section under ${h2}`);
           continue;
         }
         documented.add(name);
@@ -252,6 +272,18 @@ describe("docs/IMPORT_EXPORT.md agrees with the format registry", () => {
         "## Imports\n",
         "## Imports\n\n### Avro\n",
         /"### Avro" is under Imports, but `avro` has no importer/,
+      ],
+      [
+        "a second section for one format",
+        "## Imports\n",
+        "## Imports\n\n### dbt\n\n**Input**: a directory.\n",
+        /`dbt` has a second section under Imports/,
+      ],
+      [
+        "a cell that is neither Yes nor --",
+        "| `sql`        | Yes    | --     |",
+        "| `sql`        | Yes (dir) | --     |",
+        /`sql` has the cell "Yes \(dir\)"/,
       ],
       [
         "a heading the test does not know",

@@ -540,10 +540,11 @@ found none. The design is `docs/specs/sql-import-reads-tables.spec.md`.
 
 **What it consumes**: a dbt project directory. It reads the schema YAML
 files under `models/` (or the project root when there is no `models/`)
-for models, columns, descriptions and tests, then compiles the SQL
-models -- with `dbt compile` when dbt is installed, otherwise by
-rendering the Jinja with stubs -- and reads joins, filters and `CASE`
-expressions from the compiled SQL.
+for models, columns, descriptions and tests, then reads the SQL
+models -- the compiled SQL a previous `dbt compile` left under
+`target/compiled/` when it is there, otherwise the models with their
+Jinja rendered by stubs -- for joins, filters and `CASE` expressions.
+The import does not run dbt itself.
 
 **Example**:
 
@@ -729,5 +730,5 @@ records:
 
 Use `@barwise /lineage` or `barwise lineage status <source>` to check whether exported
 artifacts are stale (model changed since last export). Use
-`@barwise /impact` or `barwise lineage impact <source>` to see which artifacts would be
+`@barwise /impact` or `barwise lineage impact <source> --element <id>` to see which artifacts would be
 affected by changing a specific model element.

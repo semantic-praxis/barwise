@@ -344,14 +344,19 @@ Workstream 1, 2026-12-11:
   Fixed.
 - The value-range limitation is removed on the strength of
   `NormaToOrmMapper.test.ts` ("maps value types with value ranges",
-  ranges with an open lower bound and an exclusive upper bound).
+  one range with no upper bound and one with an exclusive upper bound).
 - The NORMA import Limitations also said diagram layout is not preserved.
   The importer reads each NORMA diagram into a saved layout
   (`norma/mapping/diagrams.ts`, `NormaDiagramScope.test.ts`), so the
   guide now says positions come in and shape sizes and styling do not.
   `NormaExportFormat.ts` and `NormaXmlSerializer.ts` still say in their
   header comments that the export is semantic-only with no geometry; that
-  predates norma-export workstream 2 and is left for a code change.
-- `NORMA_VS_ORM_YAML.md` made the round-trip claim in a sixth place, the
-  opening of "Fidelity to the ORM 2 standard"; it names the open losses
-  too.
+  predates norma-export workstream 2 and is left for a code change
+  (barwise-xfh).
+- `NORMA_VS_ORM_YAML.md` made the round-trip claim in two more places
+  than the five Scope names: the opening of "Fidelity to the ORM 2
+  standard" and the closing line of "When to use which". Both now name
+  the open losses. RT-B now says the losses were found on RT-A and are
+  unchecked on RT-B.
+- The drift test also fails on a second section for one format and on a
+  matrix cell other than Yes or --, from the code review.
