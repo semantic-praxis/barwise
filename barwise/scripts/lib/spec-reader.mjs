@@ -83,9 +83,21 @@ export function isWiring(path) {
  * two specs used on 2026-09-06, and both sat outside the audit for a
  * whole workstream of commits until the first PR to land one noticed
  * (#426, session review); the audit's test plants that exact phrasing.
+ *
+ * "Not implemented" (and "not yet implemented") is the same claim, and
+ * the plainest spelling of it; edge-release-currency.spec.md shipped
+ * with it beside an implemented workstream and the gate stayed green
+ * (barwise-1048). It is matched only at the start: after what shipped,
+ * "WS0 complete; WS1-WS8 not implemented" is the partial claim
+ * barwise-912 keeps out.
+ *
+ * Widening this regex is not full coverage. audit:specs compares a spec
+ * with the commits AFTER the one that last touched it, so a Status that
+ * says nothing is built, committed together with the code that builds
+ * it, is never seen. Only a reviewer reading the spec catches that one.
  */
 export const CLAIMS_NOTHING_BUILT =
-  /^\s*(draft|proposed|design only)\b|\bno (implementation|workstreams? implemented)\b/i;
+  /^\s*(draft|proposed|design only|not (yet )?implemented)\b|\bno (implementation|workstreams? implemented)\b/i;
 
 /**
  * The header block: the lines after the title and before the first `##`
