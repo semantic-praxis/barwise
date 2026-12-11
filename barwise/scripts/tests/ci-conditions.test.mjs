@@ -58,7 +58,7 @@ test("classify: an ADR is Markdown but not docs-only, so check:adr-tests runs wh
   assert.equal(classify(["barwise/docs/adr/README.md"]).docsOnly, true);
 });
 
-test("classify: Markdown a package test reads is not docs-only, so the test runs (barwise-esc)", () => {
+test("classify: Markdown a test reads is not docs-only, so the test runs (barwise-esc)", () => {
   // Every tracked Markdown path a package test quotes, from the repo root or
   // from barwise/: the docs tests resolve their guides that way. A quoted
   // name that is no tracked file (a temp file, a fixture name) is not one.
@@ -89,15 +89,26 @@ test("classify: Markdown a package test reads is not docs-only, so the test runs
     assert.ok(read.has(p), `the scan did not find ${p}`);
   }
   for (const p of read) assert.equal(classify([p]).docsOnly, false, p);
-  // Test data no quoted path names: read by directory.
+  // Markdown read by directory, or by a path built at run time, which the
+  // scan cannot see: the promptlab evals and llm fixtures, and what the
+  // script tests copy into their fixture repositories.
   for (
     const p of [
       "barwise/packages/promptlab/evals/clinic-appointments.transcript.md",
       "barwise/packages/llm/tests/fixtures/transcripts/order-management.md",
+      "CLAUDE.md",
+      "REVIEW.md",
+      "barwise/docs/ARCHITECTURE.md",
+      "barwise/packages/core/CLAUDE.md",
+      "barwise/packages/vscode/CLAUDE.md",
     ]
-  ) assert.equal(classify([p]).docsOnly, false, p);
+  ) {
+    assert.ok(tracked.has(p), `${p} is not a tracked file`);
+    assert.equal(classify([p]).docsOnly, false, p);
+  }
   // Prose no test reads stays docs-only.
-  for (const p of ["barwise/docs/NORMA_VS_ORM_YAML.md", "barwise/packages/core/CLAUDE.md"]) {
+  for (const p of ["barwise/docs/NORMA_VS_ORM_YAML.md", "barwise/optimizer/CLAUDE.md"]) {
+    assert.ok(tracked.has(p), `${p} is not a tracked file`);
     assert.equal(classify([p]).docsOnly, true, p);
   }
 });
