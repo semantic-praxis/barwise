@@ -8,6 +8,9 @@
  */
 
 import { commandNameIn, createProgram } from "./cli.js";
+import { ignoreClosedOutputPipes } from "./closedPipe.js";
+
+ignoreClosedOutputPipes();
 
 // A CJS bundle has no top-level await, hence the promise chain.
 void createProgram(
