@@ -68,9 +68,8 @@ export class ImportTranscriptCommand {
     const existing = await readExistingTarget(outputUri);
     if (existing.kind === "unreadable") {
       vscode.window.showErrorMessage(
-        `${path.basename(outputUri.fsPath)} exists but is not a readable ORM model `
-          + `(${existing.reason}). It was left unchanged and nothing was extracted; `
-          + "move the file aside or fix it, then import again.",
+        `${path.basename(outputUri.fsPath)} ${existing.reason}, so it was left unchanged `
+          + "and nothing was extracted. Save, fix or move the file, then import again.",
       );
       return;
     }
@@ -122,33 +121,47 @@ export class ImportTranscriptCommand {
     const finalModel = existing.kind === "model"
       ? await this.mergeIntoExisting(existing.model, result.model)
       : result.model;
-    // Nothing to write: no change, every change rejected, or cancelled.
-    if (!finalModel) return;
+    if (finalModel === undefined) return; // Cancelled, or the merge failed.
 
-    // Step 6: Serialize and annotate, then write -- but only over the file
-    // the merge was computed from. The extraction and the review can take
-    // minutes, and a target created or edited meanwhile would otherwise be
-    // replaced by a draft or a merge that never saw it.
-    const rawYaml = serializer.serialize(finalModel);
-    const annotated = annotateOrmYaml(rawYaml, result);
-    if (!sameTarget(existing, await readExistingTarget(outputUri))) {
-      vscode.window.showErrorMessage(
-        `${path.basename(outputUri.fsPath)} changed while the transcript was being imported. `
-          + "It was left unchanged and the draft was not written; import again.",
+    // Steps 6 and 7 run only when there is something to write. When the
+    // merge left the model as it was, the summary and the log still report
+    // what the extraction found, as the CLI does.
+    let todoCount = 0;
+    let noteCount = 0;
+    if (finalModel !== NOTHING_TO_WRITE) {
+      // Step 6: Serialize and annotate, then write over the file the merge
+      // was computed from and no other. The extraction and the review can
+      // take minutes, and a target created or edited meanwhile would be
+      // replaced by a draft or a merge that never saw it. The re-read
+      // narrows that window to the one await before the write; it does
+      // not close it.
+      const rawYaml = serializer.serialize(finalModel);
+      const annotated = annotateOrmYaml(rawYaml, result);
+      const current = await readExistingTarget(outputUri);
+      if (!sameTarget(existing, current)) {
+        const name = path.basename(outputUri.fsPath);
+        vscode.window.showErrorMessage(
+          current.kind === "unreadable"
+            ? `${name} ${current.reason}, so it was left unchanged and the draft was not written; import again.`
+            : `${name} changed while the transcript was being imported. `
+              + "It was left unchanged and the draft was not written; import again.",
+        );
+        return;
+      }
+      await vscode.workspace.fs.writeFile(
+        outputUri,
+        Buffer.from(annotated.yaml, "utf-8"),
       );
-      return;
-    }
-    await vscode.workspace.fs.writeFile(
-      outputUri,
-      Buffer.from(annotated.yaml, "utf-8"),
-    );
+      todoCount = annotated.todoCount;
+      noteCount = annotated.noteCount;
 
-    // Step 7: Open the generated file.
-    const doc = await vscode.workspace.openTextDocument(outputUri);
-    await vscode.window.showTextDocument(doc);
+      // Step 7: Open the generated file.
+      const doc = await vscode.workspace.openTextDocument(outputUri);
+      await vscode.window.showTextDocument(doc);
+    }
 
     // Step 8: Report results.
-    const summary = buildSummary(result, annotated.todoCount, annotated.noteCount);
+    const summary = buildSummary(result, todoCount, noteCount);
     vscode.window.showInformationMessage(summary);
 
     // Step 9: Log to output channel.
@@ -221,23 +234,23 @@ export class ImportTranscriptCommand {
 
   /**
    * Diff the existing model against the incoming one and present a
-   * fact-by-fact review. Returns the merged model to write, or undefined
-   * when there is nothing to write: no change, every change rejected, a
-   * failed merge, or a cancel. The unchanged cases used to return the
-   * existing model, which was then re-serialized over the user's file,
-   * dropping its comments and adding the draft's annotations; the CLI
-   * already skips that write.
+   * fact-by-fact review. Returns the merged model to write;
+   * NOTHING_TO_WRITE when there was no change or every change was
+   * rejected; or undefined on a cancel or a failed merge. The unchanged
+   * cases used to return the existing model, which was then
+   * re-serialized over the user's file, dropping its comments and adding
+   * the draft's annotations; the CLI already skips that write.
    */
   private async mergeIntoExisting(
     existingModel: OrmModel,
     incomingModel: OrmModel,
-  ): Promise<OrmModel | undefined> {
+  ): Promise<OrmModel | typeof NOTHING_TO_WRITE | undefined> {
     const diff = diffModels(existingModel, incomingModel, MERGE_DIFF_OPTIONS);
     if (!diff.hasChanges) {
       vscode.window.showInformationMessage(
         "No changes detected -- existing model is up to date.",
       );
-      return undefined;
+      return NOTHING_TO_WRITE;
     }
 
     // Filter to only the deltas that represent actual changes.
@@ -257,7 +270,7 @@ export class ImportTranscriptCommand {
         vscode.window.showInformationMessage(
           "All changes rejected -- keeping existing model.",
         );
-        return undefined;
+        return NOTHING_TO_WRITE;
       }
 
       const result = mergeAndValidate(
@@ -393,20 +406,32 @@ export class ImportTranscriptCommand {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** What sits where the draft will be written. */
+/** The merge left the existing model as it was. */
+const NOTHING_TO_WRITE = Symbol("nothing to write");
+
+/**
+ * What sits where the draft will be written. An unreadable target's
+ * reason is a predicate on the file's name: "<name> <reason>".
+ */
 type ExistingTarget =
   | { readonly kind: "absent"; }
   | { readonly kind: "model"; readonly model: OrmModel; readonly text: string; }
   | { readonly kind: "unreadable"; readonly reason: string; };
 
 /**
- * Read the import's target. Only a missing file counts as absent: any
- * other read failure (a directory, a permission error) and any file that
- * does not deserialize is unreadable, because the import would otherwise
- * write over something it never looked at. Before barwise-akb a failed
- * read of either kind was treated as a fresh import.
+ * Read the import's target. Only a missing or empty file counts as absent:
+ * any other read failure (a directory, a permission error), a file that
+ * does not deserialize, and a file with unsaved edits in an editor are
+ * unreadable, because the import would otherwise write over something it
+ * never looked at. Before barwise-akb a failed read of either kind was
+ * treated as a fresh import.
  */
 export async function readExistingTarget(uri: vscode.Uri): Promise<ExistingTarget> {
+  // The merge reads the disk; a dirty buffer's edits would be left out of
+  // it and then conflict with the file written under them.
+  if (vscode.workspace.textDocuments.some((d) => d.uri.fsPath === uri.fsPath && d.isDirty)) {
+    return { kind: "unreadable", reason: "has unsaved changes in an editor" };
+  }
   let bytes: Uint8Array;
   try {
     bytes = await vscode.workspace.fs.readFile(uri);
@@ -414,13 +439,16 @@ export async function readExistingTarget(uri: vscode.Uri): Promise<ExistingTarge
     // vscode.FileSystemError.FileNotFound carries this code; checked by
     // value so the test's vscode mock need not reproduce the class.
     if ((err as { code?: unknown; }).code === "FileNotFound") return { kind: "absent" };
-    return { kind: "unreadable", reason: errorText(err) };
+    return { kind: "unreadable", reason: `could not be read (${errorText(err)})` };
   }
   const text = Buffer.from(bytes).toString("utf-8");
+  // An empty file holds nothing to protect; one made to choose the
+  // location is a fresh import.
+  if (text.trim() === "") return { kind: "absent" };
   try {
     return { kind: "model", model: serializer.deserialize(text), text };
   } catch (err) {
-    return { kind: "unreadable", reason: errorText(err) };
+    return { kind: "unreadable", reason: `is not a readable ORM model (${errorText(err)})` };
   }
 }
 

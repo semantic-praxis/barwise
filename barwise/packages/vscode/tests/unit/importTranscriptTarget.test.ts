@@ -10,7 +10,9 @@
  *   write);
  * - once the target is read before the model call, a target created or
  *   edited during the extraction would be replaced by a write computed
- *   without it, so the write checks the file is still the one it read.
+ *   without it, so the write checks the file is still the one it read;
+ * - an editor's unsaved edits to the target are not on disk, so the merge
+ *   would leave them out; the import stops instead.
  *
  * `vscode` and the extraction are mocked here.
  */
@@ -31,6 +33,9 @@ const state = vi.hoisted(() => ({
   extracted: "",
   duringExtraction: undefined as (() => void) | undefined,
   rejectAll: false,
+  ambiguities: [] as { description: string; source_references: never[]; }[],
+  dirty: [] as string[],
+  logged: [] as string[],
 }));
 
 vi.mock("vscode", () => ({
@@ -49,7 +54,10 @@ vi.mock("vscode", () => ({
     showQuickPick: async (items: { picked?: boolean; }[]) =>
       state.rejectAll ? [] : items.filter((i) => i.picked),
     showTextDocument: async () => undefined,
-    createOutputChannel: () => ({ appendLine: () => undefined, show: () => undefined }),
+    createOutputChannel: () => ({
+      appendLine: (line: string) => state.logged.push(line),
+      show: () => undefined,
+    }),
   },
   workspace: {
     fs: {
@@ -71,6 +79,9 @@ vi.mock("vscode", () => ({
       return { get: () => undefined };
     },
     findFiles: async () => [],
+    get textDocuments() {
+      return state.dirty.map((fsPath) => ({ uri: { fsPath }, isDirty: true }));
+    },
     openTextDocument: async () => ({}),
   },
   lm: { selectChatModels: async () => state.copilotModels },
@@ -90,7 +101,7 @@ vi.mock("@barwise/llm", async (importOriginal) => ({
       subtypeProvenance: [],
       constraintProvenance: [],
       objectificationProvenance: [],
-      ambiguities: [],
+      ambiguities: state.ambiguities,
       warnings: [],
     };
   },
@@ -128,6 +139,9 @@ beforeEach(() => {
   state.extracted = modelYaml("Person");
   state.duringExtraction = undefined;
   state.rejectAll = false;
+  state.ambiguities = [];
+  state.dirty = [];
+  state.logged.length = 0;
   state.files.set(TRANSCRIPT, "Every person has a person id.\n");
 });
 
@@ -139,7 +153,7 @@ describe("a target the import cannot read", () => {
     expect(state.configRead).toBe(0);
     expect([...state.written.keys()]).toEqual([]);
     expect(state.errors).toHaveLength(1);
-    expect(state.errors[0]).toContain("interview.orm.yaml exists but is not a readable ORM model");
+    expect(state.errors[0]).toContain("interview.orm.yaml is not a readable ORM model");
     expect(state.errors[0]).toContain("left unchanged and nothing was extracted");
   });
 
@@ -149,12 +163,30 @@ describe("a target the import cannot read", () => {
 
     expect(state.configRead).toBe(0);
     expect([...state.written.keys()]).toEqual([]);
-    expect(state.errors[0]).toContain("(is a directory)");
+    expect(state.errors[0]).toContain("could not be read (is a directory)");
+  });
+
+  it("stops when the target has unsaved changes in an editor", async () => {
+    state.files.set(TARGET, modelYaml("Person"));
+    state.dirty = [TARGET];
+    await run();
+
+    expect(state.configRead).toBe(0);
+    expect([...state.written.keys()]).toEqual([]);
+    expect(state.errors[0]).toContain("interview.orm.yaml has unsaved changes in an editor");
   });
 });
 
 describe("a target the import can read", () => {
   it("writes the draft when there is no target", async () => {
+    await run();
+
+    expect(state.errors).toEqual([]);
+    expect(state.written.get(TARGET)).toContain("name: Person");
+  });
+
+  it("writes the draft over an empty target", async () => {
+    state.files.set(TARGET, "\n");
     await run();
 
     expect(state.errors).toEqual([]);
@@ -177,6 +209,16 @@ describe("a target the import can read", () => {
 
     expect(state.infos).toContain("No changes detected -- existing model is up to date.");
     expect([...state.written.keys()]).toEqual([]);
+  });
+
+  it("still reports what the extraction found when there is nothing to write", async () => {
+    state.files.set(TARGET, modelYaml("Person"));
+    state.ambiguities = [{ description: "Is a person id ever reused?", source_references: [] }];
+    await run();
+
+    expect([...state.written.keys()]).toEqual([]);
+    expect(state.infos.some((m) => m.startsWith("Extracted"))).toBe(true);
+    expect(state.logged).toContain("  - Is a person id ever reused?");
   });
 
   it("leaves the target unwritten when the user rejects every change", async () => {
@@ -208,6 +250,17 @@ describe("a target the import can read", () => {
     expect([...state.written.keys()]).toEqual([]);
     expect(state.errors[0]).toContain("changed while the transcript was being imported");
   });
+
+  it("names the reason when the target cannot be read at the write", async () => {
+    state.duringExtraction = () =>
+      state.readErrors.set(TARGET, { code: "NoPermissions", message: "permission denied" });
+    await run();
+
+    expect([...state.written.keys()]).toEqual([]);
+    expect(state.errors).toEqual([
+      expect.stringContaining("interview.orm.yaml could not be read (permission denied)"),
+    ]);
+  });
 });
 
 describe("readExistingTarget", () => {
@@ -229,7 +282,7 @@ describe("readExistingTarget", () => {
     state.files.set(TARGET, modelYaml("Person"));
     expect(await readExistingTarget({ fsPath: TARGET } as never)).toEqual({
       kind: "unreadable",
-      reason: "bad document",
+      reason: "is not a readable ORM model (bad document)",
     });
   });
 });
