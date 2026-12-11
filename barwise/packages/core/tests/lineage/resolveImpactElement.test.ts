@@ -88,6 +88,22 @@ describe("resolveImpactElement (barwise-5m9)", () => {
     expect(resolveImpactElement(shop(), "Gone")).toEqual({ found: "nothing" });
   });
 
+  it("does not count an id only another model's export recorded", () => {
+    const manifest = recording("Gone");
+    const exp = { ...manifest.exports[0]!, sourceModel: "other.orm.yaml" };
+    const scope = { sourceModel: "shop.orm.yaml", modelsBeside: ["other.orm.yaml"] };
+    expect(resolveImpactElement(shop(), "Gone", { ...manifest, exports: [exp] }, scope)).toEqual({
+      found: "nothing",
+    });
+    // A model whose file is gone is likely this one before a rename, so it counts.
+    expect(
+      resolveImpactElement(shop(), "Gone", { ...manifest, exports: [exp] }, {
+        sourceModel: "shop.orm.yaml",
+        modelsBeside: [],
+      }),
+    ).toEqual({ found: "id", id: "Gone" });
+  });
+
   it("reads an id the 3.x file stated as an id", () => {
     const m = shop();
     m.recordPriorIds(new Map([["Order_Line", "ot-7"]]));

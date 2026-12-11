@@ -69,9 +69,12 @@ export function executeImpactAnalysis(
   // is refused: impact by it would report no artifacts, which reads as
   // "nothing depends on it" (barwise-5m9). Without the model it cannot be
   // checked, and is read as an id.
+  const scope = location
+    ? { sourceModel: location.sourceModel, modelsBeside: modelsBeside(dir) }
+    : undefined;
   const resolved = model === undefined
     ? undefined
-    : resolveImpactElement(model, elementId, manifest);
+    : resolveImpactElement(model, elementId, manifest, scope);
   if (resolved?.found === "nothing") {
     throw new Error(`No element in the model has the id or name "${elementId}".`);
   }
@@ -84,7 +87,7 @@ export function executeImpactAnalysis(
   const report = analyzeImpact(
     manifest,
     resolved?.id ?? elementId,
-    location ? { sourceModel: location.sourceModel, modelsBeside: modelsBeside(dir) } : undefined,
+    scope,
     model,
   );
 

@@ -138,9 +138,10 @@ export function registerLineageCommand(program: Command): void {
           // element is refused: impact by it would report no artifacts,
           // which reads as "nothing depends on it" (barwise-5m9). Without
           // the model it cannot be checked, and is read as an id.
+          const scope = { sourceModel, modelsBeside: modelsBeside(dir) };
           const resolved = model === undefined
             ? undefined
-            : resolveImpactElement(model, opts.element, manifest);
+            : resolveImpactElement(model, opts.element, manifest, scope);
           if (resolved?.found === "nothing") {
             process.stderr.write(
               `Error: no element in ${source} has the id or name "${opts.element}".\n`,
@@ -159,7 +160,7 @@ export function registerLineageCommand(program: Command): void {
           const report = analyzeImpact(
             manifest,
             resolved?.id ?? opts.element,
-            { sourceModel, modelsBeside: modelsBeside(dir) },
+            scope,
             model,
           );
 
