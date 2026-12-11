@@ -122,11 +122,22 @@ export class ImportTranscriptCommand {
     const finalModel = existing.kind === "model"
       ? await this.mergeIntoExisting(existing.model, result.model)
       : result.model;
-    if (!finalModel) return; // User cancelled during review.
+    // Nothing to write: no change, every change rejected, or cancelled.
+    if (!finalModel) return;
 
-    // Step 6: Serialize and annotate.
+    // Step 6: Serialize and annotate, then write -- but only over the file
+    // the merge was computed from. The extraction and the review can take
+    // minutes, and a target created or edited meanwhile would otherwise be
+    // replaced by a draft or a merge that never saw it.
     const rawYaml = serializer.serialize(finalModel);
     const annotated = annotateOrmYaml(rawYaml, result);
+    if (!sameTarget(existing, await readExistingTarget(outputUri))) {
+      vscode.window.showErrorMessage(
+        `${path.basename(outputUri.fsPath)} changed while the transcript was being imported. `
+          + "It was left unchanged and the draft was not written; import again.",
+      );
+      return;
+    }
     await vscode.workspace.fs.writeFile(
       outputUri,
       Buffer.from(annotated.yaml, "utf-8"),
@@ -210,8 +221,12 @@ export class ImportTranscriptCommand {
 
   /**
    * Diff the existing model against the incoming one and present a
-   * fact-by-fact review. Returns the final merged model, or undefined if
-   * the user cancels.
+   * fact-by-fact review. Returns the merged model to write, or undefined
+   * when there is nothing to write: no change, every change rejected, a
+   * failed merge, or a cancel. The unchanged cases used to return the
+   * existing model, which was then re-serialized over the user's file,
+   * dropping its comments and adding the draft's annotations; the CLI
+   * already skips that write.
    */
   private async mergeIntoExisting(
     existingModel: OrmModel,
@@ -222,7 +237,7 @@ export class ImportTranscriptCommand {
       vscode.window.showInformationMessage(
         "No changes detected -- existing model is up to date.",
       );
-      return existingModel;
+      return undefined;
     }
 
     // Filter to only the deltas that represent actual changes.
@@ -242,7 +257,7 @@ export class ImportTranscriptCommand {
         vscode.window.showInformationMessage(
           "All changes rejected -- keeping existing model.",
         );
-        return existingModel;
+        return undefined;
       }
 
       const result = mergeAndValidate(
@@ -381,7 +396,7 @@ export class ImportTranscriptCommand {
 /** What sits where the draft will be written. */
 type ExistingTarget =
   | { readonly kind: "absent"; }
-  | { readonly kind: "model"; readonly model: OrmModel; }
+  | { readonly kind: "model"; readonly model: OrmModel; readonly text: string; }
   | { readonly kind: "unreadable"; readonly reason: string; };
 
 /**
@@ -399,13 +414,24 @@ export async function readExistingTarget(uri: vscode.Uri): Promise<ExistingTarge
     // vscode.FileSystemError.FileNotFound carries this code; checked by
     // value so the test's vscode mock need not reproduce the class.
     if ((err as { code?: unknown; }).code === "FileNotFound") return { kind: "absent" };
-    return { kind: "unreadable", reason: (err as Error).message };
+    return { kind: "unreadable", reason: errorText(err) };
   }
+  const text = Buffer.from(bytes).toString("utf-8");
   try {
-    return { kind: "model", model: serializer.deserialize(Buffer.from(bytes).toString("utf-8")) };
+    return { kind: "model", model: serializer.deserialize(text), text };
   } catch (err) {
-    return { kind: "unreadable", reason: (err as Error).message };
+    return { kind: "unreadable", reason: errorText(err) };
   }
+}
+
+/** Whether two reads of the target saw the same file, byte for byte. */
+function sameTarget(before: ExistingTarget, after: ExistingTarget): boolean {
+  if (before.kind === "model" && after.kind === "model") return before.text === after.text;
+  return before.kind === "absent" && after.kind === "absent";
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 function breakingIcon(level: BreakingLevel): string {

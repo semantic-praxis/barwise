@@ -1,14 +1,20 @@
 /**
  * The palette's transcript import writes its draft to `<name>.orm.yaml`
- * beside the transcript, merging into a model already there. A file there
- * that does not read as a model used to be treated as a fresh import, so
- * the bare draft replaced it with no message (barwise-akb). The import now
- * reads the target before any model call and stops on a file it cannot
- * read, leaving it unchanged; the CLI refuses the same case (barwise-v01).
+ * beside the transcript, merging into a model already there. Three ways
+ * it used to write over a file it should have left alone (barwise-akb):
  *
- * `vscode` is mocked here; the mock covers only what the command reaches
- * before and at model selection.
+ * - a target that did not read as a model was treated as a fresh import,
+ *   and the bare draft replaced it with no message;
+ * - a merge that changed nothing still re-serialized the target, dropping
+ *   its comments and adding the draft's annotations (the CLI skips that
+ *   write);
+ * - once the target is read before the model call, a target created or
+ *   edited during the extraction would be replaced by a write computed
+ *   without it, so the write checks the file is still the one it read.
+ *
+ * `vscode` and the extraction are mocked here.
  */
+import { OrmYamlSerializer } from "@barwise/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const TRANSCRIPT = "/work/interview.md";
@@ -17,9 +23,14 @@ const TARGET = "/work/interview.orm.yaml";
 const state = vi.hoisted(() => ({
   files: new Map<string, string>(),
   readErrors: new Map<string, { code: string; message: string; }>(),
-  written: [] as string[],
+  written: new Map<string, string>(),
   errors: [] as string[],
+  infos: [] as string[],
   configRead: 0,
+  copilotModels: [] as { family: string; }[],
+  extracted: "",
+  duringExtraction: undefined as (() => void) | undefined,
+  rejectAll: false,
 }));
 
 vi.mock("vscode", () => ({
@@ -29,7 +40,16 @@ vi.mock("vscode", () => ({
       state.errors.push(message);
     },
     showWarningMessage: async () => undefined,
-    showInformationMessage: async () => undefined,
+    showInformationMessage: async (message: string) => {
+      state.infos.push(message);
+    },
+    showInputBox: async (options: { value: string; }) => options.value,
+    withProgress: async (_options: unknown, task: () => Promise<unknown>) => task(),
+    // Accept the pre-selected changes, as a user pressing Enter would.
+    showQuickPick: async (items: { picked?: boolean; }[]) =>
+      state.rejectAll ? [] : items.filter((i) => i.picked),
+    showTextDocument: async () => undefined,
+    createOutputChannel: () => ({ appendLine: () => undefined, show: () => undefined }),
   },
   workspace: {
     fs: {
@@ -42,8 +62,8 @@ vi.mock("vscode", () => ({
         }
         return Buffer.from(text, "utf-8");
       },
-      writeFile: async (uri: { fsPath: string; }) => {
-        state.written.push(uri.fsPath);
+      writeFile: async (uri: { fsPath: string; }, bytes: Uint8Array) => {
+        state.written.set(uri.fsPath, Buffer.from(bytes).toString("utf-8"));
       },
     },
     getConfiguration: () => {
@@ -51,25 +71,47 @@ vi.mock("vscode", () => ({
       return { get: () => undefined };
     },
     findFiles: async () => [],
+    openTextDocument: async () => ({}),
   },
-  // No Copilot models: once the import passes the target check it stops at
-  // model selection, which is how a test sees that it got that far.
-  lm: { selectChatModels: async () => [] },
+  lm: { selectChatModels: async () => state.copilotModels },
+  ProgressLocation: { Notification: 15 },
+  QuickPickItemKind: { Separator: -1 },
   Uri: { file: (fsPath: string) => ({ fsPath }) },
+}));
+
+vi.mock("@barwise/llm", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  processTranscript: async () => {
+    state.duringExtraction?.();
+    return {
+      model: new OrmYamlSerializer().deserialize(state.extracted),
+      objectTypeProvenance: [],
+      factTypeProvenance: [],
+      subtypeProvenance: [],
+      constraintProvenance: [],
+      objectificationProvenance: [],
+      ambiguities: [],
+      warnings: [],
+    };
+  },
 }));
 
 const { ImportTranscriptCommand, readExistingTarget } = await import(
   "../../src/commands/ImportTranscriptCommand.js"
 );
 
-const model = [
-  'orm_version: "1.0"',
-  "model:",
-  "  name: Interview",
-  "  object_types:",
-  "    - { id: ot-person, name: Person, kind: entity, reference_mode: person_id }",
-  "",
-].join("\n");
+function modelYaml(...types: string[]): string {
+  return [
+    'orm_version: "1.0"',
+    "model:",
+    "  name: interview",
+    "  object_types:",
+    ...types.map((t) =>
+      `    - { id: ot-${t.toLowerCase()}, name: ${t}, kind: entity, reference_mode: ${t.toLowerCase()}_id }`
+    ),
+    "",
+  ].join("\n");
+}
 
 function run(): Promise<void> {
   return new ImportTranscriptCommand({} as never).execute();
@@ -78,19 +120,24 @@ function run(): Promise<void> {
 beforeEach(() => {
   state.files.clear();
   state.readErrors.clear();
-  state.written.length = 0;
+  state.written.clear();
   state.errors.length = 0;
+  state.infos.length = 0;
   state.configRead = 0;
+  state.copilotModels = [{ family: "test" }];
+  state.extracted = modelYaml("Person");
+  state.duringExtraction = undefined;
+  state.rejectAll = false;
   state.files.set(TRANSCRIPT, "Every person has a person id.\n");
 });
 
-describe("transcript import and the file it would write", () => {
+describe("a target the import cannot read", () => {
   it("stops before any model call when the target does not read as a model, and writes nothing", async () => {
     state.files.set(TARGET, "this: [is not, an ORM model\n");
     await run();
 
     expect(state.configRead).toBe(0);
-    expect(state.written).toEqual([]);
+    expect([...state.written.keys()]).toEqual([]);
     expect(state.errors).toHaveLength(1);
     expect(state.errors[0]).toContain("interview.orm.yaml exists but is not a readable ORM model");
     expect(state.errors[0]).toContain("left unchanged and nothing was extracted");
@@ -101,40 +148,88 @@ describe("transcript import and the file it would write", () => {
     await run();
 
     expect(state.configRead).toBe(0);
-    expect(state.written).toEqual([]);
+    expect([...state.written.keys()]).toEqual([]);
     expect(state.errors[0]).toContain("(is a directory)");
   });
+});
 
-  it("goes on to model selection when there is no target", async () => {
+describe("a target the import can read", () => {
+  it("writes the draft when there is no target", async () => {
     await run();
 
-    expect(state.configRead).toBe(1);
-    expect(state.written).toEqual([]);
+    expect(state.errors).toEqual([]);
+    expect(state.written.get(TARGET)).toContain("name: Person");
+  });
+
+  it("writes the merge when the extraction adds to the target", async () => {
+    state.files.set(TARGET, modelYaml("Person"));
+    state.extracted = modelYaml("Person", "Order");
+    await run();
+
+    expect(state.errors).toEqual([]);
+    expect(state.written.get(TARGET)).toContain("name: Order");
+  });
+
+  it("leaves the target unwritten when the extraction changes nothing", async () => {
+    const original = `# the analyst's own note\n${modelYaml("Person")}`;
+    state.files.set(TARGET, original);
+    await run();
+
+    expect(state.infos).toContain("No changes detected -- existing model is up to date.");
+    expect([...state.written.keys()]).toEqual([]);
+  });
+
+  it("leaves the target unwritten when the user rejects every change", async () => {
+    state.files.set(TARGET, modelYaml("Person"));
+    state.extracted = modelYaml("Person", "Order");
+    state.rejectAll = true;
+    await run();
+
+    expect(state.infos).toContain("All changes rejected -- keeping existing model.");
+    expect([...state.written.keys()]).toEqual([]);
+  });
+
+  it("does not write a draft over a target created during the extraction", async () => {
+    state.duringExtraction = () => state.files.set(TARGET, modelYaml("Invoice"));
+    await run();
+
+    expect([...state.written.keys()]).toEqual([]);
     expect(state.errors).toEqual([
-      expect.stringContaining("No Copilot language models available"),
+      expect.stringContaining("interview.orm.yaml changed while the transcript was being imported"),
     ]);
   });
 
-  it("goes on to model selection when the target reads as a model", async () => {
-    state.files.set(TARGET, model);
+  it("does not write a merge over a target edited during the extraction", async () => {
+    state.files.set(TARGET, modelYaml("Person"));
+    state.extracted = modelYaml("Person", "Order");
+    state.duringExtraction = () => state.files.set(TARGET, modelYaml("Person", "Invoice"));
     await run();
 
-    expect(state.configRead).toBe(1);
-    expect(state.errors).toEqual([
-      expect.stringContaining("No Copilot language models available"),
-    ]);
+    expect([...state.written.keys()]).toEqual([]);
+    expect(state.errors[0]).toContain("changed while the transcript was being imported");
   });
 });
 
 describe("readExistingTarget", () => {
   it("reads a model, and calls only a missing file absent", async () => {
-    state.files.set(TARGET, model);
+    state.files.set(TARGET, modelYaml("Person"));
     const read = await readExistingTarget({ fsPath: TARGET } as never);
     expect(read.kind).toBe("model");
-    if (read.kind === "model") expect(read.model.name).toBe("Interview");
+    if (read.kind === "model") expect(read.model.name).toBe("interview");
 
     expect(await readExistingTarget({ fsPath: "/work/none.orm.yaml" } as never)).toEqual({
       kind: "absent",
+    });
+  });
+
+  it("gives a readable reason when the failure is not an Error", async () => {
+    vi.spyOn(OrmYamlSerializer.prototype, "deserialize").mockImplementationOnce(() => {
+      throw "bad document";
+    });
+    state.files.set(TARGET, modelYaml("Person"));
+    expect(await readExistingTarget({ fsPath: TARGET } as never)).toEqual({
+      kind: "unreadable",
+      reason: "bad document",
     });
   });
 });
