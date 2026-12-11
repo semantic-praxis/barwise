@@ -85,7 +85,7 @@ export class OrmYamlSerializer {
    * The output includes the orm_version header and conforms to
    * the orm-model.schema.json schema.
    *
-   * A model the 4.0 reader would refuse is refused here, with a
+   * A model whose document the 4.0 decoders refuse is refused here, with a
    * `SerializationError` naming every problem, rather than written as a
    * file barwise cannot open (barwise-942). The model's own constructors
    * admit some values the file format does not -- a frequency `min` of 0
