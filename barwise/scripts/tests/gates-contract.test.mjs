@@ -1143,6 +1143,130 @@ test("mutate refuses an anchor that is absent or ambiguous, writing nothing", ()
   }
 });
 
+// --occurrence N (barwise-1049): every multi-line `refuse(` opens with the
+// same line, so a sweep can only reach most refusal sites by index.
+/**
+ * Three identical anchors; the checker exits 0 while the SECOND line still
+ * says GOOD, and appends what it saw to seen.txt, so a test can tell which
+ * occurrence the mutation changed.
+ */
+function occurrenceRepo() {
+  const dir = mutateRepo({ subject: "a = GOOD\nb = GOOD\nc = GOOD\n" });
+  writeFileSync(
+    join(dir, "check.mjs"),
+    `import { appendFileSync, readFileSync } from "node:fs";\n`
+      + `const text = readFileSync("subject.txt", "utf8");\n`
+      + `appendFileSync("seen.txt", JSON.stringify(text) + "\\n");\n`
+      + `process.exit(text.includes("b = GOOD") ? 0 : 1);\n`,
+  );
+  return dir;
+}
+
+function occurrenceRun(dir, ...extra) {
+  return mutate(dir, [
+    "--file",
+    "subject.txt",
+    "--old",
+    "GOOD",
+    "--new",
+    "BAD",
+    ...extra,
+    "--",
+    process.execPath,
+    "check.mjs",
+  ]);
+}
+
+/** The subject text the checker saw on its last run. */
+function lastSeen(dir) {
+  return JSON.parse(readFileSync(join(dir, "seen.txt"), "utf8").trim().split("\n").at(-1));
+}
+
+test("mutate --occurrence changes only the Nth occurrence of the anchor", () => {
+  const dir = occurrenceRepo();
+  try {
+    const second = occurrenceRun(dir, "--count", "3", "--occurrence", "2");
+    assert.equal(second.status, 0, `expected CAUGHT:\n${second.stdout}${second.stderr}`);
+    assert.equal(lastSeen(dir), "a = GOOD\nb = BAD\nc = GOOD\n");
+
+    // The first occurrence is not the one the checker reads, so it is missed;
+    // that it changed the first and only the first is the point.
+    const first = occurrenceRun(dir, "--count", "3", "--occurrence", "1");
+    assert.equal(first.status, 1, `expected UNCAUGHT:\n${first.stdout}${first.stderr}`);
+    assert.equal(lastSeen(dir), "a = BAD\nb = GOOD\nc = GOOD\n");
+
+    const third = occurrenceRun(dir, "--count", "3", "--occurrence", "3");
+    assert.equal(third.status, 1, third.stdout + third.stderr);
+    assert.equal(lastSeen(dir), "a = GOOD\nb = GOOD\nc = BAD\n");
+
+    assert.equal(readFileSync(join(dir, "subject.txt"), "utf8"), "a = GOOD\nb = GOOD\nc = GOOD\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mutate --occurrence still asserts the total, and refuses an index outside it", () => {
+  const dir = occurrenceRepo();
+  try {
+    // A file that gained or lost an identical line moves every later index,
+    // so the total is checked with --occurrence exactly as without it.
+    const total = occurrenceRun(dir, "--count", "2", "--occurrence", "2");
+    assert.equal(total.status, 2, total.stdout + total.stderr);
+    assert.match(total.stderr, /occurs 3 time\(s\)/);
+
+    const beyond = occurrenceRun(dir, "--count", "3", "--occurrence", "4");
+    assert.equal(beyond.status, 2, beyond.stdout + beyond.stderr);
+    assert.match(beyond.stderr, /--occurrence 4 is beyond --count 3/);
+
+    for (const bad of ["0", "-1", "1.5", "x"]) {
+      const r = occurrenceRun(dir, "--count", "3", "--occurrence", bad);
+      assert.equal(r.status, 2, `--occurrence ${bad} is refused`);
+      assert.match(r.stderr, /--occurrence must be a positive integer/);
+    }
+    // None of the refusals ran the checker or wrote the subject.
+    assert.throws(() => readFileSync(join(dir, "seen.txt"), "utf8"), /ENOENT/);
+    assert.equal(readFileSync(join(dir, "subject.txt"), "utf8"), "a = GOOD\nb = GOOD\nc = GOOD\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mutate refuses an option it does not know, so a misspelt --occurrence is not ignored", () => {
+  const dir = occurrenceRepo();
+  try {
+    // Read and ignored, the misspelling made this replace all three anchors.
+    const r = occurrenceRun(dir, "--count", "3", "--occurence", "2");
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, /unknown option --occurence/);
+    assert.throws(() => readFileSync(join(dir, "seen.txt"), "utf8"), /ENOENT/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mutate --occurrence 1 on a unique anchor behaves as without it", () => {
+  const dir = mutateRepo({ subject: "value = GOOD\n" });
+  try {
+    const r = mutate(dir, [
+      "--file",
+      "subject.txt",
+      "--old",
+      "GOOD",
+      "--new",
+      "BAD",
+      "--occurrence",
+      "1",
+      "--",
+      process.execPath,
+      "check.mjs",
+    ]);
+    assert.equal(r.status, 0, `expected CAUGHT:\n${r.stdout}${r.stderr}`);
+    assert.equal(readFileSync(join(dir, "subject.txt"), "utf8"), "value = GOOD\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("mutate refuses a no-op replacement", () => {
   const dir = mutateRepo({ subject: "value = GOOD\n" });
   try {

@@ -1,6 +1,6 @@
 # Every refusal in the gate scripts is mutation-tested, not only the ones someone picks
 
-Status: Draft
+Status: Implemented -- WS1
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-1049
@@ -214,3 +214,29 @@ covered by its tests.
   `mutation-ratchet.spec.md`, covers package source).
 - Fixing the survivors the first sweep finds; each gets a baseline row
   and its own issue.
+
+## Implementation notes
+
+### WS1 (`mutate.mjs --occurrence`)
+
+- The four tests in `gates-contract.test.mjs` were run against the
+  unchanged `mutate.mjs` first: three failed (the Nth-occurrence test,
+  the index refusals, and the unknown-option refusal), and the fourth,
+  `--occurrence 1` on an anchor that occurs once, passed by design as
+  the no-regression control.
+- Writing the first test found a second hazard the issue did not name:
+  `parseArgs` read any `--name value` pair and ignored names it did not
+  know, so a misspelled `--occurence 4` ran the whole-file replacement
+  and reported on a different mutant than the one asked for. Unknown
+  options are now refused, with exit 2.
+- Acceptance: `pr-risk.mjs`'s git-diff refusal is the fourth of five
+  occurrences of `"\n    refuse(\n"`. Neutralizing only that one
+  (`--count 5 --occurrence 4`, to `[].push(`) against
+  `gates-review.test.mjs` and `review-workflows.test.mjs` reported
+  CAUGHT, by "pr-risk REFUSES a base ref git cannot resolve, from
+  inside a repository", in 1 minute 26 seconds.
+- Mutation of the new code, against the occurrence tests: the slice
+  index off by one, the beyond-`--count` check removed, the lower bound
+  relaxed to 0, the unknown-option refusal removed, and the
+  `occurrence === null` branch forced, were each CAUGHT. A comment-only
+  control was UNCAUGHT, as it should be.

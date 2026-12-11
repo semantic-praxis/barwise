@@ -34,8 +34,16 @@
  *
  * Usage:
  *   node scripts/mutate.mjs --file <path> --old <text> --new <text>
- *                           [--count N] [--expect-exit N] [--backup-dir <path>]
- *                           -- <command> [args...]
+ *                           [--count N] [--occurrence N] [--expect-exit N]
+ *                           [--backup-dir <path>] -- <command> [args...]
+ *
+ * --count N asserts the anchor occurs exactly N times, and replaces all of
+ * them. --occurrence N replaces only the Nth (from 1); the total is still
+ * asserted against --count, so a file that gained or lost an identical line
+ * -- which moves every later index -- is refused rather than mutated at the
+ * wrong place. It exists because every multi-line `refuse(` call opens with
+ * the same line, so most refusal sites have no unique anchor (barwise-1049,
+ * docs/specs/script-refusal-sweep.spec.md).
  *
  * --expect-exit N makes CAUGHT mean the command exited exactly N with the
  * mutation applied. Without it any non-zero exit is a catch, which is
@@ -89,6 +97,8 @@ function sha256(text) {
  * Split argv at the first bare `--`. Everything after it is the command,
  * verbatim -- no shell, so a quoted argument stays one argument.
  */
+const FLAGS = ["file", "old", "new", "count", "occurrence", "expect-exit", "backup-dir"];
+
 function parseArgs(argv) {
   const flags = {};
   let command = null;
@@ -100,6 +110,10 @@ function parseArgs(argv) {
     }
     if (!arg.startsWith("--")) refuse(`unexpected positional argument "${arg}"`);
     const name = arg.slice(2);
+    // An unknown flag used to be read and ignored, so a misspelt
+    // `--occurence 2` with `--count 3` replaced all three anchors and
+    // reported on a mutation nobody asked for.
+    if (!FLAGS.includes(name)) refuse(`unknown option --${name}`);
     const value = argv[i + 1];
     if (value === undefined || value === "--") refuse(`--${name} needs a value`);
     flags[name] = value;
@@ -120,6 +134,15 @@ if (!command || command.length === 0) {
 const expected = flags.count === undefined ? 1 : Number(flags.count);
 if (!Number.isInteger(expected) || expected < 1) {
   refuse(`--count must be a positive integer, got "${flags.count}"`);
+}
+
+const occurrenceRaw = flags.occurrence;
+const occurrence = occurrenceRaw === undefined ? null : Number(occurrenceRaw);
+if (occurrenceRaw !== undefined && !(/^\d+$/.test(occurrenceRaw) && occurrence >= 1)) {
+  refuse(`--occurrence must be a positive integer, got "${occurrenceRaw}"`);
+}
+if (occurrence !== null && occurrence > expected) {
+  refuse(`--occurrence ${occurrence} is beyond --count ${expected}`);
 }
 
 const expectRaw = flags["expect-exit"];
@@ -152,7 +175,11 @@ if (flags.new === flags.old) {
   refuse("--new is identical to --old; a no-op mutation proves nothing");
 }
 
-const mutated = original.split(flags.old).join(flags.new);
+const parts = original.split(flags.old);
+const mutated = occurrence === null
+  ? parts.join(flags.new)
+  : parts.slice(0, occurrence).join(flags.old) + flags.new
+    + parts.slice(occurrence).join(flags.old);
 if (mutated === original) {
   refuse("the replacement leaves the file byte-identical; nothing to run");
 }
