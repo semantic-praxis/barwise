@@ -41,9 +41,11 @@ export function registerExportModelTool(server: McpServer): void {
     {
       title: "Export ORM Model",
       description: "Export an ORM 2 model to a specified format (ddl, openapi, etc.). "
-        + "Supports validation, annotations, and format-specific options. Large "
-        + "artifacts are written to a file and the tool returns the file path plus "
-        + "a preview; pass outputPath to choose the destination. Given a "
+        + "Supports validation, annotations, and format-specific options. Pass "
+        + "outputPath to write the artifact there and record it in the lineage "
+        + "manifest beside the model; a large artifact is always written to a file "
+        + "(the cache, without outputPath) and the tool returns its path plus a "
+        + "preview. Given a "
         + ".orm-project.yaml manifest, pass `domain` to choose which domain to "
         + "export (a single call produces one artifact).",
       inputSchema: {
@@ -66,8 +68,8 @@ export function registerExportModelTool(server: McpServer): void {
           .string()
           .optional()
           .describe(
-            "Optional destination file for the exported artifact. When the "
-              + "artifact is large it is always written to a file; this chooses where.",
+            "Optional destination file for the exported artifact, written whatever "
+              + "its size and recorded in the lineage manifest beside a model file.",
           ),
         options: z
           .object({

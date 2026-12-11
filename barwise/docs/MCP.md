@@ -669,14 +669,15 @@ dbt).
 | `source`     | string \| object | yes      | File path to `.orm.yaml`, `.orm-project.yaml`, or inline YAML; or a `{ path, content }` object (e.g. an unsaved buffer)                                                                                                                   |
 | `format`     | string           | yes      | Export format name (e.g. `"ddl"`, `"openapi"`)                                                                                                                                                                                            |
 | `domain`     | string           | no       | For a project source, the one domain context to export                                                                                                                                                                                    |
-| `outputPath` | string           | no       | Destination file for the exported artifact. Large artifacts are always written to a file; this chooses where.                                                                                                                             |
+| `outputPath` | string           | no       | Destination file for the exported artifact, written whatever its size and recorded in the lineage manifest beside a model file.                                                                                                           |
 | `options`    | object           | no       | `annotate` (include TODO/NOTE annotations, default true), `includeExamples` (default true), `strict` (refuse to export a model with validation errors, default false), plus format-specific options (e.g. `title`, `version` for OpenAPI) |
 
 **Returns** the exported artifact as text (a combined view for
-multi-file formats). Output larger than the inline limit (8 KB by
-default) is spilled to a file -- `outputPath` if given, otherwise
+multi-file formats). Given `outputPath`, the artifact is written there
+whatever its size. Output larger than the inline limit (8 KB by
+default) is written to a file -- `outputPath` if given, otherwise
 `.barwise/mcp-cache/` next to the model -- and the tool returns the
-file path plus a short preview. A single call produces one artifact,
+file path plus a short preview in place of the text. A single call produces one artifact,
 so exporting a multi-domain project requires `domain`; without it the
 tool returns an error listing the available domains. When the format
 reports constraints it could not express (DDL, OpenAPI, Avro, dbt,

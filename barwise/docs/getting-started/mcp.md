@@ -186,10 +186,9 @@ mapping.
   changes its inputs.
 - `lineage_status` lists exported artifacts that are out of date with the
   model. It reads the lineage manifest that `export_model` and the CLI's
-  `barwise export` write. `export_model` records an artifact only when it
-  writes it to `outputPath` from a model file; a small artifact it returns
-  inline is not written, so pass the export through `outputPath` when the
-  lineage tools should see it.
+  `barwise export` write. `export_model` records an artifact when it writes
+  it to `outputPath` from a model file; without `outputPath` nothing is
+  recorded.
 - `impact_analysis` lists the artifacts built from one element. It takes the
   element's `id`, not its name; a name returns an empty list whether or not
   anything depends on it.

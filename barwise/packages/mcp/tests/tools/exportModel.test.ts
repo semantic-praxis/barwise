@@ -401,6 +401,17 @@ model:
     expect(JSON.stringify(status)).toContain(outputPath);
   });
 
+  it("writes and records an export small enough to come back inline", () => {
+    delete process.env.BARWISE_MCP_INLINE_LIMIT;
+    const source = join(ws.dir(), "shop.orm.yaml");
+    writeFileSync(source, model);
+    const outputPath = join(ws.dir(), "shop.sql");
+    const result = executeExportModel(source, "ddl", undefined, outputPath);
+    expect(isSpilled(result)).toBe(false);
+    expect(readFileSync(outputPath, "utf8")).toBe(result.content[0]!.text);
+    expect(readFileSync(lineageFile(), "utf8")).toContain(`artifact: ${outputPath}`);
+  });
+
   it("records nothing when a large answer spills into the cache", () => {
     const source = join(ws.dir(), "shop.orm.yaml");
     writeFileSync(source, model);
