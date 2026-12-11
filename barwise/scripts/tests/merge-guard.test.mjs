@@ -305,6 +305,27 @@ test("sees a merge in a double-quoted substitution and behind one in an argument
     bash('gh api "repos/o/r/pulls/$(cat n)/merge" -f merge_method=squash'),
     /method must be exactly/,
   );
+  refused(
+    bash('gh api -X PUT "repos/o/r/pulls/$(cat /tmp/pr-number)/merge" -f merge_method=squash'),
+    /method must be exactly/,
+  );
+  refused(bash("cat <(gh pr merge 5 -R o/r --squash)"), /method must be/);
+});
+
+test("a body in double-quoted backticks is read as bash reads it [adr:merge-delegation#pinned-merge]", () => {
+  comments("no verdict here");
+  const r = run(
+    bash(`X="\`${PINNED} --body \\"Owner-directed: owner said merge\\"\`"`),
+  );
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("a command too deeply nested to read is refused, not passed [adr:merge-delegation#pinned-merge]", () => {
+  comments(verdict(SHA));
+  refused(
+    bash("$(".repeat(20_000) + "gh pr merge 5 -R o/r --squash"),
+    /could not be read for a gh call/,
+  );
 });
 
 test("refuses a GraphQL merge mutation outright [adr:merge-delegation#pinned-merge]", () => {

@@ -674,12 +674,25 @@ test("an opening inside a double-quoted substitution, or behind one in an argume
       'echo "opened: `gh pr create --repo o/r --head feat`"',
       'gh api "repos/$(git config --get x.slug)/pulls" -f title=t -f head=feat -f base=main',
       'gh api "repos/o/$(basename "$PWD")/pulls" -f head=feat -f base=main',
+      // A `?` or a `/` in the substitution's text is not the path's.
+      String
+        .raw`gh api "repos/$(git remote get-url origin | sed -E 's#.*[:/]([^/]+/[^/]+)(\.git)?$#\1#')/pulls" -f head=feat`,
+      "cat <(gh pr create --repo o/r --head feat)",
       // Where the substitution ends: a bare parenthesis, a quoted one, a
       // nested substitution, and an escaped one inside backticks.
       'X="$( (git push) ; gh pr create --repo o/r --head feat)"',
       "X=\"$(echo ')' && gh pr create --repo o/r --head feat)\"",
       'X="$(echo "$(echo ")")" && gh pr create --repo o/r --head feat)"',
       "echo `echo \\$(gh pr create --repo o/r --head feat)`",
+      'X="$(case $m in a) echo;; esac; gh pr create --repo o/r --head feat)"',
+      'X="$(case $m in a) echo;; esac)"; gh pr create --repo o/r --head feat',
+      'X="$(# a comment )\ngh pr create --repo o/r --head feat)"',
+      // `$#` and `${#x}` start no comment, `cased` is not `case`: read
+      // as either, the substitution would not end and its open quote would
+      // hide the call after it.
+      'X="$(echo $#)"; gh pr create --repo o/r --head feat',
+      'X="$(echo ${#x})"; gh pr create --repo o/r --head feat',
+      'X="$(echo cased)"; gh pr create --repo o/r --head feat',
     ]
   ) refused(bash(session(), command), /opens a pull request with gh/);
   // The words after the substitution decide, as they do without one.
@@ -690,8 +703,16 @@ test("an opening inside a double-quoted substitution, or behind one in an argume
       'X="$(gh pr list --repo o/r)"',
       // The loose middle stops at the query: this opens an issue.
       'gh api "repos/o/r/issues?labels=a/pulls" -f title=t',
+      // Three segments before /pulls: the pull requests of a commit.
+      "gh api repos/o/r/commits/abc123/pulls -f per_page=100",
     ]
   ) allowed(bash(session(), command));
+});
+
+test("a command too deeply nested to read is refused, not passed", () => {
+  branch("feat");
+  const deep = "$(".repeat(20_000) + "gh pr create --repo o/r --head feat";
+  refused(bash(session(), deep), /could not be read for a gh call/);
 });
 
 // ---------------------------------------------------------------- wiring

@@ -18,12 +18,15 @@
  * runs each form; it is not restated here, so there is one copy to keep
  * true.
  *
- * A substitution, `$( )` or backticks, is read twice: as commands of its
- * own, wherever it sits, and as part of the word around it, kept as its
- * source text, so the words after it stay in the call. Until barwise-hig
- * (2026-12-11) a substitution ended the segment it sat in: one inside
- * double quotes hid its `gh` call, and one inside an argument cut the
- * call short.
+ * A substitution, `$( )`, backticks or an unquoted `<( )` or `>( )`, is
+ * read twice: as commands of its own, wherever it sits, and as part of the
+ * word around it, where it stands as `SUBSTITUTION`, so the words after it
+ * stay in the call. A placeholder and not its source text, because the
+ * text can hold a `/` or a `?` that a hook's path pattern would misread.
+ * Until barwise-hig (2026-12-11) a substitution ended the segment it sat
+ * in: one inside double quotes hid its `gh` call, and one inside an
+ * argument cut the call short. The parser can throw on a command nested
+ * deeply enough to exhaust the stack; each hook refuses when it does.
  */
 import { spawnSync } from "node:child_process";
 
@@ -52,6 +55,9 @@ function withoutHeredocBodies(command) {
   return out.join("\n");
 }
 
+/** What a substitution reads as inside a word. */
+export const SUBSTITUTION = "$(...)";
+
 /** Index of the backtick closing one opened before `from`, or -1. */
 function backtickEnd(command, from) {
   for (let i = from; i < command.length; i++) {
@@ -64,11 +70,17 @@ function backtickEnd(command, from) {
 /**
  * Index of the `)` closing a `$(` opened just before `from`, or -1 when
  * the command ends first. Quotes inside start fresh, as the shell reads
- * them, and a bare `(` must be closed before the substitution is.
+ * them; a bare `(` must be closed first, a `case` pattern's `)` closes
+ * nothing before its `esac`, and a comment runs to the end of its line.
  */
 function substitutionEnd(command, from) {
   let depth = 0;
+  let cases = 0;
   let quote = null;
+  // A reserved word or a comment counts only where a word starts.
+  const starts = (i) => i === from || /[\s;&|()]/.test(command[i - 1]);
+  const keyword = (i, k) =>
+    starts(i) && command.startsWith(k, i) && !/\w/.test(command[i + k.length] ?? "");
   for (let i = from; i < command.length; i++) {
     const c = command[i];
     if (quote === "'") {
@@ -79,7 +91,17 @@ function substitutionEnd(command, from) {
       i++;
       continue;
     }
-    if (command.startsWith("$(", i) || c === "`") {
+    if (quote === null && c === "#" && starts(i)) {
+      const nl = command.indexOf("\n", i);
+      if (nl < 0) return -1;
+      i = nl;
+    } else if (quote === null && keyword(i, "case")) {
+      cases++;
+      i += 3;
+    } else if (quote === null && keyword(i, "esac")) {
+      cases = Math.max(0, cases - 1);
+      i += 3;
+    } else if (command.startsWith("$(", i) || c === "`") {
       const end = c === "`" ? backtickEnd(command, i + 1) : substitutionEnd(command, i + 2);
       if (end < 0) return -1;
       i = end;
@@ -87,7 +109,7 @@ function substitutionEnd(command, from) {
       if (c === '"') quote = null;
     } else if (c === "'" || c === '"') quote = c;
     else if (c === "(") depth++;
-    else if (c === ")") {
+    else if (c === ")" && cases === 0) {
       if (depth === 0) return i;
       depth--;
     }
@@ -114,15 +136,21 @@ function segments(command) {
     if (quote === "'") {
       if (c === "'") quote = null;
       else word += c;
-    } else if ((c === "`" || command.startsWith("$(", i)) && quote !== "'") {
+    } else if (
+      c === "`" || command.startsWith("$(", i)
+      || (quote === null && /^[<>]\(/.test(command.slice(i, i + 2)))
+    ) {
       // A substitution runs its own command, wherever it sits, and is part
-      // of the word around it; an unclosed one runs to the end.
+      // of the word around it; an unclosed one runs to the end. In
+      // backticks a backslash escapes `$`, a backtick and itself, and a
+      // double quote too when the backticks sit in double quotes.
       const open = c === "`" ? i + 1 : i + 2;
       const end = c === "`" ? backtickEnd(command, open) : substitutionEnd(command, open);
       const stop = end < 0 ? command.length : end;
       const body = command.slice(open, stop);
-      inner.push(...segments(c === "`" ? body.replace(/\\([$`\\])/g, "$1") : body));
-      word = (word ?? "") + command.slice(i, Math.min(stop + 1, command.length));
+      const escaped = quote === '"' ? /\\([$`\\"])/g : /\\([$`\\])/g;
+      inner.push(...segments(c === "`" ? body.replace(escaped, "$1") : body));
+      word = (word ?? "") + SUBSTITUTION;
       i = stop;
     } else if (quote === '"') {
       if (c === '"') quote = null;

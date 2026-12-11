@@ -85,7 +85,15 @@ function attempts(input) {
   }
   if (input.tool_name !== "Bash" || typeof ti.command !== "string") return [];
   const found = [];
-  for (const args of ghCalls(ti.command)) {
+  let calls;
+  try {
+    calls = ghCalls(ti.command);
+  } catch (e) {
+    block(
+      `the command could not be read for a gh call (${e.message}), so it cannot be told from a merge`,
+    );
+  }
+  for (const args of calls) {
     const { words, at } = subcommand(args);
     if (words[0] === "api" && words[1] === "graphql") {
       if (args.some((a) => /mergePullRequest|enablePullRequestAutoMerge/.test(a))) {
