@@ -4,6 +4,7 @@ Status: Draft -- no workstream implemented
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-944
+Plan-reviewed: c63316ad (code-review, pr-review)
 Touches: +barwise/packages/core/tsconfig.tests.json,
 +barwise/packages/diagram/tsconfig.tests.json,
 +barwise/packages/diagram-ui/tsconfig.tests.json,
