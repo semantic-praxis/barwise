@@ -85,11 +85,13 @@ spec; the gate is from the archived architecture-analysis spec.
   sv_SE and en_US for the comparator and query's entity and anchor
   orderings; diff's and replay's sorts are held by the gate's
   `localeCompare` rule, not by that test).
-- Two places in core break the decision today, neither visible to the
-  gate:
-  - `resolveArtifactInManifest` resolves relative paths against the
-    working directory rather than the manifest's (barwise-dko);
-  - counterexample generation mints fresh population ids, so its
-    output differs per call (barwise-uam).
+- One place in core breaks the decision today, not visible to the gate:
+  counterexample generation mints fresh population ids, so its output
+  differs per call (barwise-uam). `resolveArtifactInManifest` was a
+  second, resolving relative paths against the working directory rather
+  than the manifest's (barwise-dko, fixed; a test gives one answer from
+  two working directories). The gate still cannot see that class: it
+  has no rule for `node:path`'s `resolve`, which reads the working
+  directory when given no absolute segment (barwise-2xo).
 - Placement is a review judgment made in the spec (S-DET-5); the gate
   catches a violation only after it is written.
