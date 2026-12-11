@@ -143,6 +143,14 @@ Operational rules for the mutation pass, each learned the hard way:
   invisible to `cli` tests until `tsc` runs in `llm` (and the mcp
   spawn test runs the built server entry). An un-rebuilt mutation
   "surviving" is a false finding.
+  Rebuild what depends on the mutated package with
+  `npx turbo run build --filter=...@barwise/core`, before the test and
+  again after the revert: `--filter=@barwise/core...` selects core and
+  what core depends on, so it rebuilds core alone, and the vscode
+  bundle, which inlines core, keeps whatever it was last built with. The
+  dependents filter replays the cached original bundle after a revert
+  (barwise-r7j; `scripts/tests/turbo-filter.test.mjs` pins the
+  direction).
 - **Verify the kill.** Every test added for a surviving mutation must
   be re-checked by re-running that exact mutation and watching the new
   test fail -- otherwise the fix may be the same decorative coverage
