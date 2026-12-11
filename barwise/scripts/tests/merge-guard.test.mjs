@@ -35,9 +35,16 @@ process.stdout.write(fs.existsSync(${JSON.stringify(COMMENTS)}) ? fs.readFileSyn
 );
 chmodSync(join(dir, "gh"), 0o755);
 
-/** What the API returns: the first line of each comment, as the hook's --jq prints it. */
-function comments(...firstLines) {
-  writeFileSync(COMMENTS, firstLines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+/**
+ * What the API returns, as the hook's --jq prints it: each comment's first
+ * line and its author's association. A string is a comment by the owner;
+ * an object names the association itself.
+ */
+function comments(...items) {
+  const rows = items.map((i) =>
+    typeof i === "string" ? { body: i, author_association: "OWNER" } : i
+  );
+  writeFileSync(COMMENTS, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
   writeFileSync(CALLS, "");
 }
 const verdict = (sha, v = "**merge**") => `Review verdict on head ${sha}: ${v}.`;
@@ -147,13 +154,13 @@ test("sees a merge inside bash -c and after an env prefix [adr:merge-delegation#
 
 test("refuses a merge with no verdict comment [adr:merge-delegation#pinned-merge]", () => {
   comments("Some other comment");
-  refused(tool(), /no comment on o\/r#7 reads/);
+  refused(tool(), /no comment by an author with write access on o\/r#7 reads/);
   assert.match(readFileSync(CALLS, "utf8"), /repos\/o\/r\/issues\/7\/comments --paginate/);
 });
 
 test("refuses a verdict naming a different head [adr:merge-delegation#pinned-merge]", () => {
   comments(verdict(OTHER));
-  refused(tool(), /no comment on o\/r#7 reads/);
+  refused(tool(), /no comment by an author with write access on o\/r#7 reads/);
 });
 
 test("refuses a verdict that is not merge [adr:merge-delegation#pinned-merge]", () => {
@@ -161,6 +168,76 @@ test("refuses a verdict that is not merge [adr:merge-delegation#pinned-merge]", 
     comments(verdict(SHA, v));
     refused(tool(), /latest verdict on that head is/);
   }
+});
+
+test("reads verdicts as check:merge-record reads them (barwise-7k4.dc7) [adr:merge-delegation#pinned-merge]", () => {
+  // A head given as a prefix of 7 or more characters names the pinned head;
+  // the same characters from inside it do not. MIXED varies its digits so
+  // that a match anywhere but the start cannot pass for one.
+  const MIXED = "0123456789abcdef0123456789abcdef01234567";
+  const pinned = tool({ expectedHeadSha: MIXED });
+  comments(verdict(MIXED.slice(0, 7)));
+  assert.equal(run(pinned).status, 0);
+  comments(verdict(MIXED.slice(0, 7).toUpperCase()));
+  assert.equal(run(pinned).status, 0);
+  comments(verdict(MIXED.slice(3, 10)));
+  refused(pinned, /no comment by an author with write access on o\/r#7 reads/);
+  comments(verdict(MIXED.slice(0, 6)));
+  refused(pinned, /no comment by an author with write access/);
+  // A verdict from someone without write access does not count, and does
+  // not override one that does.
+  comments({ body: verdict(SHA), author_association: "NONE" });
+  refused(tool(), /no comment by an author with write access on o\/r#7 reads/);
+  comments(verdict(SHA), {
+    body: verdict(SHA, "**do not merge**"),
+    author_association: "CONTRIBUTOR",
+  });
+  assert.equal(run(tool()).status, 0);
+  comments({ body: verdict(SHA), author_association: "COLLABORATOR" });
+  assert.equal(run(tool()).status, 0);
+});
+
+test("a writer's verdict line that does not read as a verdict refuses (barwise-7k4.dc7) [adr:merge-delegation#pinned-merge]", () => {
+  // check:merge-record passes over such a line; before a merge, a refusal
+  // worded off the grammar must not leave the earlier merge standing.
+  comments(verdict(SHA), verdict(SHA, "**do not merge** (CI red)"));
+  refused(tool(), /latest verdict on that head is a line that does not read as one of the five/);
+  comments(verdict(SHA), `**Review verdict on head ${SHA.slice(0, 8)}**: lgtm.`);
+  refused(tool(), /does not read as one of the five/);
+  // Only on this head, and only from a writer.
+  comments(verdict(SHA), verdict(OTHER, "**do not merge** (CI red)"));
+  assert.equal(run(tool()).status, 0);
+  comments(verdict(SHA), {
+    body: verdict(SHA, "**do not merge** (CI red)"),
+    author_association: "NONE",
+  });
+  assert.equal(run(tool()).status, 0);
+});
+
+test("the hook's --jq keeps each comment's first line and author (barwise-7k4.dc7) [adr:merge-delegation#pinned-merge]", () => {
+  // The stub gh above serves rows already shaped; this runs the filter the
+  // hook passes to gh through jq, which gh embeds, so a broken filter fails
+  // here and not on every real merge.
+  const source = readFileSync(HOOK, "utf8");
+  // The source holds the filter as a single-quoted string literal; its one
+  // escape is the \\ that gives jq its \n.
+  const filter = source.match(/"--jq",\s*'([^']+)'/)?.[1]?.replaceAll("\\\\", "\\");
+  assert.ok(filter, "the hook's --jq filter was not found in its source");
+  const jq = spawnSync("jq", ["-r", filter], {
+    encoding: "utf8",
+    input: JSON.stringify([
+      { body: `${verdict(SHA)}\nmore`, author_association: "OWNER", id: 1 },
+      { body: null, author_association: "NONE" },
+    ]),
+  });
+  assert.equal(jq.error, undefined, "jq is not on PATH; this test needs it");
+  assert.equal(jq.status, 0, jq.stderr);
+  assert.deepEqual(jq.stdout.trim().split("\n").map((l) => JSON.parse(l)), [
+    { body: verdict(SHA), author_association: "OWNER" },
+    // jq splits "" into no lines, so an empty body comes back as null,
+    // which verdictOn reads as no verdict.
+    { body: null, author_association: "NONE" },
+  ]);
 });
 
 test("a later non-merge verdict on the same head overrides an earlier merge [adr:merge-delegation#pinned-merge]", () => {
