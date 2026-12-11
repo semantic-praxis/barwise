@@ -4,6 +4,18 @@ import { basename, extname } from "node:path";
 import { readFile, writeOutput } from "../../workspace/io.js";
 import { INFER_REFERENCES_HELP } from "./shared.js";
 
+/**
+ * The registered importers this command can run: the ones that parse text.
+ * A directory format (dbt, typescript, java, kotlin) has only parseAsync and
+ * its own subcommand; listing it here sent users to an EISDIR (barwise-1075).
+ * Read from the importer itself, so the list is what the action can call.
+ */
+function textImporterNames(): string[] {
+  return listImporters()
+    .map((f) => f.name)
+    .filter((name) => typeof getImporter(name)?.parse === "function");
+}
+
 export function addModelSubcommand(importCmd: Command): void {
   // Format-based import (DDL, OpenAPI -- text-based formats)
   importCmd
@@ -14,7 +26,7 @@ export function addModelSubcommand(importCmd: Command): void {
       "--format <format>",
       // Derived from the registry: the CLI advertised 3 of 8+
       // registered importers and the error text lied (barwise-867).
-      `Format: one of ${listImporters().map((f) => f.name).join(", ")}`,
+      `Format: one of ${textImporterNames().join(", ")}`,
     )
     .option("--output <file>", "Write .orm.yaml to file instead of stdout")
     .option("--name <name>", "Model name (defaults to filename)")
@@ -33,13 +45,6 @@ export function addModelSubcommand(importCmd: Command): void {
         },
       ) => {
         try {
-          const input = readFile(source);
-          if (!input.trim()) {
-            process.stderr.write("Error: Source file is empty.\n");
-            process.exitCode = 1;
-            return;
-          }
-
           // Only the DDL importer reads it; on any other format it would
           // look as if it had done something (reference-inference.spec.md).
           if (opts.inferReferences && opts.format !== "ddl") {
@@ -55,18 +60,30 @@ export function addModelSubcommand(importCmd: Command): void {
           if (!format) {
             process.stderr.write(
               `Error: Unknown format "${opts.format}". Available: ${
-                listImporters().map((f) => f.name).join(", ")
+                textImporterNames().join(", ")
               }\n`,
             );
             process.exitCode = 1;
             return;
           }
 
+          // Before the source is read, so a directory gets this answer and
+          // not EISDIR.
           if (!format.parse) {
+            const own = importCmd.commands.some((c) => c.name() === opts.format);
             process.stderr.write(
-              `Error: Format "${opts.format}" does not support text input. `
-                + "Use a directory-based import command instead.\n",
+              `Error: Format "${opts.format}" reads a directory, not a file. `
+                + (own
+                  ? `Use 'barwise import ${opts.format} <dir>'.\n`
+                  : "Use a directory-based import command instead.\n"),
             );
+            process.exitCode = 1;
+            return;
+          }
+
+          const input = readFile(source);
+          if (!input.trim()) {
+            process.stderr.write("Error: Source file is empty.\n");
             process.exitCode = 1;
             return;
           }

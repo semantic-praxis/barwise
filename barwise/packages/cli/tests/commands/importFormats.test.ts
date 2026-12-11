@@ -4,6 +4,7 @@
  * descriptors (no LLM, no LSP, no dbt subprocess required for these
  * connectors).
  */
+import { getImporter, listImporters } from "@barwise/core";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -124,6 +125,9 @@ describe("barwise import model", () => {
     const result = await runCli(["import", "model", file, "--format", "not-a-format"]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('Unknown format "not-a-format"');
+    // The formats it offers are ones this command runs (barwise-1075).
+    expect(result.stderr).toMatch(/Available: .*\bddl\b/);
+    expect(result.stderr).not.toMatch(/Available: .*\bdbt\b/);
   });
 
   it("errors when the source file is empty", async () => {
@@ -135,13 +139,39 @@ describe("barwise import model", () => {
     expect(result.stderr).toContain("Source file is empty");
   });
 
-  it("errors when the format does not support text input (directory-only format)", async () => {
-    const file = join(dir, "irrelevant.txt");
-    writeFileSync(file, "not empty");
+  it("sends a directory format to its own subcommand, before reading the source", async () => {
+    // Given the directory the format reads, the answer used to be EISDIR
+    // from reading it as a file (barwise-1075).
+    const project = join(dir, "project");
+    mkdirSync(project);
 
-    const result = await runCli(["import", "model", file, "--format", "dbt"]);
+    const result = await runCli(["import", "model", project, "--format", "dbt"]);
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("does not support text input");
+    expect(result.stderr).not.toContain("EISDIR");
+    expect(result.stderr).toContain("Use 'barwise import dbt <dir>'");
+  });
+
+  it("lists in --help only the formats it can run, and every other importer has its own subcommand", async () => {
+    const help = await runCli(["import", "model", "--help"]);
+    const listed = /Format: one of ([\s\S]*?)\n\s*--/.exec(help.stdout)?.[1]
+      ?.split(",")
+      .map((s) => s.trim());
+    expect(listed, help.stdout).toBeDefined();
+    expect(listed).toContain("ddl");
+    for (const name of ["dbt", "typescript", "java", "kotlin"]) {
+      expect(listed, name).not.toContain(name);
+    }
+    for (const name of listed!) {
+      expect(typeof getImporter(name)?.parse, name).toBe("function");
+    }
+    const subcommands =
+      /Commands:\n([\s\S]*)/.exec((await runCli(["import", "--help"])).stdout)?.[1] ?? "";
+    for (const { name } of listImporters()) {
+      if (listed!.includes(name)) continue;
+      expect(subcommands, `${name} is reachable from no import command`).toMatch(
+        new RegExp(`^\\s+${name}\\b`, "m"),
+      );
+    }
   });
 
   it("uses --name to override the default model name", async () => {
