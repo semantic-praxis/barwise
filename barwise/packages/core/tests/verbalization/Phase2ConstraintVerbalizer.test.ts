@@ -343,8 +343,11 @@ describe("Phase 2 constraint verbalization", () => {
     const { model, ft } = buildSelfRefModel();
     const c: Constraint = { type: "ring", roleId1: "r1", roleId2: "r2", ringType: "asymmetric" };
     const v = verbalizer.verbalize(c, ft, model);
-    expect(v.text).toContain("If");
-    expect(v.text).toContain("does not");
+    // The reading's verb comes first in its rest, so "does not" before it
+    // read "does not is parent of" (barwise-gzk).
+    expect(v.text).toBe(
+      "If Person1 is parent of Person2 then it is impossible that Person2 is parent of Person1.",
+    );
   });
 
   it("verbalizes ring (antisymmetric)", () => {
@@ -382,7 +385,7 @@ describe("Phase 2 constraint verbalization", () => {
     const v = verbalizer.verbalize(c, ft, model);
     expect(v.text).toBe(
       "If Person1 is parent of Person2 and Person2 is parent of Person3"
-        + " then Person1 does not is parent of Person3.",
+        + " then it is impossible that Person1 is parent of Person3.",
     );
   });
 

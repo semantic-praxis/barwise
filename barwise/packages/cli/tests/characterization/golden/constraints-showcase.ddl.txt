@@ -60,7 +60,7 @@ CREATE TABLE ticket (
 );
 
 -- Constraint (not expressible in SQL DDL): No Person is parent of that same Person.
--- Constraint (not expressible in SQL DDL): If Person1 is parent of Person2 then Person2 does not is parent of Person1.
+-- Constraint (not expressible in SQL DDL): If Person1 is parent of Person2 then it is impossible that Person2 is parent of Person1.
 -- Table: person_is_parent_of_person
 -- Source: Person is parent of Person (Person_is_parent_of_Person)
 -- NOTE(barwise): Composite primary key (person_id, is_child_of_person_id): unique as a combination.

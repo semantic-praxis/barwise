@@ -12,7 +12,7 @@ Person is parent of Person
 Person is child of Person
   Each combination of Person and Person is unique in Person is parent of Person.
   No Person is parent of that same Person.
-  If Person1 is parent of Person2 then Person2 does not is parent of Person1.
+  If Person1 is parent of Person2 then it is impossible that Person2 is parent of Person1.
 Constraints across fact types
   Each Person either drives some Car or rides some Bus but not both.
   If Person in Person purchases Ticket then Person in Person rides Bus.

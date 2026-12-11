@@ -47,7 +47,7 @@ describe("a ring sentence keeps the reading's text outside its placeholders", ()
 
   it("drops the reading's own closing period", () => {
     expect(ring("{0} reports to {1}.", "asymmetric")).toBe(
-      "If Node1 reports to Node2 then Node2 does not reports to Node1.",
+      "If Node1 reports to Node2 then it is impossible that Node2 reports to Node1.",
     );
   });
 
@@ -63,7 +63,7 @@ describe("a ring sentence keeps the reading's text outside its placeholders", ()
 
   it("writes one space where the reading wrote several", () => {
     expect(ring("{0}  reports to {1} .", "asymmetric")).toBe(
-      "If Node1 reports to Node2 then Node2 does not reports to Node1.",
+      "If Node1 reports to Node2 then it is impossible that Node2 reports to Node1.",
     );
   });
 
