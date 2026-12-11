@@ -98,6 +98,50 @@ describe("barwise migrate", () => {
     expect(readFileSync(path, "utf-8")).toBe(V20);
   });
 
+  describe("a file before 4.0 that holds comments (barwise-ok6)", () => {
+    // The header a model carries to say what depends on it, as
+    // examples/models/order-handover.orm.yaml did when ok6 was found.
+    const commented = `# Referenced by the README; keep the file name.\n${V20}`
+      .replace("  name: Shop\n", "  name: Shop # the shop's own name\n");
+
+    it("refuses to rewrite it, leaving every byte, and exits 2", async () => {
+      const path = file("shop.orm.yaml", commented);
+      const result = await runCli(["migrate", path]);
+      expect(result.exitCode).toBe(2);
+      expect(result.stdout).toBe(
+        `${path}: not migrated: it holds 2 comments, which rewriting it as 4.0 would drop; `
+          + "pass --drop-comments to migrate it anyway\n",
+      );
+      expect(readFileSync(path, "utf-8")).toBe(commented);
+    });
+
+    it("rewrites it without its comments under --drop-comments", async () => {
+      const path = file("shop.orm.yaml", commented);
+      const result = await runCli(["migrate", "--drop-comments", path]);
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toMatch(new RegExp(`^${path}: 2\\.0 -> 4\\.0\n`));
+      const written = readFileSync(path, "utf-8");
+      expect(written).toMatch(/^orm_version: "4\.0"/);
+      expect(written).not.toContain("#");
+    });
+
+    it("refuses a project whose domain holds one, writing no domain", async () => {
+      const plain = file("plain.orm.yaml", V20.replace("name: Shop", "name: Plain"));
+      const shop = file("shop.orm.yaml", commented);
+      const manifest = file(
+        "p.orm-project.yaml",
+        'format_version: "1.0"\nproject:\n  name: P\n  domains:\n'
+          + "    - { context: plain, path: plain.orm.yaml }\n"
+          + "    - { context: shop, path: shop.orm.yaml }\n",
+      );
+      const result = await runCli(["migrate", manifest]);
+      expect(result.exitCode).toBe(2);
+      expect(result.stdout).toContain(`${shop}: not migrated: it holds 2 comments`);
+      expect(readFileSync(plain, "utf-8")).toContain('orm_version: "2.0"');
+      expect(readFileSync(shop, "utf-8")).toBe(commented);
+    });
+  });
+
   it("exits 0 under --check when every file is current", async () => {
     const path = file("shop.orm.yaml", V20);
     await runCli(["migrate", path]);
@@ -123,7 +167,8 @@ describe("barwise migrate", () => {
       "utf-8",
     );
     const path = file("fragment.orm.yaml", fragment);
-    const result = await runCli(["migrate", path]);
+    // The fixture's header comment is not what this test is about.
+    const result = await runCli(["migrate", "--drop-comments", path]);
     expect(result.exitCode).toBe(0);
     expect(readFileSync(path, "utf-8")).toContain("ft-typo");
   });

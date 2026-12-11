@@ -189,6 +189,7 @@ export {
   splitModel,
   type SplitResult,
 } from "./project/index.js";
+export { countComments } from "./serialization/comments.js";
 export { canonicalJson, derivedId } from "./serialization/derivedId.js";
 export {
   CURRENT_MAPPING_FORMAT_VERSION,
