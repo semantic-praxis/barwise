@@ -123,50 +123,69 @@ export function addTranscriptSubcommand(importCmd: Command): void {
             ?? await processTranscript(transcript, client, processorOptions);
 
           // If --output targets an existing file, do a non-interactive merge.
+          // The existing file is the user's model and the extraction is a
+          // draft, so every path that cannot merge leaves the file as it is
+          // and exits non-zero with the reason (barwise-v01, barwise-ihc).
+          // Before, a refused merge and an unreadable file both wrote the bare
+          // draft over it, deleting every element the extraction did not
+          // reproduce -- the second with no message at all.
           let finalModel = result.model;
+          let unchanged = false;
           if (opts.output && existsSync(opts.output)) {
+            let existingModel;
             try {
-              const existingYaml = readFile(opts.output);
-              const existingModel = serializer.deserialize(existingYaml);
-              const diff = diffModels(existingModel, result.model, MERGE_DIFF_OPTIONS);
+              existingModel = serializer.deserialize(readFile(opts.output));
+            } catch (err) {
+              process.stderr.write(
+                `Error: ${opts.output} exists but is not a readable ORM model `
+                  + `(${(err as Error).message}). It was left unchanged and nothing was written; `
+                  + "choose another --output or move the file aside.\n",
+              );
+              process.exitCode = 1;
+              return;
+            }
+            const diff = diffModels(existingModel, result.model, MERGE_DIFF_OPTIONS);
 
-              if (diff.hasChanges) {
-                // Accept additions and modifications, reject removals.
-                const accepted = new Set<number>();
-                for (let i = 0; i < diff.deltas.length; i++) {
-                  const d = diff.deltas[i]!;
-                  if (d.kind === "added" || d.kind === "modified") {
-                    accepted.add(i);
-                  }
+            if (diff.hasChanges) {
+              // Accept additions and modifications, reject removals.
+              const accepted = new Set<number>();
+              for (let i = 0; i < diff.deltas.length; i++) {
+                const d = diff.deltas[i]!;
+                if (d.kind === "added" || d.kind === "modified") {
+                  accepted.add(i);
                 }
+              }
 
-                const mergeResult = mergeAndValidate(
-                  existingModel,
-                  result.model,
-                  diff,
-                  accepted,
-                );
+              const mergeResult = mergeAndValidate(
+                existingModel,
+                result.model,
+                diff,
+                accepted,
+              );
 
-                if (mergeResult.model) {
-                  finalModel = mergeResult.model;
-                  if (!mergeResult.isValid) {
-                    process.stderr.write(
-                      `Warning: Merged model has ${mergeResult.diagnostics.length} validation issue(s).\n`,
-                    );
-                  }
-                } else {
-                  process.stderr.write(
-                    "Warning: Merge failed, using extracted model directly.\n",
-                  );
-                }
-              } else {
+              if (!mergeResult.model) {
+                const reason = mergeResult.diagnostics.map((d) => d.message).join("; ");
                 process.stderr.write(
-                  "No changes detected -- existing model is up to date.\n",
+                  `Error: the merge into ${opts.output} was refused`
+                    + (reason ? `: ${reason}` : "")
+                    + ". The file was left unchanged and nothing was written.\n",
                 );
+                process.exitCode = 1;
                 return;
               }
-            } catch {
-              // Existing file is not a valid model -- overwrite.
+              finalModel = mergeResult.model;
+              if (!mergeResult.isValid) {
+                process.stderr.write(
+                  `Warning: Merged model has ${mergeResult.diagnostics.length} validation issue(s).\n`,
+                );
+              }
+            } else {
+              // Nothing to write, but the rest still runs: --trail describes
+              // this extraction whether or not it changed the model.
+              process.stderr.write(
+                "No changes detected -- existing model is up to date.\n",
+              );
+              unchanged = true;
             }
           }
 
@@ -180,7 +199,9 @@ export function addTranscriptSubcommand(importCmd: Command): void {
             output = rawYaml;
           }
 
-          writeOutput(output, opts.output);
+          if (!unchanged) {
+            writeOutput(output, opts.output);
+          }
 
           if (opts.trail) {
             if (opts.output) {

@@ -7,7 +7,7 @@
  * `createLlmClient`/`processTranscript`/`sampleTranscript` are mocked
  * per the `review.test.ts` convention (no test in this repo makes a
  * real LLM call); `diffModels`/`mergeAndValidate` are mocked too so the
- * merge branches (accept/reject, valid/invalid, merge failure) can be
+ * merge branches (accept/reject, valid/invalid, refusal) can be
  * driven directly instead of reverse-engineering real model diffs that
  * happen to trigger each one.
  */
@@ -253,7 +253,7 @@ describe("barwise import transcript --trail", () => {
 });
 
 describe("barwise import transcript (merge into existing --output)", () => {
-  it("reports no changes and returns early when the diff is empty", async () => {
+  it("reports no changes and leaves the file alone when the diff is empty", async () => {
     const outFile = join(dir, "existing.orm.yaml");
     writeFileSync(outFile, 'orm_version: "1.1"\nmodel:\n  name: existing\n');
     diffResult = { hasChanges: false, synonymCandidates: [], deltas: [] };
@@ -286,8 +286,7 @@ describe("barwise import transcript (merge into existing --output)", () => {
     expect(result.stderr).not.toContain("Warning:");
 
     // The merge path diffs as every merge path must (iri-identity 6a):
-    // with recognition on, merge refuses, and this path then falls back to
-    // writing the fresh extraction over the existing model.
+    // with recognition on, merge refuses, and this path then writes nothing.
     const { diffModels, MERGE_DIFF_OPTIONS, mergeAndValidate } = await import("@barwise/core/diff");
     expect(vi.mocked(diffModels).mock.lastCall?.[2]).toBe(MERGE_DIFF_OPTIONS);
     expect(vi.mocked(mergeAndValidate).mock.lastCall?.[2]).toBe(diffResult);
@@ -312,7 +311,7 @@ describe("barwise import transcript (merge into existing --output)", () => {
     expect(result.stderr).toContain("Warning: Merged model has 1 validation issue(s).");
   });
 
-  it("falls back to the extracted model when the merge fails", async () => {
+  it("leaves the existing file untouched and exits 1 when the merge is refused", async () => {
     const outFile = join(dir, "existing.orm.yaml");
     writeFileSync(outFile, 'orm_version: "1.1"\nmodel:\n  name: existing\n');
     diffResult = {
@@ -320,18 +319,48 @@ describe("barwise import transcript (merge into existing --output)", () => {
       synonymCandidates: [],
       deltas: [objectTypeDelta("added", "X")],
     };
-    mergeResult = { model: null, diagnostics: [], isValid: false };
+    mergeResult = {
+      model: null,
+      diagnostics: [{ severity: "error", message: "ids collide" }],
+      isValid: false,
+    };
 
+    const before = readFileSync(outFile, "utf8");
     const result = await runCli(["import", "transcript", transcriptFile, "--output", outFile]);
-    expect(result.exitCode).toBe(0);
-    expect(result.stderr).toContain("Warning: Merge failed, using extracted model directly.");
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(`the merge into ${outFile} was refused: ids collide`);
+    expect(result.stderr).toContain("left unchanged and nothing was written");
+    expect(readFileSync(outFile, "utf8")).toBe(before);
   });
 
-  it("overwrites silently when the existing --output file is not a valid model", async () => {
+  it("leaves an unreadable existing --output untouched and exits 1 naming it", async () => {
     const outFile = join(dir, "existing.orm.yaml");
     writeFileSync(outFile, "not: valid: yaml: at: all: :\n");
 
+    const before = readFileSync(outFile, "utf8");
     const result = await runCli(["import", "transcript", transcriptFile, "--output", outFile]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(`${outFile} exists but is not a readable ORM model`);
+    expect(readFileSync(outFile, "utf8")).toBe(before);
+  });
+
+  it("writes --trail on the no-change path, and leaves the model alone", async () => {
+    const outFile = join(dir, "existing.orm.yaml");
+    writeFileSync(outFile, 'orm_version: "1.1"\nmodel:\n  name: existing\n');
+    diffResult = { hasChanges: false, synonymCandidates: [], deltas: [] };
+
+    const before = readFileSync(outFile, "utf8");
+    const result = await runCli([
+      "import",
+      "transcript",
+      transcriptFile,
+      "--output",
+      outFile,
+      "--trail",
+    ]);
     expect(result.exitCode).toBe(0);
+    expect(result.stderr).toContain("No changes detected");
+    expect(existsSync(join(dir, "existing.trail.json"))).toBe(true);
+    expect(readFileSync(outFile, "utf8")).toBe(before);
   });
 });
