@@ -14,6 +14,9 @@ import type {
 } from "../types.js";
 import type { LspJsonRpc } from "./LspJsonRpc.js";
 
+/** How long stop() waits for a server to answer the shutdown request. */
+const SHUTDOWN_WAIT_MS = 2000;
+
 /**
  * LSP session backed by a JSON-RPC connection to a language server.
  */
@@ -100,9 +103,16 @@ export class LspSessionImpl implements LspSession {
     this.stopped = true;
 
     try {
-      // LSP shutdown handshake
-      await this.rpc.sendRequest("shutdown", null);
-      this.rpc.sendNotification("exit", null);
+      // LSP shutdown handshake. A server that is alive but stuck never
+      // answers, so the wait is bounded; close() below kills it either way.
+      let timer: NodeJS.Timeout | undefined;
+      const answered = await Promise.race([
+        this.rpc.sendRequest("shutdown", null).then(() => true),
+        new Promise<false>((resolve) => {
+          timer = setTimeout(() => resolve(false), SHUTDOWN_WAIT_MS);
+        }),
+      ]).finally(() => clearTimeout(timer));
+      if (answered) this.rpc.sendNotification("exit", null);
     } catch {
       // Server may already be gone
     }

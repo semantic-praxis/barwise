@@ -3,7 +3,7 @@
  * (barwise-914): what each LSP method sends, and how it reads the shapes a
  * server may answer with.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LspJsonRpc } from "../../src/lsp/LspJsonRpc.js";
 import { LspSessionImpl } from "../../src/lsp/LspSession.impl.js";
 import { FakeChild } from "./fakeChild.js";
@@ -27,6 +27,10 @@ function session(answers: Record<string, unknown>) {
 }
 
 describe("LspSessionImpl", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("asks for a document's symbols, and reads none as an empty list", async () => {
     const { lsp, asked } = session({ "textDocument/documentSymbol": null });
     await expect(lsp.documentSymbols(URI)).resolves.toEqual([]);
@@ -110,6 +114,29 @@ describe("LspSessionImpl", () => {
     // A second stop sends nothing more.
     await lsp.stop();
     expect(child.sent()).toHaveLength(2);
+  });
+
+  it("stops a server that never answers the shutdown, after a bounded wait", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const child = new FakeChild();
+    const lsp = new LspSessionImpl(new LspJsonRpc(child.asChildProcess()));
+    let done = false;
+    const stopping = lsp.stop().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1 + 500);
+    await stopping;
+    expect(child.sent().map((m) => m["method"])).toEqual(["shutdown"]);
+    expect(child.killed).toBe(true);
+  });
+
+  it("leaves no timer behind once the server has answered the shutdown", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { lsp } = session({ shutdown: null });
+    const stopping = lsp.stop();
+    await vi.advanceTimersByTimeAsync(500);
+    await stopping;
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("still closes when the server refuses the shutdown", async () => {

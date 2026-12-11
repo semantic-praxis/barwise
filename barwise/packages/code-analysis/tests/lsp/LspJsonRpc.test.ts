@@ -116,6 +116,41 @@ describe("LspJsonRpc", () => {
     expect(problems).toEqual([]);
   });
 
+  it("reports what any listener throws as a fault, and drops a fault listener's own", async () => {
+    const { child, rpc } = connect();
+    const faults: string[] = [];
+    for (const event of ["stderr", "malformed", "exit"]) {
+      rpc.on(event, () => {
+        throw new Error(`${event} listener`);
+      });
+    }
+    rpc.on("fault", (err: Error) => faults.push(err.message));
+    rpc.on("fault", () => {
+      throw new Error("fault listener");
+    });
+    const pending = rpc.sendRequest("a");
+    child.stderr.write("log line\n");
+    child.reply("Content-Length: 5\r\n\r\n{oops" + frame({ jsonrpc: "2.0", id: 1, result: "ok" }));
+    await expect(pending).resolves.toBe("ok");
+    child.emit("exit", 0);
+    await settle();
+    expect(faults).toEqual(["stderr listener", "malformed listener", "exit listener"]);
+  });
+
+  it("rejects a request answered with an empty error", async () => {
+    const { child, rpc } = connect();
+    const pending = rpc.sendRequest("a");
+    child.reply(frame({ jsonrpc: "2.0", id: 1, error: null }));
+    await expect(pending).rejects.toThrow("LSP error undefined: undefined");
+  });
+
+  it("reads a response with an id and no result as a null result", async () => {
+    const { child, rpc } = connect();
+    const pending = rpc.sendRequest("a");
+    child.reply(frame({ jsonrpc: "2.0", id: 1 }));
+    await expect(pending).resolves.toBeNull();
+  });
+
   it("answers a server's own request with a null result", async () => {
     const { child } = connect();
     child.reply(frame({ jsonrpc: "2.0", id: 40, method: "window/workDoneProgress/create" }));
@@ -199,6 +234,12 @@ describe("LspJsonRpc", () => {
     child.emit("exit", 1);
     await expect(rpc.sendRequest("shutdown")).rejects.toThrow("LSP server exited with code 1");
     expect(child.sent()).toEqual([]);
+    // Each refusal is its own error, carrying the cause it shares.
+    const first = (await rpc.sendRequest("a").catch((e: unknown) => e)) as Error;
+    const second = (await rpc.sendRequest("b").catch((e: unknown) => e)) as Error;
+    expect(first).not.toBe(second);
+    expect(first.cause).toBeInstanceOf(Error);
+    expect(first.cause).toBe(second.cause);
     // Closing afterwards keeps the first cause, which says more.
     rpc.close();
     await expect(rpc.sendRequest("x")).rejects.toThrow("LSP server exited with code 1");

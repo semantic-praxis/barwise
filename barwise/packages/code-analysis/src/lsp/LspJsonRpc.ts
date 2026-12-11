@@ -24,8 +24,8 @@ interface PendingRequest {
  *
  * Events: `notification` ({ method, params }), `exit` (the exit code),
  * `stderr` (text the server wrote there), `malformed` (the start of a
- * body that is not a JSON object) and `fault` (an exception thrown while
- * handling one message, such as by a `notification` listener; the
+ * body that is not a JSON object) and `fault` (an exception thrown by a
+ * listener of any of the others, or while handling one message; the
  * messages after it are still read). None of them is `error`: an `error` event with no
  * listener throws, and thrown inside a stream's data handler it is an
  * uncaught exception that ends the process. Language servers write logs to
@@ -54,7 +54,7 @@ export class LspJsonRpc extends EventEmitter {
     // Decoded by the stream, so a character split across chunks arrives whole.
     process.stderr?.setEncoding("utf8");
     process.stderr?.on("data", (data: string) => {
-      this.emit("stderr", data);
+      this.tell("stderr", data);
     });
     // Writing to a server that has gone emits EPIPE here, and an unheard
     // "error" event on a stream is an uncaught exception.
@@ -63,7 +63,7 @@ export class LspJsonRpc extends EventEmitter {
     });
     process.on("exit", (code) => {
       this.end(new Error(`LSP server exited with code ${code}`));
-      this.emit("exit", code);
+      this.tell("exit", code);
     });
   }
 
@@ -72,7 +72,7 @@ export class LspJsonRpc extends EventEmitter {
    */
   async sendRequest(method: string, params?: unknown): Promise<unknown> {
     // Nothing would ever answer, so the promise would never settle.
-    if (this.ended) throw this.ended;
+    if (this.ended) throw new Error(this.ended.message, { cause: this.ended });
     const id = this.nextId++;
     const message = { jsonrpc: "2.0", id, method, params };
 
@@ -147,13 +147,13 @@ export class LspJsonRpc extends EventEmitter {
         message = undefined;
       }
       if (typeof message !== "object" || message === null || Array.isArray(message)) {
-        this.emit("malformed", body.substring(0, 200));
+        this.tell("malformed", body.substring(0, 200));
         continue;
       }
       try {
         this.handleMessage(message as Record<string, unknown>);
       } catch (err) {
-        this.emit("fault", err);
+        this.tell("fault", err);
       }
     }
   }
@@ -171,13 +171,14 @@ export class LspJsonRpc extends EventEmitter {
   }
 
   private handleMessage(message: Record<string, unknown>): void {
-    if ("id" in message && "result" in message) {
-      // Response to a request
+    if ("id" in message && !("method" in message) && !("error" in message)) {
+      // Response to a request. A result of undefined loses its key when a
+      // JavaScript server serializes it, so a bare id is a null result.
       const id = message["id"] as number;
       const pending = this.pending.get(id);
       if (pending) {
         this.pending.delete(id);
-        pending.resolve(message["result"]);
+        pending.resolve(message["result"] ?? null);
       }
     } else if ("id" in message && "error" in message) {
       // Error response
@@ -185,12 +186,12 @@ export class LspJsonRpc extends EventEmitter {
       const pending = this.pending.get(id);
       if (pending) {
         this.pending.delete(id);
-        const err = message["error"] as { message?: string; code?: number; };
+        const err = (message["error"] ?? {}) as { message?: string; code?: number; };
         pending.reject(new Error(`LSP error ${err.code}: ${err.message}`));
       }
     } else if ("method" in message && !("id" in message)) {
       // Notification from server (no id = notification)
-      this.emit("notification", {
+      this.tell("notification", {
         method: message["method"],
         params: message["params"],
       });
@@ -202,6 +203,20 @@ export class LspJsonRpc extends EventEmitter {
         id: message["id"],
         result: null,
       });
+    }
+  }
+
+  /**
+   * Emits to listeners, and reports what one throws as a `fault` rather
+   * than letting it escape a stream or process handler, where it would be
+   * an uncaught exception. A `fault` listener that itself throws has
+   * nowhere left to report to, so that exception is dropped.
+   */
+  private tell(event: string, ...args: unknown[]): void {
+    try {
+      this.emit(event, ...args);
+    } catch (err) {
+      if (event !== "fault") this.tell("fault", err);
     }
   }
 
