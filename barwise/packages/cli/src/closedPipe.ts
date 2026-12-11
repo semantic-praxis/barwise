@@ -11,6 +11,10 @@
  * `prompt eval`) spend model calls for as long as they run.
  * `process.exit()` with no argument ends with `process.exitCode`, so a
  * failure the command already reported still reaches `set -o pipefail`.
+ * A run cut off before it set a code ends 0, not the 141 a shell reports
+ * for a process SIGPIPE killed: `barwise diff a b | head` under pipefail
+ * stays a success. Ending here stops in-flight async work, file writes included,
+ * which is what the uncaught exception it replaces did too.
  *
  * EPIPE is the closed-pipe code on POSIX; libuv on Windows can report the
  * same event as EOF. Any other stream error is rethrown, so it stays the

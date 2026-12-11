@@ -9,8 +9,8 @@
     "decision": "determinism-in-core#one-layer-out",
     "gate": "check:source-sites",
     "file": "barwise/packages/cli/src/index.ts",
-    "old": "import { commandNameIn, createProgram } from \"./cli.js\";",
-    "new": "import Anthropic from \"@anthropic-ai/sdk\";\nimport { commandNameIn, createProgram } from \"./cli.js\";\nexport { Anthropic };"
+    "old": "import { main } from \"./cli.js\";",
+    "new": "import Anthropic from \"@anthropic-ai/sdk\";\nimport { main } from \"./cli.js\";\nexport { Anthropic };"
   },
   {
     "decision": "connector-packages#connector-owns-io",

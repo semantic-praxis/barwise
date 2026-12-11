@@ -14,13 +14,15 @@
  */
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { endOnClosedPipe } from "../src/closedPipe.js";
 
 const PKG = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = resolve(PKG, "dist/index.js");
+const CLOSED_PIPE_JS = resolve(PKG, "dist/closedPipe.js");
 const MODELS = resolve(PKG, "../../examples/models");
 
 interface Ended {
@@ -78,6 +80,12 @@ describe("endOnClosedPipe", () => {
 const CRASH = /EPIPE|\n\s+at /;
 
 describe("a closed output pipe", () => {
+  it("has a built CLI to run", () => {
+    for (const file of [BIN, CLOSED_PIPE_JS]) {
+      expect(existsSync(file), `built entry missing: ${file}`).toBe(true);
+    }
+  });
+
   it("ends a command that succeeded with 0 and no stack trace", async () => {
     const { code, stderr } = await runClosed([
       "diff",
@@ -105,7 +113,7 @@ describe("a closed output pipe", () => {
     // Stands in for `import batch` or `prompt eval`, which keep calling a
     // model for as long as they run: work still to come after the failed
     // write would set exit code 3. Ending at the write leaves 0.
-    const closedPipe = new URL(`file://${resolve(PKG, "dist/closedPipe.js")}`).href;
+    const closedPipe = pathToFileURL(CLOSED_PIPE_JS).href;
     const script = [
       `const { endOnClosedOutputPipes } = await import(${JSON.stringify(closedPipe)});`,
       "endOnClosedOutputPipes();",
