@@ -188,7 +188,7 @@ paragraph.
   bracket cannot rescue. Allowed: the bracket form alone; a pid wait;
   `pgrep` without `-f`; `-xf` and `-vf`; a pattern in a variable; a
   mid-sentence mention; a heredoc body; prose in a commit message,
-  a multi-line message and inline code. 71 tests in all, each review
+  a multi-line message and inline code. 72 tests in all, each review
   finding among them. Unreadable input exits 1. Each
   refusal branch gets a mutation run with `scripts/mutate.mjs`.
 

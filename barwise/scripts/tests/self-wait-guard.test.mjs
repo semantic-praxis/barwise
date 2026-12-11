@@ -130,6 +130,8 @@ const REFUSED = [
     /"o \[\$\]HOME;"/,
   ],
   ["pkill with a signal first", `pkill -9 -f vitest`, /"vitest"/],
+  // Read as a cluster, -STOP's S would take the pattern as its value.
+  ["pkill with a signal after -f", `pkill -f -STOP vitest`, /"vitest"/],
   ["a second line", `echo start\nuntil ! pgrep -f ci:local; do sleep 1; done`, /"ci:local"/],
   [
     "a continued line",

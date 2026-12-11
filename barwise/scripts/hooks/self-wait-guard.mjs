@@ -291,9 +291,9 @@ export function parseCall(tool, args) {
       long.add(name);
       if (LONG_VALUE.has(name) && !a.includes("=")) i++;
     } else if (a.startsWith("-") && a.length > 1) {
-      // pkill takes a signal first, as -9, -TERM or -SIGKILL. A single
-      // capital (-P, -U) is an option with a value, not a signal.
-      if (tool === "pkill" && i === 0 && /^-(\d+|[A-Z]{2,})$/.test(a)) continue;
+      // pkill takes a signal anywhere before `--`, as -9, -TERM or
+      // -SIGKILL. A single capital (-P, -U) is an option with a value.
+      if (tool === "pkill" && /^-(\d+|[A-Z]{2,})$/.test(a)) continue;
       for (let k = 1; k < a.length; k++) {
         letters.add(a[k]);
         if (SHORT_VALUE.has(a[k])) {
