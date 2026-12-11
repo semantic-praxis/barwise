@@ -121,15 +121,25 @@ export function toRows(pkg, diagnostics, into = new Map()) {
  *
  * @param {Record<string, {count: number, note?: unknown}>} baseline
  * @param {Map<string, {count: number}>} run
- * @returns {{ raised: string[], lowered: string[], unnoted: string[] }}
+ * @returns {{ raised: string[], lowered: string[], unreadable: string[] }}
  *   `raised`: new rows and rows above their count. `lowered`: rows gone or
- *   below their count. `unnoted`: baseline rows with no usable note, which the
- *   gate refuses on, since a row nobody explained is a raise nobody reviewed.
+ *   below their count. `unreadable`: baseline rows the gate refuses on, each
+ *   with why -- no usable note (a row nobody explained is a raise nobody
+ *   reviewed), or a count that is not a positive whole number, which would
+ *   compare false both ways and let any number of errors through.
  */
 export function compareRows(baseline, run) {
   const raised = [];
   const lowered = [];
-  const unnoted = [];
+  const unreadable = [];
+  for (const [id, base] of Object.entries(baseline)) {
+    if (!Number.isInteger(base?.count) || base.count < 1) {
+      unreadable.push(`${id}: count is not a positive whole number`);
+    }
+    if (typeof base?.note !== "string" || base.note.trim() === "") {
+      unreadable.push(`${id}: no note`);
+    }
+  }
   for (const [id, row] of run) {
     const base = baseline[id];
     if (base === undefined || row.count > base.count) raised.push(id);
@@ -137,9 +147,49 @@ export function compareRows(baseline, run) {
   for (const [id, base] of Object.entries(baseline)) {
     const row = run.get(id);
     if (row === undefined || row.count < base.count) lowered.push(id);
-    if (typeof base.note !== "string" || base.note.trim() === "") unnoted.push(id);
   }
-  return { raised: raised.sort(), lowered: lowered.sort(), unnoted: unnoted.sort() };
+  return { raised: raised.sort(), lowered: lowered.sort(), unreadable: unreadable.sort() };
+}
+
+/**
+ * Packages whose `tsconfig.tests.json` differs from the first one's.
+ *
+ * The eleven files are one decision written eleven times, so they are held
+ * equal here rather than trusted to stay so (root CLAUDE.md, must-agree
+ * copies): a package that quietly drops the `tests/types/**` exclude, or
+ * adds `vitest.config.ts`, would change what its rows mean.
+ *
+ * @param {Record<string, string>} configs package -> file text
+ * @returns {string[]}
+ */
+export function configsThatDiffer(configs) {
+  const entries = Object.entries(configs).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  if (entries.length === 0) return [];
+  const canon = (text) => JSON.stringify(JSON.parse(text));
+  const first = canon(entries[0][1]);
+  return entries.filter(([, text]) => canon(text) !== first).map(([pkg]) => pkg);
+}
+
+/**
+ * The baseline's rows, refusing a file that parses but has no `errors`
+ * object: read as empty, it would report every error as new (exit 1) when
+ * the gate could not read its own input.
+ *
+ * @returns {Record<string, Record<string, unknown>> | undefined} undefined when absent.
+ */
+function readBaseline(path) {
+  if (!existsSync(path)) return undefined;
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    refuse([`test-types-baseline.json does not parse: ${error.message}`]);
+  }
+  const rows = parsed?.errors;
+  if (rows === null || typeof rows !== "object" || Array.isArray(rows)) {
+    refuse(["test-types-baseline.json has no `errors` object"]);
+  }
+  return rows;
 }
 
 /**
@@ -190,11 +240,18 @@ function runTsc(tsc, pkgDir) {
       cwd: pkgDir,
       stdio: ["ignore", "pipe", "pipe"],
     });
-    let output = "";
-    child.stdout.on("data", (b) => (output += b));
-    child.stderr.on("data", (b) => (output += b));
-    child.on("error", (e) => done({ status: null, signal: null, output, error: e.message }));
-    child.on("close", (status, signal) => done({ status, signal, output }));
+    // Collected apart and decoded as text, so a chunk boundary cannot split a
+    // multibyte character and a stderr write cannot land inside a stdout line.
+    let out = "";
+    let err = "";
+    child.stdout.setEncoding("utf8").on("data", (t) => (out += t));
+    child.stderr.setEncoding("utf8").on("data", (t) => (err += t));
+    const output = () => `${out}\n${err}`;
+    child.on(
+      "error",
+      (e) => done({ status: null, signal: null, output: output(), error: e.message }),
+    );
+    child.on("close", (status, signal) => done({ status, signal, output: output() }));
   });
 }
 
@@ -233,10 +290,8 @@ async function main() {
   // Imported here, not at the top, so importing this module for its pure
   // functions does not call git; running it resolves the root first, and a
   // broken or empty git refuses before anything else prints.
-  const { REPO_ROOT, trackedFiles, noteUntrackedInput, refuseUntrackedInput } = await import(
-    "./lib/tracked.mjs"
-  );
-  const { mergeBaselineRows, readExistingRows } = await import("./lib/baseline-merge.mjs");
+  const { REPO_ROOT, trackedFiles, untrackedInputs } = await import("./lib/tracked.mjs");
+  const { mergeBaselineRows } = await import("./lib/baseline-merge.mjs");
 
   const barwiseDir = join(REPO_ROOT, "barwise");
   const baselinePath = join(barwiseDir, "test-types-baseline.json");
@@ -261,18 +316,32 @@ async function main() {
       );
     }
   }
+  const configs = {};
+  for (const pkg of packages) {
+    const path = join(barwiseDir, "packages", pkg, "tsconfig.tests.json");
+    if (existsSync(path)) configs[pkg] = readFileSync(path, "utf8");
+  }
+  for (const pkg of configsThatDiffer(configs)) {
+    problems.push(`${pkg}'s tsconfig.tests.json differs from the others; they are one decision`);
+  }
   if (!existsSync(tsc)) problems.push(`no TypeScript compiler at ${relative(REPO_ROOT, tsc)}`);
   if (problems.length > 0) refuse(problems);
 
-  const inSource = (f) => /\/(src|tests)\/.*\.tsx?$/.test(f);
+  // tsc reads the disk, not git's index, so an untracked file under src/ or
+  // tests/ IS checked here and counted -- and CI, which lacks it, will not
+  // see it. That is the opposite of the other gates' blind spot, so this
+  // gate words it itself rather than through tracked.mjs's notices.
+  const inSource = (f) => /\/(src|tests)\/.*\.tsx?$/.test(f) && !/\/tests\/types\//.test(f);
+  const untracked = packages.flatMap((pkg) =>
+    untrackedInputs({ pathspec: `barwise/packages/${pkg}`, suffix: "", include: inSource })
+  );
   if (write) {
-    for (const pkg of packages) {
-      refuseUntrackedInput({
-        pathspec: `barwise/packages/${pkg}`,
-        suffix: "",
-        include: inSource,
-        gate: GATE,
-      });
+    if (untracked.length > 0) {
+      refuse([
+        "refusing to write while files tsc reads are untracked; their errors would be",
+        "counted here and missing in CI. `git add` them or move them aside:",
+        ...untracked,
+      ]);
     }
     const stale = workspacePackages(files).filter((pkg) => {
       const dir = join(barwiseDir, "packages", pkg);
@@ -282,17 +351,12 @@ async function main() {
       refuse([
         `refusing to write: dist is older than src in ${stale.join(", ")}.`,
         "Counts measured against a stale build are not the ones CI sees; run `npm run build` first.",
+        "If the build is current and only src's timestamps moved (a checkout or a stash),",
+        "the build will not rewrite dist: delete that package's dist and build again.",
       ]);
     }
   } else {
-    for (const pkg of packages) {
-      noteUntrackedInput({
-        pathspec: `barwise/packages/${pkg}`,
-        suffix: "",
-        include: inSource,
-        gate: GATE,
-      });
-    }
+    for (const f of untracked) console.log(`${GATE}: counted here, not in CI (untracked): ${f}`);
   }
 
   const started = Date.now();
@@ -330,10 +394,12 @@ async function main() {
   }
 
   if (write) {
-    const exists = existsSync(baselinePath);
-    const existing = exists ? readExistingRows(baselinePath, "errors") : {};
+    const read = readBaseline(baselinePath);
+    const exists = read !== undefined;
+    const existing = read ?? {};
     if (exists) {
-      const { raised } = compareRows(existing, run);
+      const { raised, unreadable } = compareRows(existing, run);
+      if (unreadable.length > 0) refuse(["baseline row(s) the gate cannot read:", ...unreadable]);
       if (raised.length > 0) {
         refuse([
           "refusing to write: the run has errors the baseline does not allow, and --write only lowers.",
@@ -360,13 +426,13 @@ async function main() {
     return;
   }
 
-  if (!existsSync(baselinePath)) {
+  const baseline = readBaseline(baselinePath);
+  if (baseline === undefined) {
     refuse(["no test-types-baseline.json; the first `--write` records one"]);
   }
-  const baseline = readExistingRows(baselinePath, "errors");
-  const { raised, lowered, unnoted } = compareRows(baseline, run);
-  if (unnoted.length > 0) {
-    refuse(["baseline row(s) with no note; a raise says why:", ...unnoted]);
+  const { raised, lowered, unreadable } = compareRows(baseline, run);
+  if (unreadable.length > 0) {
+    refuse(["baseline row(s) the gate cannot read (a raise says why in its note):", ...unreadable]);
   }
 
   const out = [];

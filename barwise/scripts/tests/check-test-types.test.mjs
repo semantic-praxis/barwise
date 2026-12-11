@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
   compareRows,
+  configsThatDiffer,
   packagesWithTests,
   parseTsc,
   START_NOTE,
@@ -68,7 +69,7 @@ test("parseTsc refuses a global error, a stray line, and a continuation with not
   assert.match(refusals[2], /unrecognised line: Found 3 errors/);
 });
 
-test("compareRows: new and higher raise, gone and lower lower, equal is quiet, an empty note is named", () => {
+test("compareRows: new and higher raise, gone and lower lower, equal is quiet, a bad note or count is unreadable", () => {
   const d = (file, code, n) =>
     Array.from({ length: n }, (_, i) => ({ file, line: i + 1, code, message: "m" }));
   const run = toRows("p", [
@@ -82,12 +83,24 @@ test("compareRows: new and higher raise, gone and lower lower, equal is quiet, a
     "p::g.ts::TS2339": { count: 2, note: "n" },
     "p::k.ts::TS2304": { count: 2, note: "n" }, // one below: the boundary
     "p::gone.ts::TS2322": { count: 1, note: "" },
+    "p::typo.ts::TS2322": { Count: 3, note: "raised by hand" },
   };
   assert.deepEqual(compareRows(baseline, run), {
     raised: ["p::g.ts::TS2339", "p::h.ts::TS2345"],
-    lowered: ["p::gone.ts::TS2322", "p::k.ts::TS2304"],
-    unnoted: ["p::gone.ts::TS2322"],
+    lowered: ["p::gone.ts::TS2322", "p::k.ts::TS2304", "p::typo.ts::TS2322"],
+    unreadable: [
+      "p::gone.ts::TS2322: no note",
+      "p::typo.ts::TS2322: count is not a positive whole number",
+    ],
   });
+});
+
+test("configsThatDiffer names a package whose tests config is not the others'", () => {
+  const same = '{ "extends": "./tsconfig.json", "exclude": ["dist", "tests/types/**"] }';
+  const respaced = '{"extends":"./tsconfig.json","exclude":["dist","tests/types/**"]}';
+  const drifted = '{ "extends": "./tsconfig.json", "exclude": ["dist"] }';
+  assert.deepEqual(configsThatDiffer({ core: same, llm: respaced, mcp: drifted }), ["mcp"]);
+  assert.deepEqual(configsThatDiffer({ core: same, llm: respaced }), []);
 });
 
 test("packagesWithTests finds packages with tracked tests and leaves vscode out", () => {

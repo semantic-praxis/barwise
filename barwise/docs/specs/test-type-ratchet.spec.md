@@ -64,10 +64,12 @@ In scope:
   unindented line that is neither a diagnostic nor blank (an indented
   line continues the diagnostic above it), reports an error with no
   file, or exits non-zero with no diagnostic; or when git lists no
-  tracked test file, or a baseline row has an empty `note`; or when a
-  package with tracked files under `tests/` has no `tsconfig.tests.json`
-  and is not `vscode`; or when any workspace package but `vscode` has
-  no `dist` yet; the gate shall exit 2 and say which.
+  tracked test file; or when the baseline has no `errors` object, or a
+  row with an empty `note` or a `count` that is not a positive whole
+  number; or when a package with tracked files under `tests/` has no
+  `tsconfig.tests.json` and is not `vscode`, or the packages'
+  `tsconfig.tests.json` files differ; or when any workspace package but
+  `vscode` has no `dist` yet; the gate shall exit 2 and say which.
 - When run with `--write` and a baseline exists, the gate shall lower
   counts and remove rows the run no longer produces, through
   `lib/baseline-merge.mjs`, keeping each surviving row's `note`, and
@@ -79,12 +81,12 @@ In scope:
   shows and the owner reviews, so the command that lowers cannot also
   raise.
 - When run with `--write`, the gate shall also refuse while a file under
-  a checked package's `src/` or `tests/` is untracked
-  (`refuseUntrackedInput`, since tsc reads the disk and not the index),
-  or while a package's `dist` is older than the newest file in its
-  `src/`, since counts measured against a stale build are not the ones
-  CI will see. The default check names untracked inputs
-  (`noteUntrackedInput`) and goes on.
+  a checked package's `src/` or `tests/` is untracked (tsc reads the
+  disk and not the index, so its errors would be counted here and
+  missing in CI), or while a package's `dist` is older than the newest
+  file in its `src/`, since counts measured against a stale build are
+  not the ones CI will see. The default check names untracked inputs as
+  counted here and not in CI, and goes on.
 - CI runs the gate after `build` (tsc reads the dependencies' `dist`),
   skipped on a docs-only change like the other build-reading steps;
   `ci:local` and the fault matrix pick it up from `ci.yml`.
@@ -293,6 +295,14 @@ them as ES modules, as barwise-944's third instance asks.
   passes, and nothing in the diff shows it. Accepted for ids that
   survive renames and upgrades; workstream 2 shrinks it, since each
   row it clears to zero closes the blind spot for that file and code.
+- A hand raise is not checked for its reason. Every row carries a note,
+  so raising an existing row's count and leaving the start note in
+  place passes the gate; only an empty note is refused. The diff of
+  `test-types-baseline.json` is where a reviewer sees it.
+- The stale-dist refusal reads mtimes. A checkout or stash that moves
+  `src/`'s timestamps without changing it leaves a build that does not
+  rewrite `dist`, and the refusal stands until that package's `dist`
+  is deleted and rebuilt, which its message says.
 - Shared helpers: an error in `core/tests/helpers/ModelBuilder.ts` is
   reported under each package that imports it, as a row of that
   package, since the row key includes the package.
@@ -341,3 +351,13 @@ Workstream 1, 2026-12-11.
   the comparison test now does. Uncaught and kept: the spawn-error branch
   (tsc runs under `process.execPath`, which cannot be absent while the
   gate is running), and a comment-only control.
+- After code review: a baseline row whose `count` is missing or not a
+  whole number compared false both ways and let any number of errors
+  through, so it is now refused with an empty note; a file with no
+  `errors` object is refused rather than read as empty; the eleven
+  configs are held equal by the gate itself, since they are one
+  decision; tsc's two streams are read apart and decoded as text; and
+  untracked files are named as counted here and not in CI, since tsc
+  reads them, which is the opposite of what `tracked.mjs`'s notices
+  say for the other gates. The hand-raise and stale-dist limits went
+  under Risks.
