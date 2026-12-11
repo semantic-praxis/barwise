@@ -123,9 +123,9 @@ export class ImportTranscriptCommand {
       : result.model;
     if (finalModel === undefined) return; // Cancelled, or the merge failed.
 
-    // Steps 6 and 7 run only when there is something to write. When the
-    // merge left the model as it was, the summary and the log still report
-    // what the extraction found, as the CLI does.
+    // Step 6 runs only when there is something to write. When the merge
+    // left the model as it was, the summary and the log still report what
+    // the extraction found, as the CLI does.
     let todoCount = 0;
     let noteCount = 0;
     if (finalModel !== NOTHING_TO_WRITE) {
@@ -143,6 +143,8 @@ export class ImportTranscriptCommand {
         vscode.window.showErrorMessage(
           current.kind === "unreadable"
             ? `${name} ${current.reason}, so it was left unchanged and the draft was not written; import again.`
+            : current.kind === "absent"
+            ? `${name} was removed while the transcript was being imported, so the merge was not written; import again.`
             : `${name} changed while the transcript was being imported. `
               + "It was left unchanged and the draft was not written; import again.",
         );
@@ -154,8 +156,10 @@ export class ImportTranscriptCommand {
       );
       todoCount = annotated.todoCount;
       noteCount = annotated.noteCount;
+    }
 
-      // Step 7: Open the generated file.
+    // Step 7: Open the model, written or left as it was.
+    if (finalModel !== NOTHING_TO_WRITE || existing.kind === "model") {
       const doc = await vscode.workspace.openTextDocument(outputUri);
       await vscode.window.showTextDocument(doc);
     }
@@ -452,7 +456,11 @@ export async function readExistingTarget(uri: vscode.Uri): Promise<ExistingTarge
   }
 }
 
-/** Whether two reads of the target saw the same file, byte for byte. */
+/**
+ * Whether two reads of the target saw the same file, byte for byte. A
+ * missing file and an empty one are one state on purpose: neither holds
+ * anything a write could lose.
+ */
 function sameTarget(before: ExistingTarget, after: ExistingTarget): boolean {
   if (before.kind === "model" && after.kind === "model") return before.text === after.text;
   return before.kind === "absent" && after.kind === "absent";

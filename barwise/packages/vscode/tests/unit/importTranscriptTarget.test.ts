@@ -1,7 +1,7 @@
 /**
  * The palette's transcript import writes its draft to `<name>.orm.yaml`
- * beside the transcript, merging into a model already there. Three ways
- * it used to write over a file it should have left alone (barwise-akb):
+ * beside the transcript, merging into a model already there. The ways it
+ * wrote over a file it should have left alone (barwise-akb):
  *
  * - a target that did not read as a model was treated as a fresh import,
  *   and the bare draft replaced it with no message;
@@ -36,6 +36,7 @@ const state = vi.hoisted(() => ({
   ambiguities: [] as { description: string; source_references: never[]; }[],
   dirty: [] as string[],
   logged: [] as string[],
+  opened: [] as string[],
 }));
 
 vi.mock("vscode", () => ({
@@ -82,7 +83,10 @@ vi.mock("vscode", () => ({
     get textDocuments() {
       return state.dirty.map((fsPath) => ({ uri: { fsPath }, isDirty: true }));
     },
-    openTextDocument: async () => ({}),
+    openTextDocument: async (uri: { fsPath: string; }) => {
+      state.opened.push(uri.fsPath);
+      return {};
+    },
   },
   lm: { selectChatModels: async () => state.copilotModels },
   ProgressLocation: { Notification: 15 },
@@ -142,6 +146,7 @@ beforeEach(() => {
   state.ambiguities = [];
   state.dirty = [];
   state.logged.length = 0;
+  state.opened.length = 0;
   state.files.set(TRANSCRIPT, "Every person has a person id.\n");
 });
 
@@ -209,6 +214,7 @@ describe("a target the import can read", () => {
 
     expect(state.infos).toContain("No changes detected -- existing model is up to date.");
     expect([...state.written.keys()]).toEqual([]);
+    expect(state.opened).toEqual([TARGET]);
   });
 
   it("still reports what the extraction found when there is nothing to write", async () => {
@@ -249,6 +255,20 @@ describe("a target the import can read", () => {
 
     expect([...state.written.keys()]).toEqual([]);
     expect(state.errors[0]).toContain("changed while the transcript was being imported");
+  });
+
+  it("says so when the target is removed during the extraction", async () => {
+    state.files.set(TARGET, modelYaml("Person"));
+    state.extracted = modelYaml("Person", "Order");
+    state.duringExtraction = () => state.files.delete(TARGET);
+    await run();
+
+    expect([...state.written.keys()]).toEqual([]);
+    expect(state.errors).toEqual([
+      expect.stringContaining(
+        "interview.orm.yaml was removed while the transcript was being imported",
+      ),
+    ]);
   });
 
   it("names the reason when the target cannot be read at the write", async () => {
