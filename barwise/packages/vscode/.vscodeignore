@@ -12,3 +12,13 @@ node_modules/**
 .eslintrc*
 .turbo/**
 CLAUDE.md
+# Left out since 2.0.1: each of these reached the released .vsix, where
+# none is read. webview/ is the React source; esbuild writes what the
+# panel loads to dist/webview/. dist/tests/ is the compiled integration
+# suite, test-results/ a vitest report, scripts/ the prepackage step.
+webview/**
+dist/tests/**
+test-results/**
+scripts/**
+.vscode-test/**
+media/icon.svg

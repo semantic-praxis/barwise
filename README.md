@@ -165,8 +165,7 @@ If there is no `launch.json` yet, create `.vscode/launch.json` with:
 **Option B -- Install a VSIX package:**
 
 ```sh
-cd packages/vscode
-npx @vscode/vsce package --no-dependencies
+npm run --workspace=barwise-vscode package
 ```
 
 This produces a `barwise-vscode-<version>.vsix` file. Install it in VS Code:

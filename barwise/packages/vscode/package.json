@@ -6,7 +6,7 @@
   "private": true,
   "publisher": "barwise",
   "author": "Gabe Schenz",
-  "license": "SEE LICENSE IN ../../LICENSE",
+  "license": "SEE LICENSE IN LICENSE",
   "icon": "media/icon.png",
   "repository": {
     "type": "git",
@@ -880,7 +880,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:unit": "vitest run",
-    "test:integration": "tsc -p tsconfig.test.json && vscode-test"
+    "test:integration": "tsc -p tsconfig.test.json && vscode-test",
+    "package": "node scripts/prepackage.mjs && vsce package --no-dependencies"
   },
   "dependencies": {
     "@barwise/code-analysis": "2.0.1",
@@ -907,6 +908,7 @@
     "@vitest/coverage-v8": "^5.0.5",
     "@vscode/test-cli": "^0.0.16",
     "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "4.1.1",
     "esbuild": "^0.28.2",
     "mocha": "^12.0.3",
     "react": "^19.3.0",

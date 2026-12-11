@@ -59,7 +59,7 @@ jobs:
 
       - name: Package VSIX
         working-directory: barwise/packages/vscode
-        run: npx @vscode/vsce package --no-dependencies
+        run: npm run package
 
       - name: Stage release assets
         run: |
