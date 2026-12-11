@@ -234,6 +234,7 @@
     "FactTypeVerbalizer",
     "Verbalizer",
     "buildVerbalization",
-    "isStatement"
+    "isStatement",
+    "layoutVerbalizations"
   ]
 }
