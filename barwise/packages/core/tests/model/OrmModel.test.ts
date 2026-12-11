@@ -75,6 +75,14 @@ describe("OrmModel", () => {
       ).toThrow("already exists");
     });
 
+    it("compares a padded name as stored, so it duplicates the trimmed one (barwise-x8y)", () => {
+      const model = new OrmModel({ name: "Test" });
+      model.addObjectType({ name: "Car", kind: "entity", referenceMode: "vin" });
+      expect(() => model.addObjectType({ name: " Car ", kind: "entity", referenceMode: "vin" }))
+        .toThrow('Object type "Car" already exists');
+      expect(model.objectTypes.map((o) => o.name)).toEqual(["Car"]);
+    });
+
     it("removes an unreferenced object type", () => {
       const model = new OrmModel({ name: "Test" });
       const ot = model.addObjectType({
@@ -182,6 +190,22 @@ describe("OrmModel", () => {
           readings: ["{0} places {1}"],
         })
       ).toThrow("already exists");
+    });
+
+    it("compares a padded fact type name as stored (barwise-x8y)", () => {
+      const { model, customer, order } = modelWithTypes();
+      const config = (name: string) => ({
+        name,
+        roles: [
+          { name: "places", playerId: customer.id },
+          { name: "is placed by", playerId: order.id },
+        ],
+        readings: ["{0} places {1}"],
+      });
+      model.addFactType(config("Customer places Order"));
+      expect(() => model.addFactType(config("  Customer places Order ")))
+        .toThrow('Fact type "Customer places Order" already exists');
+      expect(model.factTypes).toHaveLength(1);
     });
 
     it("removes a fact type", () => {

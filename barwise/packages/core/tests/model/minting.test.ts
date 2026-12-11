@@ -210,9 +210,16 @@ describe("a model naming what it is given", () => {
       "Person_2",
     );
     m.addObjectType({ id: "Person_3", name: "P3", kind: "entity", referenceMode: "nr" });
-    expect(m.addObjectType({ name: "Person ", kind: "entity", referenceMode: "x" }).id).toBe(
-      "Person_4",
-    );
+    // A second element named Person must be of another kind: two object
+    // types named Person are refused, a padded name included (barwise-x8y).
+    expect(
+      m.addFactType({
+        name: "Person",
+        roles: [{ name: "is", playerId: "P" }],
+        readings: ["{0} is"],
+      })
+        .id,
+    ).toBe("Person_4");
   });
 
   it("skips the ids a load reserves, and forgets them when the load ends", () => {
@@ -225,10 +232,16 @@ describe("a model naming what it is given", () => {
       return [first, stated];
     });
     expect(ids).toEqual(["Person_3", "Person"]);
-    // Ended: "Person_2" is free again.
-    expect(m.addObjectType({ name: "Person ", kind: "entity", referenceMode: "y" }).id).toBe(
-      "Person_2",
-    );
+    // Ended: "Person_2" is free again. A fact type takes the name, since a
+    // second object type named Person is refused (barwise-x8y).
+    expect(
+      m.addFactType({
+        name: "Person",
+        roles: [{ name: "is", playerId: "Person" }],
+        readings: ["{0} is"],
+      })
+        .id,
+    ).toBe("Person_2");
     // A load that throws ends its reservation too.
     expect(() =>
       m.withReserved(["Car"], () => {
