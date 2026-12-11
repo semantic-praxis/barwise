@@ -7,11 +7,17 @@
 import type { OrmModel } from "@barwise/core";
 import type { RelationalSchema, Table } from "@barwise/core/mapping";
 import { renderPopulationAsSql } from "../population/populationRenderer.js";
-import { quoteIdent } from "./sqlIdentifiers.js";
+import { identifierFor } from "./sqlIdentifiers.js";
 
 export interface DdlRenderOptions {
   /** Include population examples as INSERT statements (default: true). */
   readonly includeExamples?: boolean;
+  /**
+   * How an identifier is written. The default is ANSI's rule, the portable
+   * one: quote a name that is not plain lower case or that PostgreSQL or
+   * Snowflake reserves. The DDL export passes its dialect's rule.
+   */
+  readonly identifier?: (name: string) => string;
 }
 
 /**
@@ -27,18 +33,19 @@ export function renderDdl(
   options?: DdlRenderOptions,
 ): string {
   const includeExamples = options?.includeExamples ?? true;
-  const ddl = schema.tables.map((t) => renderTable(t)).join("\n\n");
+  const ident = options?.identifier ?? identifierFor("ansi");
+  const ddl = schema.tables.map((t) => renderTable(t, ident)).join("\n\n");
 
   // Append population examples if requested and model is provided
   if (includeExamples && model) {
-    const examples = renderPopulationAsSql(model, schema);
+    const examples = renderPopulationAsSql(model, schema, ident);
     return examples ? ddl + examples : ddl;
   }
 
   return ddl;
 }
 
-function renderTable(table: Table): string {
+function renderTable(table: Table, quoteIdent: (name: string) => string): string {
   const lines: string[] = [];
   lines.push(`CREATE TABLE ${quoteIdent(table.name)} (`);
 

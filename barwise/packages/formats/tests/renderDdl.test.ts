@@ -174,7 +174,7 @@ describe("DDL renderer", () => {
     // For the order table, the FK column should be nullable.
     // We verify the order table's FK column is nullable by checking
     // the order table section does NOT have NOT NULL on customer_id.
-    expect(ddl).toContain("CREATE TABLE order");
+    expect(ddl).toContain(`CREATE TABLE "order" (`);
   });
 
   it("renders multiple tables", () => {

@@ -351,6 +351,38 @@ describe("CHECK predicate rendering", () => {
   it("escapes embedded quotes in string literals", () => {
     expect(checkFor({ values: ["it's"] })).toBe("CHECK (amount IN ('it''s'))");
   });
+
+  it("writes each column name through the caller's identifier rule", () => {
+    // The DDL export quotes a column its dialect reserves (barwise-rck); the
+    // clause keeps the raw name in `columns` for the annotations.
+    const model = new ModelBuilder("Test")
+      .withEntityType("Customer", { referenceMode: "customer_id" })
+      .withEntityType("Order", { referenceMode: "order_nr" })
+      .withValueType("Amount", { valueConstraint: { values: ["1", "2"] } })
+      .withBinaryFactType("Customer places Order", {
+        role1: { player: "Customer", name: "places" },
+        role2: { player: "Order", name: "is placed by" },
+        uniqueness: "both",
+      })
+      .withBinaryFactType("Order has Amount", {
+        role1: { player: "Order", name: "has" },
+        role2: { player: "Amount", name: "is of" },
+        uniqueness: "role1",
+      })
+      .build();
+    const schema = new RelationalMapper().map(model);
+    const routing = routeConstraints(model, schema, postgres, "postgres", {
+      identifier: (name) => `<${name}>`,
+    });
+    expect(routing.clauses.map((c) => c.sql)).toEqual(expect.arrayContaining([
+      "CHECK (<amount> IN (1, 2))",
+      "UNIQUE (<customer_id>)",
+      "UNIQUE (<order_nr>)",
+    ]));
+    for (const column of routing.clauses.flatMap((c) => c.columns ?? [])) {
+      expect(column).not.toContain("<");
+    }
+  });
 });
 
 /**

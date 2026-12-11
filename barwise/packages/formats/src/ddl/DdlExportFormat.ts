@@ -8,8 +8,9 @@
  *   WS2): a per-dialect capability profile routes each constraint to a
  *   native clause, an informational clause (e.g. `NOT ENFORCED`), or
  *   the ConstraintSpec spillway plus a SQL comment -- degradation is
- *   visible output, never silent dropping. Core's renderer stays
- *   dialect-free; the judgment lives here.
+ *   visible output, never silent dropping. The dialect reaches the
+ *   renderer only as its identifier rule (which reserved words are
+ *   quoted, barwise-rck); the constraint judgment lives here.
  * - ExportResult structure with annotations and constraintSpecs arrays
  */
 
@@ -37,6 +38,7 @@ import {
 import { renderPopulationAsSql } from "../population/populationRenderer.js";
 import { injectBarwiseAnnotations } from "./barwiseAnnotation.js";
 import { renderDdl } from "./renderDdl.js";
+import { identifierFor } from "./sqlIdentifiers.js";
 
 /**
  * The options that render DDL alone: no annotation comments and no
@@ -87,11 +89,12 @@ export class DdlExportFormat implements ExportFormatAdapter {
       ? collectExportAnnotations(model, schema)
       : [];
 
-    // Render DDL (dialect-free), then route constraints through the
-    // dialect capability profile: extra UNIQUE/CHECK clauses,
-    // informational markers, and spillway comments.
-    let ddlText = renderDdl(schema);
-    const routing = routeConstraints(model, schema, profile, dialect);
+    // Render DDL with the dialect's identifier rule, then route
+    // constraints through its capability profile: extra UNIQUE/CHECK
+    // clauses, informational markers, and spillway comments.
+    const identifier = identifierFor(dialect);
+    let ddlText = renderDdl(schema, undefined, { identifier });
+    const routing = routeConstraints(model, schema, profile, dialect, { identifier });
     ddlText = applyConstraintRouting(ddlText, routing, profile, dialect);
 
     // If annotate is true, add source/definition comments and
@@ -116,7 +119,7 @@ export class DdlExportFormat implements ExportFormatAdapter {
     // keys: barwise computes no hash, and a row without its key violates
     // its table (surrogate-key-export.spec.md, open decision 4).
     if (includeExamples) {
-      const populationSql = renderPopulationAsSql(model, schema);
+      const populationSql = renderPopulationAsSql(model, schema, identifier);
       if (populationSql && hasGeneratedKeys(schema)) {
         ddlText += `\n${SURROGATE_POPULATION_NOTE.replace(/^/gm, "-- ")}\n`;
       } else if (populationSql) {

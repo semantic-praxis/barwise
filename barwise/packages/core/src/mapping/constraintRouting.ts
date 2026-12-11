@@ -99,7 +99,7 @@ export function unreportedConstraintSpecs(
   model: OrmModel,
   schema: RelationalSchema,
 ): ConstraintSpec[] {
-  return specsOnce(routeAll(model, schema, NO_CLAUSES, "this format").spilled);
+  return specsOnce(routeAll(model, schema, NO_CLAUSES, "this format", bare).spilled);
 }
 
 /**
@@ -120,7 +120,7 @@ export function routeUniqueOnly(
   model: OrmModel,
   schema: RelationalSchema,
 ): { uniques: RoutedUnique[]; constraintSpecs: ConstraintSpec[]; } {
-  const { clauses, spilled } = routeAll(model, schema, UNIQUE_ONLY, "this format");
+  const { clauses, spilled } = routeAll(model, schema, UNIQUE_ONLY, "this format", bare);
   const uniques = clauses.flatMap((c) =>
     c.columns ? [{ tableName: c.tableName, columns: c.columns }] : []
   );
@@ -153,6 +153,19 @@ export function withConstraintSpecs(
   return specs.length > 0 ? { constraintSpecs: specs } : {};
 }
 
+/** How a routed clause writes a column name. */
+export interface RouteConstraintsOptions {
+  /**
+   * The column name as the clause SQL writes it. The default writes it as
+   * the schema names it. A renderer that quotes identifiers passes its own
+   * quoting, so a UNIQUE or CHECK names a column the way its CREATE TABLE
+   * does: a column named `order` written bare in `UNIQUE (order)` beside
+   * `"order"` in the column list is a script no engine runs (barwise-rck).
+   * `RoutedClause.columns` keeps the schema's names either way.
+   */
+  readonly identifier?: (name: string) => string;
+}
+
 /**
  * Route every non-realized constraint in the model through the
  * dialect capability profile.
@@ -162,8 +175,15 @@ export function routeConstraints(
   schema: RelationalSchema,
   profile: DialectCapabilityProfile,
   dialectName: string,
+  options?: RouteConstraintsOptions,
 ): ConstraintRouting {
-  const { clauses, spilled, placements } = routeAll(model, schema, profile, dialectName);
+  const { clauses, spilled, placements } = routeAll(
+    model,
+    schema,
+    profile,
+    dialectName,
+    options?.identifier ?? bare,
+  );
   return {
     // Once per table and constraint: a constraint can spill twice at one
     // table (a mandatory and its column), and is still one source. Before
@@ -186,6 +206,7 @@ function routeAll(
   schema: RelationalSchema,
   profile: DialectCapabilityProfile,
   dialectName: string,
+  ident: (name: string) => string,
 ): { clauses: RoutedClause[]; spilled: RoutedSpill[]; placements: ConstraintPlacement[]; } {
   const clauses: RoutedClause[] = [];
   const spilled: RoutedSpill[] = [];
@@ -225,7 +246,7 @@ function routeAll(
     clauses.push({ tableName, sql: clauseSql, channel, ...(columns ? { columns } : {}) });
   };
   const unique = (columns: readonly string[], tableName: string, inView: ConstraintInView) =>
-    route("unique", `UNIQUE (${columns.join(", ")})`, tableName, inView, columns);
+    route("unique", `UNIQUE (${columns.map(ident).join(", ")})`, tableName, inView, columns);
 
   // A constraint across fact types is placed by the fact types it spans,
   // never by the one a 2.0 file nests it under (orm-format-3, Open
@@ -351,7 +372,7 @@ function routeAll(
         if (col1 && col2 && col1.table === col2.table) {
           route(
             "check",
-            `CHECK (${col1.column} ${c.operator} ${col2.column})`,
+            `CHECK (${ident(col1.column)} ${c.operator} ${ident(col2.column)})`,
             col1.table,
             inView,
           );
@@ -410,7 +431,7 @@ function routeAll(
       if (same) continue;
       clauses.push({
         tableName: table.name,
-        sql: `UNIQUE (${key.join(", ")})`,
+        sql: `UNIQUE (${key.map(ident).join(", ")})`,
         channel: profile.unique,
         columns: key,
       });
@@ -425,7 +446,7 @@ function routeAll(
   ): void {
     const roleId = c.roleId ?? valueRoleOf(ft, model);
     const col = roleId ? columnForRole(roleId, model, schema) : undefined;
-    const predicate = col ? renderValuePredicate(col.column, c.values, c.ranges) : "";
+    const predicate = col ? renderValuePredicate(ident(col.column), c.values, c.ranges) : "";
     const inView: ConstraintInView = [c, ft];
     if (col && predicate) {
       route("check", `CHECK (${predicate})`, col.table, inView);
@@ -724,4 +745,9 @@ function tableForFactType(
     }
   }
   return undefined;
+}
+
+/** A column name as the schema names it: the routing's default. */
+function bare(name: string): string {
+  return name;
 }

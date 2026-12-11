@@ -12,7 +12,7 @@ import {
   preferredIdentifiers,
 } from "@barwise/core";
 import type { RelationalSchema, Table } from "@barwise/core/mapping";
-import { quoteIdent } from "../ddl/sqlIdentifiers.js";
+import { identifierFor } from "../ddl/sqlIdentifiers.js";
 
 /**
  * Render populations as SQL INSERT statements.
@@ -27,6 +27,7 @@ import { quoteIdent } from "../ddl/sqlIdentifiers.js";
 export function renderPopulationAsSql(
   model: OrmModel,
   schema: RelationalSchema,
+  identifier: (name: string) => string = identifierFor("ansi"),
 ): string {
   if (model.populations.length === 0) {
     return "";
@@ -58,6 +59,7 @@ export function renderPopulationAsSql(
           table,
           factType.id,
           model,
+          identifier,
         );
         if (insertStmt) {
           insertStatements.push(insertStmt);
@@ -79,6 +81,7 @@ function renderInstanceAsInsert(
   table: Table,
   _factTypeId: string,
   _model: OrmModel,
+  quoteIdent: (name: string) => string,
 ): string | undefined {
   const columns: string[] = [];
   const values: string[] = [];

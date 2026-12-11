@@ -65,7 +65,7 @@ export function parseValuePredicate(
 ): { column: string; constraint: ValueConstraintDef; } | undefined {
   let column: string | undefined;
   const sameColumn = (c: string) => {
-    const name = c.toLowerCase();
+    const name = unquoteColumn(c).toLowerCase();
     if (column === undefined) column = name;
     return column === name;
   };
@@ -73,7 +73,7 @@ export function parseValuePredicate(
   const ranges: ValueRange[] = [];
   for (const raw of splitTopLevel(predicate.trim(), /\s+OR\s+/i)) {
     const part = stripParens(raw.trim());
-    const inList = /^(\w+)\s+IN\s*\(([\s\S]*)\)$/i.exec(part);
+    const inList = IN_LIST.exec(part);
     if (inList) {
       const literals = parseLiterals(inList[2]!);
       if (!sameColumn(inList[1]!) || !literals) return undefined;
@@ -83,7 +83,7 @@ export function parseValuePredicate(
     const range: { min?: string; max?: string; minInclusive?: boolean; maxInclusive?: boolean; } =
       {};
     for (const cond of splitTopLevel(part, /\s+AND\s+/i)) {
-      const cmp = /^(\w+)\s*(>=|<=|>|<)\s*(.+)$/.exec(cond.trim());
+      const cmp = COMPARISON.exec(cond.trim());
       const literal = cmp ? parseLiterals(cmp[3]!) : undefined;
       if (!cmp || !sameColumn(cmp[1]!) || literal?.length !== 1) return undefined;
       if (cmp[2]!.startsWith(">")) {
@@ -100,6 +100,20 @@ export function parseValuePredicate(
   }
   if (column === undefined || (values.length === 0 && ranges.length === 0)) return undefined;
   return { column, constraint: ranges.length > 0 ? { values, ranges } : { values } };
+}
+
+/**
+ * A column as a CHECK names it: bare, or double-quoted with embedded quotes
+ * doubled. The DDL export quotes a column a dialect reserves, so a CHECK on a
+ * column named `window` reads `CHECK ("window" IN (...))` (barwise-rck).
+ */
+const COLUMN = String.raw`"(?:[^"]|"")+"|\w+`;
+const IN_LIST = new RegExp(String.raw`^(${COLUMN})\s+IN\s*\(([\s\S]*)\)$`, "i");
+const COMPARISON = new RegExp(String.raw`^(${COLUMN})\s*(>=|<=|>|<)\s*(.+)$`);
+
+/** A column name with its double quotes, if any, taken off. */
+function unquoteColumn(c: string): string {
+  return c.startsWith('"') ? c.slice(1, -1).replace(/""/g, '"') : c;
 }
 
 /** `a, 'b', 'it''s'` as ["a", "b", "it's"], or undefined if not literals. */

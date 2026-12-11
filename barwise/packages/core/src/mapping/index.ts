@@ -4,6 +4,7 @@ export {
   type ConstraintPlacement,
   type ConstraintRouting,
   routeConstraints,
+  type RouteConstraintsOptions,
   type RoutedClause,
   routeUniqueOnly,
   type SpilledConstraint,
