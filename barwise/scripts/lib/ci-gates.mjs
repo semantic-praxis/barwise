@@ -70,7 +70,10 @@ export function ciGates(workflow = WORKFLOW) {
 
 /**
  * Every `run: npm <args>` step with the `if:` that guards it, as
- * `{ args, condition }` -- `condition` is `""` for an unguarded step.
+ * `{ args, condition, continueOnError }` -- `condition` is `""` for an
+ * unguarded step, and `continueOnError` is true only for a step that says
+ * `continue-on-error: true`, whose failure CI tolerates. An expression
+ * there reads as false: the step may fail CI, so it stays a gate here.
  *
  * The condition is read from the WHOLE step, not the line after `run:`.
  * `test:optimizer` writes its `if:` before its `run:`, every other guarded
@@ -103,14 +106,16 @@ export function ciSteps(workflow = WORKFLOW) {
   for (const block of blocks) {
     let args;
     let condition = "";
+    let continueOnError = false;
     for (const line of block) {
       const run = /^\s*(?:- )?run: npm (.+?)\s*$/.exec(line);
       if (run) args = run[1];
       const cond = /^\s*(?:- )?if:\s*(.+?)\s*$/.exec(line);
       if (cond) condition = cond[1];
+      if (/^\s*(?:- )?continue-on-error:\s*true\s*$/.test(line)) continueOnError = true;
     }
     if (args === undefined || SKIP.some((re) => re.test(args))) continue;
-    if (!found.some((s) => s.args === args)) found.push({ args, condition });
+    if (!found.some((s) => s.args === args)) found.push({ args, condition, continueOnError });
   }
   if (found.length === 0) {
     throw new Error(`no 'run: npm ...' steps found in ${workflow}; has the workflow moved?`);
