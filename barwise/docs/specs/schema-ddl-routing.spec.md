@@ -43,6 +43,11 @@ notices say so. Deprecated is not removed: until they go (Open decision
 without a word, which is the defect `export-constraint-specs.spec.md` fixed
 for the surfaces it covered.
 
+2026-12-11: the notices now cover the DDL only. Export has no format for
+the JSON mapping, so `barwise schema --format json` prints no notice, and
+`generate_schema`'s description says that mode has no replacement yet;
+its notice also names the options that give the same DDL (barwise-zir).
+
 ## Observed today (2026-10-24, at b09581cd)
 
 - `barwise schema ring.orm.yaml` (the irreflexive ring fixture from

@@ -269,7 +269,7 @@ run sent stays recoverable (`docs/adr/production-prompt-resolution.md`).
 Trying a candidate against a live model is `barwise prompt run`.
 
 `schema`'s DDL is deprecated on the CLI and MCP in favour of export with
-format `ddl`, which prints the same DDL
+format `ddl` and annotations and examples left out, which prints the same DDL
 (`docs/specs/schema-ddl-routing.spec.md`). Its JSON mapping has no
 replacement, and VS Code's tool carries no notice, since its export tool
 cannot yet leave out annotations (the `--surrogate-keys` row). `diagram`

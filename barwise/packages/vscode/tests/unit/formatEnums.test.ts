@@ -54,8 +54,9 @@ describe("deprecation notices", () => {
   // it names must be one barwise_export_model offers. MCP's generate_diagram
   // once named an 'svg' format no connector registers (barwise-0wa.ymj).
   const NOTICE = /DEPRECATED: Use barwise_export_model with format '([^']+)'/;
+  // The whole entry, so a notice in userDescription or displayName counts.
   const deprecated = manifest.contributes.languageModelTools
-    .filter((t) => /deprecated/i.test(t.modelDescription ?? ""))
+    .filter((t) => /deprecated/i.test(JSON.stringify(t)))
     .map((t) => t.name);
   const replacements = Object.fromEntries(
     manifest.contributes.languageModelTools.flatMap((t) => {
