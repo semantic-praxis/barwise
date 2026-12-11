@@ -196,6 +196,20 @@
           "symbol": "modelLocation"
         }
       ]
+    },
+    {
+      "name": "lineage-write-manifest",
+      "why": "the CLI and the MCP server write one .barwise/lineage.yaml for the exports each records (barwise-ace); the two must serialize and place it the same way, or a manifest one surface wrote reads differently on the other; each package owns its own filesystem I/O, so the writer is deliberately parallel, like the reader",
+      "members": [
+        {
+          "file": "packages/cli/src/workspace/lineageIo.ts",
+          "symbol": "writeManifest"
+        },
+        {
+          "file": "packages/mcp/src/workspace/lineageIo.ts",
+          "symbol": "writeManifest"
+        }
+      ]
     }
   ]
 }

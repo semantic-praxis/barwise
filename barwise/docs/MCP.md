@@ -683,6 +683,17 @@ reports constraints it could not express (DDL, OpenAPI, Avro, dbt,
 Ossie), a second content block lists each one with its pseudocode and
 a counterexample.
 
+When the artifact is written to `outputPath` and `source` is a model
+file, the export is recorded in the lineage manifest beside the model,
+as `barwise export` records it, so `lineage_status` and
+`impact_analysis` see it. A final content block then says what the
+CLI says on stderr: that the format records no lineage, that older
+exports were recorded as this model's, or that the artifact was another
+model's export. An answer spilled into the cache is not an export and
+is not recorded, and neither is an inline source or a project's domain
+(lineage is kept per model file, and `barwise export` records no project
+export either).
+
 ---
 
 ### describe_domain
@@ -782,9 +793,11 @@ against the lineage manifest.
 **Returns** JSON staleness report: which exported artifacts are stale
 (out of date with the model) versus fresh (up to date). The manifest is
 looked up next to the model file when `source` is a path; for inline
-YAML it falls back to the server's working directory. Only the CLI's
-`barwise export` records artifacts in the manifest; `export_model` does
-not, so artifacts exported through this server are not reported.
+YAML it falls back to the server's working directory. `barwise export` and `export_model`
+record the artifacts they write to an output path in the manifest. An
+artifact written any other way (a VS Code palette export, or an answer
+spilled into `.barwise/mcp-cache/`) is not recorded, so it is not
+reported.
 
 Given a path, only that model's exports are read; `unattributedArtifacts`
 lists exports that name no model and that this model does not own, and

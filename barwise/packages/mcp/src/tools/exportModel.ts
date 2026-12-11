@@ -3,17 +3,31 @@
  */
 
 import {
+  type ExportResult,
   getExporter,
   listExporters,
+  type OrmModel,
   surrogateKeyFormats,
   surrogateKeysRefusal,
 } from "@barwise/core";
+import { hashModel, type ManifestExport, recordExport } from "@barwise/core/lineage";
 import { registerDbtFormats } from "@barwise/dbt";
 import { formatConstraintReport, registerStandardFormats } from "@barwise/formats";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { resolveModels, type SourceInput, sourcePath } from "../workspace/resolve.js";
-import { boundedTextResult } from "../workspace/response.js";
+import {
+  modelLocation,
+  modelsBeside,
+  readManifest,
+  writeManifest,
+} from "../workspace/lineageIo.js";
+import {
+  isProjectSource,
+  resolveModels,
+  type SourceInput,
+  sourcePath,
+} from "../workspace/resolve.js";
+import { boundedTextResult, boundText } from "../workspace/response.js";
 import { sourceInputSchema } from "../workspace/sourceSchema.js";
 
 // Register the standard formats (DDL, OpenAPI, Avro, SQL, NORMA).
@@ -151,30 +165,101 @@ export function executeExportModel(
 
     // Return the primary text output, spilling to a file when large.
     // For multi-file formats, the text field contains a combined view.
-    const artifact = boundedTextResult(result.text, {
+    const { result: artifact, writtenTo } = boundText(result.text, {
       kind: `export-${format}`,
       source: sourcePath(source),
       outputPath,
       extension: extensionForFormat(format),
     });
+    // Only a write to the caller's path is an export; a spill into the
+    // cache is how a large answer is returned, and recording it would
+    // list cache files as artifacts.
+    const lineageNotes = outputPath && writtenTo
+      ? recordLineage(source, model, format, result, writtenTo)
+      : [];
     // In full: an agent acting on the export needs the predicate and the
     // example, not only the sentence.
     const reportText = formatConstraintReport(result.constraintSpecs, format, {
       detail: true,
       ...(domain ? { domain } : {}),
     });
-    if (!reportText) return artifact;
-    // A second block, so `content[0]` stays the artifact. Bounded on its
-    // own, and never to `outputPath`: that path names the artifact, and
-    // a spilled report written there would overwrite it.
+    // A further block, so `content[0]` stays the artifact.
+    const notes = lineageNotes.length > 0
+      ? [{ type: "text" as const, text: lineageNotes.join("\n") }]
+      : [];
+    if (!reportText) return { content: [...artifact.content, ...notes] };
+    // Bounded on its own, and never to `outputPath`: that path names the
+    // artifact, and a spilled report written there would overwrite it.
     const report = boundedTextResult(reportText, {
       kind: `export-${format}-constraints`,
       source: sourcePath(source),
     });
-    return { content: [...artifact.content, ...report.content] };
+    return { content: [...artifact.content, ...report.content, ...notes] };
   } catch (error) {
     return jsonError(error instanceof Error ? error.message : String(error));
   }
+}
+
+/**
+ * Record an export written to `artifact` in the lineage manifest beside
+ * its model, as `barwise export` does, so the lineage tools on every
+ * surface see it (barwise-ace). Returns what the caller should be told:
+ * the same things the CLI says on stderr. Inline YAML has no model file
+ * to record against, and a project's domain is not recorded, as the CLI
+ * records no project export: lineage is keyed to one model file. A
+ * failure here does not undo the write it follows, so it
+ * is reported as a note rather than as the call's error.
+ */
+function recordLineage(
+  source: SourceInput,
+  model: OrmModel,
+  format: string,
+  result: ExportResult,
+  artifact: string,
+): string[] {
+  const path = sourcePath(source);
+  if (path === undefined || isProjectSource(source)) return [];
+  const notes: string[] = [];
+  // An empty sources list reads as "depends on nothing" (barwise-ofb, R3).
+  if (!result.lineage) {
+    notes.push(`The ${format} format records no lineage; lineage impact cannot see ${artifact}.`);
+  }
+  try {
+    const { dir, sourceModel } = modelLocation(path);
+    const entry: ManifestExport = {
+      artifact,
+      format,
+      exportedAt: new Date().toISOString(),
+      modelHash: hashModel(model),
+      sources: result.lineage?.flatMap((l) => l.sources) ?? [],
+    };
+    const recorded = recordExport(
+      readManifest(dir),
+      entry,
+      { sourceModel, modelsBeside: modelsBeside(dir) },
+      model,
+    );
+    const { claimed, taken } = recorded;
+    if (claimed.length > 0) {
+      notes.push(
+        `Recorded ${claimed.length} older export(s) as ${sourceModel}'s: `
+          + claimed.map((e) => e.artifact).join(", "),
+      );
+    }
+    if (taken) {
+      notes.push(
+        `${artifact} was ${taken.sourceModel}'s export; it is now ${sourceModel}'s, `
+          + `and ${taken.sourceModel}'s lineage no longer lists it.`,
+      );
+    }
+    writeManifest(dir, recorded.manifest);
+  } catch (error) {
+    notes.push(
+      `${artifact} was written, but its lineage was not recorded: `
+        + (error instanceof Error ? error.message : String(error)),
+    );
+  }
+  return notes;
 }
 
 /** A single-field error result, formatted as pretty JSON. */

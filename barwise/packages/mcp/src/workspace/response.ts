@@ -51,11 +51,23 @@ export function boundedTextResult(
   text: string,
   opts: BoundedTextOptions,
 ): TextResult {
+  return boundText(text, opts).result;
+}
+
+/**
+ * `boundedTextResult`, and the file the text was written to when it
+ * spilled: a caller that records what it wrote (`export_model`'s
+ * lineage entry, barwise-ace) needs the path the size decided.
+ */
+export function boundText(
+  text: string,
+  opts: BoundedTextOptions,
+): { readonly result: TextResult; readonly writtenTo?: string; } {
   const limit = opts.limit ?? resolveInlineLimit();
   const bytes = Buffer.byteLength(text, "utf8");
 
   if (bytes <= limit) {
-    return textResult(text);
+    return { result: textResult(text) };
   }
 
   const spillPath = writeSpillFile(text, opts);
@@ -82,7 +94,7 @@ export function boundedTextResult(
     ? `----- end of preview (${remaining} more line(s) in the file) -----`
     : "----- end of preview -----";
 
-  return textResult(`${header}\n${preview}\n${footer}`);
+  return { result: textResult(`${header}\n${preview}\n${footer}`), writtenTo: spillPath };
 }
 
 function resolveInlineLimit(): number {
