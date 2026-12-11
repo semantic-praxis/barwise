@@ -8,12 +8,13 @@
  * All checks are deterministic code -- no LLM calls.
  */
 
-import type {
-  ExtractedPopulation,
-  ExtractedRole,
-  ExtractedSubtype,
-  ExtractionResponse,
-  InferredConstraint,
+import {
+  extractedKind,
+  type ExtractedPopulation,
+  type ExtractedRole,
+  type ExtractedSubtype,
+  type ExtractionResponse,
+  type InferredConstraint,
 } from "./ExtractionTypes.js";
 
 // ---------------------------------------------------------------------------
@@ -60,7 +61,7 @@ export function enforceConformance(
   const allEntityNames = new Set<string>();
   const valueTypeNames = new Set<string>();
   for (const ot of input.object_types) {
-    if (ot.kind === "entity") {
+    if (extractedKind(ot) === "entity") {
       allEntityNames.add(ot.name);
       if (ot.reference_mode) {
         entityRefModes.set(ot.name, ot.reference_mode);

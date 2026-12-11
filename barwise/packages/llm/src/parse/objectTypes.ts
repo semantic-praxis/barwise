@@ -3,7 +3,11 @@
  */
 
 import type { OrmModel } from "@barwise/core";
-import type { ElementProvenance, ExtractedObjectType } from "../ExtractionTypes.js";
+import {
+  type ElementProvenance,
+  extractedKind,
+  type ExtractedObjectType,
+} from "../ExtractionTypes.js";
 import { camelCase, resolveDataType } from "./helpers.js";
 
 /**
@@ -23,7 +27,7 @@ export function parseObjectTypes(
       continue;
     }
 
-    const kind = ext.kind ?? "entity";
+    const kind = extractedKind(ext);
     // An entity type takes its data type and value constraint from its
     // reference mode's value type, and core refuses them on the entity
     // (barwise-5fg). A model that attaches one anyway has still described a
@@ -50,7 +54,11 @@ export function parseObjectTypes(
       model.addObjectType({
         name: ext.name,
         kind,
-        referenceMode: ext.kind === "entity"
+        // The defaulted kind, not the field: an object type whose kind the
+        // model omitted is an entity, and core refuses an entity with no
+        // reference mode, which lost it and every fact type naming it
+        // (barwise-edg).
+        referenceMode: isEntity
           ? (ext.reference_mode ?? `${camelCase(ext.name)}_id`)
           : undefined,
         definition: ext.definition,
