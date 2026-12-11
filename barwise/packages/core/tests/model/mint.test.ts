@@ -217,7 +217,9 @@ describe("a minted constraint name", () => {
         ringType: "irreflexive",
       }, undefined],
       // Shapes no validation rule reports, or that the agreement test's
-      // fixtures reach another way (mintAgreesWithValidation.test.ts).
+      // fixtures reach another way (mintAgreesWithValidation.test.ts). The
+      // lists naming one role twice are all `constraint/duplicate-role`'s,
+      // which the agreement test reaches with a uniqueness alone.
       ["a ring naming one role twice", {
         type: "ring",
         id: "x",

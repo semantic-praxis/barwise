@@ -52,6 +52,7 @@ export const RULE_ID = {
   cardinalityMaxLessThanMin: "constraint/cardinality-max-less-than-min",
   cardinalityNonUnary: "constraint/cardinality-non-unary",
   disjunctiveMandatoryTooFewRoles: "constraint/disjunctive-mandatory-too-few-roles",
+  duplicateRoleInConstraint: "constraint/duplicate-role",
   equalityArityMismatch: "constraint/equality-arity-mismatch",
   exclusionTooFewRoles: "constraint/exclusion-too-few-roles",
   subtypeConstraintTooFewSubtypes: "constraint/subtype-constraint-too-few-subtypes",
@@ -369,6 +370,17 @@ const RULE_DESCRIPTORS = {
     messages: {
       default: (span: string): string =>
         `Exclusive-or constraint over ${span} must reference at least 2 roles.`,
+    },
+  },
+  [RULE_ID.duplicateRoleInConstraint]: {
+    severity: "error",
+    description:
+      "A constraint's list of roles names one role more than once, so its reading names that role's player twice and states something the constraint does not.",
+    messages: {
+      default: (kind: string, ftName: string, roleId: string): string =>
+        `${kind} constraint in fact type "${ftName}" names role id "${roleId}" more than once in one list of roles.`,
+      acrossFactTypes: (kind: string, span: string, roleId: string): string =>
+        `${kind} constraint over ${span} names role id "${roleId}" more than once in one list of roles.`,
     },
   },
   [RULE_ID.externalUniquenessAllLocal]: {
