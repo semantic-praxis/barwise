@@ -41,7 +41,7 @@ barwise-4hh was filed on 2026-09-24. The guide has had nine commits since
 | 2. Only importer limitations are documented             | Partly fixed. The Exports preamble now says DDL, OpenAPI, Avro, dbt and Ossie report the constraints they cannot carry, and what Avro, OpenAPI and dbt keep of keys. No export section has a list of what it drops; NORMA and Ossie have no export section at all.                                                                           |
 | 3. `--dialect` and its seven dialects are absent        | Still absent. The guide says "per dialect" once and names none of `ansi`, `snowflake`, `bigquery`, `postgres`, `mysql`, `redshift`, `databricks`.                                                                                                                                                                                            |
 | 4. `--samples`, `--alternatives`, `--trail`, `--domain` | Still absent from the guide. The first three are `import transcript` options; `--domain` is an `export` option. `--surrogate-keys`, added since, is absent too.                                                                                                                                                                              |
-| 5. NORMA rated `high` and "nearly lossless"             | Still so. barwise-ro8 (constraints re-homed) and barwise-oph (population sample flag dropped) are both open.                                                                                                                                                                                                                                 |
+| 5. NORMA rated `high` and "nearly lossless"             | Still so. barwise-ro8 (constraints re-homed) and barwise-oph (population sample flag dropped) are both open. The other way round, the NORMA Limitations still say value ranges are not imported (barwise-5t9.1), which was fixed and closed.                                                                                                 |
 
 ## Should the matrix be generated from the registry? (resolved: no; checked instead)
 
@@ -78,6 +78,8 @@ In scope:
   dialects, and for each whether PRIMARY KEY, FOREIGN KEY, UNIQUE and
   CHECK are written as native clauses, as informational clauses (written,
   not enforced), or not at all (a comment).
+- The SQL import section shall document `barwise import sql --dialect`,
+  which reads the same seven dialects.
 - The guide shall document `--domain` and `--surrogate-keys` for export,
   and `--samples`, `--alternatives` and `--trail` for `import transcript`,
   each as a `barwise ...` code span that `gettingStartedDocs.test.ts`
@@ -91,6 +93,9 @@ In scope:
   (model to NORMA to model) lossless; it shall name barwise-ro8 and
   barwise-oph as the exceptions, so the guide does not link to a page
   that contradicts it.
+- The NORMA import section shall drop the value-range limitation, since
+  barwise-5t9.1 is closed, after an import of a NORMA file with a range
+  confirms the range comes back.
 
 Out of scope:
 
@@ -105,17 +110,17 @@ Out of scope:
 
 ## Inventory
 
-| Area                                        | Current state                                                           | Verdict                                                                        |
-| ------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `barwise/docs/IMPORT_EXPORT.md`, matrix     | 6 rows; 3 right                                                         | rewritten to the 10 registered formats; Confidence column removed              |
-| `IMPORT_EXPORT.md`, Exports                 | sections for DDL, OpenAPI, dbt, Avro                                    | NORMA and Ossie added; each section gains "What it drops"                      |
-| `IMPORT_EXPORT.md`, Imports                 | sections for DDL, OpenAPI, NORMA, Transcript                            | SQL, dbt, Ossie and the code importers added; Transcript moves out of the list |
-| `cli/tests/docs/importExportDocs.test.ts`   | does not exist                                                          | new: the drift test                                                            |
-| `cli/tests/docs/gettingStartedDocs.test.ts` | scans nine docs for `barwise` commands and flags; not this guide        | adds `barwise/docs/IMPORT_EXPORT.md` to its list                               |
-| `trial/loss-sets/{norma,openapi}.json`      | `$comment` cites this guide; norma's calls the importer nearly lossless | re-derived from the rewritten guide (workstream 3)                             |
-| `trial/loss-sets/{ddl,dbt}.json`            | `$comment` cites specs and code, not this guide                         | `$comment` keeps its authorities; `allowed` checked against the guide          |
-| `barwise/docs/NORMA_VS_ORM_YAML.md`         | field-level NORMA comparison; its round-trip status calls RT-A lossless | round-trip status names barwise-ro8 and barwise-oph; the rest untouched        |
-| `FormatDescriptor` (core)                   | no prose fields                                                         | untouched (see the resolved question above)                                    |
+| Area                                        | Current state                                                                                                                                      | Verdict                                                                                         |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `barwise/docs/IMPORT_EXPORT.md`, matrix     | 6 rows; 3 right                                                                                                                                    | rewritten to the 10 registered formats; Confidence column removed                               |
+| `IMPORT_EXPORT.md`, Exports                 | sections for DDL, OpenAPI, dbt, Avro                                                                                                               | NORMA and Ossie added; each section gains "What it drops"                                       |
+| `IMPORT_EXPORT.md`, Imports                 | sections for DDL, OpenAPI, NORMA, Transcript                                                                                                       | SQL, dbt, Ossie and the code importers added; Transcript moves out of the list                  |
+| `cli/tests/docs/importExportDocs.test.ts`   | does not exist                                                                                                                                     | new: the drift test                                                                             |
+| `cli/tests/docs/gettingStartedDocs.test.ts` | scans nine docs for `barwise` commands and flags; not this guide                                                                                   | adds `barwise/docs/IMPORT_EXPORT.md` to its list                                                |
+| `trial/loss-sets/{norma,openapi}.json`      | `$comment` cites this guide; norma's calls the importer nearly lossless and allows `population modified`, the delta barwise-oph tracks as a defect | re-derived from the rewritten guide; norma's `population modified` entry removed (workstream 3) |
+| `trial/loss-sets/{ddl,dbt}.json`            | `$comment` cites specs and code, not this guide                                                                                                    | `$comment` keeps its authorities; `allowed` checked against the guide                           |
+| `barwise/docs/NORMA_VS_ORM_YAML.md`         | field-level NORMA comparison; its round-trip status calls RT-A lossless                                                                            | round-trip status names barwise-ro8 and barwise-oph; the rest untouched                         |
+| `FormatDescriptor` (core)                   | no prose fields                                                                                                                                    | untouched (see the resolved question above)                                                     |
 
 `docs/CLI.md` documents every command's options already; the guide links
 to it for the full list and documents only the options that change what
@@ -152,8 +157,10 @@ escape it.
 ## Alternatives considered
 
 - **Generate the matrix.** Rejected above: it moves prose into core.
-- **Pin the expected format list inside the test.** The capability-matrix
-  tests in the root `CLAUDE.md` work this way. It would need the list
+- **Pin the expected format list inside the test.** The MCP and VS Code
+  tool lists are pinned this way, by `toEqual` tests (root `CLAUDE.md`);
+  `check:capability-matrix` reads both sides, which is the precedent
+  this spec follows. It would need the list
   edited by hand on every registration, and it checks the doc against
   the test rather than against the registry, so a format registered and
   not documented would pass. Reading the registry catches exactly that.
@@ -187,7 +194,7 @@ Acceptance: the drift test passes, and each of these planted changes to
 the guide fails it, naming the format: a row removed (`avro`); a row added
 for a name not registered; a capability cell flipped (`dbt` Import set to
 `--`); a section removed (Exports, `### Ossie`); a heading the test does
-not know.
+not know. `gettingStartedDocs.test.ts` passes with the guide in its list.
 
 ### 2. Each export says what it drops; the options are documented
 
@@ -206,18 +213,24 @@ loss set, since nothing else will check the Ossie list. Document `--dialect`, `-
 
 Acceptance: every exporter section has a "What it drops" list; the
 dialect check fails on a planted wrong cell (snowflake's UNIQUE set to
-native) and on a dialect missing from the table;
-`gettingStartedDocs.test.ts` passes with the guide in its list.
+native) and on a dialect missing from the table; every option this
+workstream documents is a `barwise ...` span that
+`gettingStartedDocs.test.ts` resolves.
 
 ### 3. The trial's loss sets are re-derived from the guide (provisional: not yet grounded)
 
 Check each loss set's `allowed` list against the rewritten guide, and
 re-grade barwise-dnm, barwise-ro8, barwise-a0h and barwise-vsp. One rule
-governs what may enter `allowed`: a drop the format cannot carry (Avro
-has no keys; OpenAPI has no seat for a population) is a loss; a drop that
-an open issue tracks as a defect (barwise-ro8, barwise-oph) is not, and
-stays out of `allowed`, so the round trip keeps reporting it until the
-issue closes. The guide marks the two kinds apart (see the open decision
+governs what may enter `allowed`: a drop an open issue tracks is never
+allowed, so the round trip keeps reporting it until the issue closes; any
+other drop the guide records as one the format cannot carry (Avro has no
+keys; OpenAPI has no seat for a population) is. The open issue wins when
+both could be said, as for barwise-oph, whose cause is that NORMA has no
+seat for the sample flag: the issue asks for a fix (a NORMA extension
+element), so it is a defect until someone closes it as a limit. That
+removes `norma.json`'s `population modified` entry, which today
+allows the barwise-oph delta, and its `$comment` stops naming value
+ranges (barwise-5t9.1, now fixed) as a loss. The guide marks the two kinds apart (see the open decision
 on where a drop points). `norma.json` and `openapi.json` cite the guide
 in their `$comment`; `ddl.json` and `dbt.json` keep the specs and code
 they cite, and gain a guide reference only where an entry rests on it.
@@ -232,7 +245,10 @@ lands.
 ## API and migration impact
 
 - No package API changes. The drift test imports the three registration
-  functions the CLI already calls.
+  functions (`registerStandardFormats`, `registerDbtFormats`,
+  `registerCodeFormats`), and from workstream 2 `SQL_DIALECTS`
+  (`@barwise/core/sql`) and `resolveDialectProfile`
+  (`@barwise/core/mapping`), all already exported.
 - Only `cli` gains a test file. No downstream package is affected.
 
 ## Open decisions (for review)
