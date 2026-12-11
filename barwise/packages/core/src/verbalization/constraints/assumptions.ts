@@ -19,7 +19,7 @@
 import {
   type Constraint,
   isOverSubtypes,
-  joinOperandsOf,
+  repeatedRoleIds,
   roleIdsOf,
   subtypeFactIdsOf,
 } from "../../model/Constraint.js";
@@ -34,8 +34,8 @@ import type { JoinOperand } from "../../model/RolePath.js";
 export function sentenceHolds(c: Constraint, model: ConstraintModel): boolean {
   // A list naming one role twice reads as two of its player ("each
   // combination of Person and Person"), or as a ring over positions the
-  // constraint does not name. Nothing reports it (barwise-ik3).
-  if (!roleListsDistinct(c)) return false;
+  // constraint does not name: `constraint/duplicate-role` (barwise-ik3).
+  if (repeatedRoleIds(c).length > 0) return false;
   switch (c.type) {
     case "join_subset":
       return comparable([c.subset, c.superset], model);
@@ -72,23 +72,6 @@ export function sentenceHolds(c: Constraint, model: ConstraintModel): boolean {
     return sharesPlayer(roles, model);
   }
   return true;
-}
-
-/**
- * Each list of roles a sentence reads names each role once. Two lists
- * (a subset's sides, an equality's) are read separately: the same role on
- * both sides states a tautology, which is what is stored. A join path may
- * pass through one role twice, and its operands are checked as paths.
- */
-function roleListsDistinct(c: Constraint): boolean {
-  const lists: readonly (readonly string[])[] = c.type === "subset"
-    ? [c.subsetRoleIds, c.supersetRoleIds]
-    : c.type === "equality"
-    ? [c.roleIds1, c.roleIds2]
-    : joinOperandsOf(c).length > 0
-    ? []
-    : [roleIdsOf(c)];
-  return lists.every((ids) => new Set(ids).size === ids.length);
 }
 
 function sharesPlayer(roleIds: readonly string[], model: ConstraintModel): boolean {

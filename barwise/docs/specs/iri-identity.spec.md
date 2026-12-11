@@ -35,7 +35,7 @@ trial lane's models stay as written, its ratchet brought current) and 7c
 deferred by the owner and filed as barwise-wcg.vn2
 
 Created: 2026-10-28
-Last-updated: 2026-11-05
+Last-updated: 2026-12-11
 Tracking: barwise-wcg, barwise-y1b
 Plan-reviewed: 15d6f18e (pr-review x5, code-review x3; re-pointed after WS6 was grounded and decisions 18 to 20 taken)
 Touches: barwise/packages/core/src/model/,
@@ -1087,6 +1087,10 @@ build differs from the bullet above:
   phrasing guess no rule reports: a role list naming one role twice
   (barwise-ik3) and join operands rooted at different types (barwise-sq2)
   were two, and such a shape is caught only by reading the phrasing paths.
+- 2026-12-11: the first of those two is now reported:
+  `constraint/duplicate-role` reads the same role lists the guard does
+  (`roleListsOf` and `repeatedRoleIds` in `model/Constraint.ts`), and the
+  agreement test classifies it as refused (barwise-ik3).
 - The key holds what the sentence prints: a role is its position, its name
   and its fact type's name, readings and players; an internal constraint
   also carries its host fact type, which its sentence names even where no

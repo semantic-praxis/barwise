@@ -95,6 +95,11 @@ const REFUSED: Record<string, Refused> = {
   "constraint/subtype-constraint-unknown-subtype-fact": {
     constraint: { type: "exclusion", id: "x", subtypeFactIds: ["sM", "nope"] } as Constraint,
   },
+  "constraint/duplicate-role": {
+    // "Each combination of Person and Person": two of one role's player.
+    constraint: { type: "internal_uniqueness", id: "x", roleIds: ["w0", "w0"] } as Constraint,
+    host: "w",
+  },
   "constraint/exclusion-too-few-roles": {
     // "No Person both works for ..." forbids what a one-role exclusion
     // does not constrain at all.
@@ -235,7 +240,7 @@ const STATED: Record<string, string> = {
   "constraint/frequency-max-less-than-min": "the sentence prints both bounds as stored",
   "constraint/join-ring-single-fact-type": "a warning that a plain ring says the same thing",
   "constraint/spanning-all-roles":
-    "advice about the fact type; a list that spans by naming one role twice is refused for that",
+    "advice about the fact type, which counts each role once; a role named twice is duplicate-role's",
   "constraint/subset-arity-mismatch": "each side's roles are printed as stored",
 };
 
