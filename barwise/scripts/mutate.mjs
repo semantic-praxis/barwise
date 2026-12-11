@@ -35,6 +35,7 @@
  * Usage:
  *   node scripts/mutate.mjs --file <path> --old <text> --new <text>
  *                           [--count N] [--expect-exit N] [--backup-dir <path>]
+ *                           [--parse-check on|off]
  *                           -- <command> [args...]
  *
  * --expect-exit N makes CAUGHT mean the command exited exactly N with the
@@ -67,17 +68,20 @@
  *                  the exit status, so a red command reports CAUGHT for
  *                  every mutation -- barwise-1019), or, with
  *                  --expect-exit N other than 2, the command exited 2,
- *                  or the mutated file no longer PARSES (JavaScript,
- *                  TypeScript, JSON or YAML) where the original did: the
- *                  command then fails on the syntax error before any test
- *                  runs, which reads as CAUGHT whatever the tests check
- *                  (barwise-iyi)
+ *                  or the mutated file no longer PARSES where the original
+ *                  did: the command then fails on the syntax error before
+ *                  any test runs, which reads as CAUGHT whatever the tests
+ *                  check (barwise-iyi). The kinds read, and what counts as
+ *                  syntax, are in scripts/lib/parse-errors.mjs; the check
+ *                  needs barwise's node_modules (typescript, yaml), and
+ *                  --parse-check off skips it for a probe whose point is a
+ *                  syntax error
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { basename, extname, isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
+import { parseErrors } from "./lib/parse-errors.mjs";
 import { REPO_ROOT } from "./lib/tracked.mjs";
 
 const REFUSED = 2;
@@ -134,6 +138,12 @@ if (expectRaw !== undefined && (expectExit === null || expectExit < 1 || expectE
   refuse(`--expect-exit must be an exit code from 1 to 255, got "${flags["expect-exit"]}"`);
 }
 
+const parseCheckRaw = flags["parse-check"] ?? "on";
+if (parseCheckRaw !== "on" && parseCheckRaw !== "off") {
+  refuse(`--parse-check must be on or off, got "${parseCheckRaw}"`);
+}
+const parseCheck = parseCheckRaw === "on";
+
 const target = isAbsolute(flags.file) ? flags.file : resolve(REPO_ROOT, flags.file);
 if (!existsSync(target)) {
   refuse(`no such file: ${target}\n  (paths resolve against the repo root, not the cwd)`);
@@ -163,72 +173,41 @@ if (mutated === original) {
   refuse("the replacement leaves the file byte-identical; nothing to run");
 }
 
-/**
- * The parse errors `text` has as the kind of file `path` names, or null
- * for a kind this script does not parse.
- *
- * A mutant that breaks the syntax fails the command before any test
- * looks at it: vitest's transform, `node` loading the module, or the
- * model reader throws, and the exit status is the same 1 a failing
- * assertion gives. CAUGHT would then be a false kill (barwise-iyi). Only
- * syntax is checked, which is all vitest's transform and `node` check;
- * a type error is left alone, because a command that type-checks is
- * entitled to report it as its catch.
- *
- * The parsers are the workspace's own devDependencies, loaded from this
- * script's directory so the caller's cwd does not change which copy.
- */
-const SCRIPT_KINDS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
-function parseErrors(path, text) {
-  const ext = extname(path).toLowerCase();
-  const load = createRequire(import.meta.url);
-  if (SCRIPT_KINDS.has(ext)) {
-    const ts = load("typescript");
-    const { diagnostics } = ts.transpileModule(text, {
-      fileName: basename(path),
-      reportDiagnostics: true,
-      compilerOptions: { target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.Preserve },
-    });
-    return diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, " "));
-  }
-  if (ext === ".json") {
-    try {
-      JSON.parse(text);
-      return [];
-    } catch (err) {
-      return [err instanceof Error ? err.message : String(err)];
-    }
-  }
-  if (ext === ".yaml" || ext === ".yml") {
-    const { parseAllDocuments } = load("yaml");
-    return parseAllDocuments(text).flatMap((doc) => doc.errors.map((e) => e.message));
-  }
-  return null;
-}
-
+// A mutant that does not parse fails the command before any test reads it,
+// with the exit 1 a failing assertion gives, so CAUGHT would be a false kill
+// (barwise-iyi). Only a file that parses unmutated is judged: one the parser
+// already objects to cannot say which errors the mutation added, since the
+// messages carry positions. `--parse-check off` skips the check, for a
+// probe whose point is a syntax error: a test that a reader reports one.
 let parse = [];
-try {
-  // Only a file that parses unmutated is judged: one the parser already
-  // objects to (a tsconfig with comments, read as JSON) cannot say which
-  // errors the mutation added, since the messages carry positions.
-  const originalErrors = parseErrors(target, original);
-  if (originalErrors !== null && originalErrors.length === 0) {
-    parse = parseErrors(target, mutated);
+if (parseCheck) {
+  try {
+    const originalErrors = parseErrors(target, original);
+    if (originalErrors !== null && originalErrors.length === 0) {
+      parse = parseErrors(target, mutated);
+    }
+  } catch (err) {
+    const missing = err?.code === "MODULE_NOT_FOUND";
+    refuse(
+      `could not check that the mutated ${flags.file} still parses: ${
+        err instanceof Error ? err.message : String(err)
+      }\n`
+        + (missing
+          ? `  The parsers come from barwise's node_modules, which is missing here: run\n`
+            + `  npm ci in barwise/, or pass --parse-check off to take the reading without it.\n`
+          : `  The parser itself failed on this input; --parse-check off takes the reading\n`
+            + `  without the check.\n`)
+        + `  Nothing was written.`,
+    );
   }
-} catch (err) {
-  refuse(
-    `could not check that the mutated ${flags.file} still parses: ${
-      err instanceof Error ? err.message : String(err)
-    }\n`
-      + `  Run npm ci from barwise/ so its parsers are installed. Nothing was written.`,
-  );
 }
 if (parse.length > 0) {
   refuse(
     `the mutation leaves ${flags.file} unparsable:\n`
       + parse.slice(0, 3).map((m) => `    ${m}\n`).join("")
       + `  The command would fail on the syntax before any test ran, which reads\n`
-      + `  as CAUGHT whatever the tests check. Choose a mutation that still parses.\n`
+      + `  as CAUGHT whatever the tests check. Choose a mutation that still parses,\n`
+      + `  or pass --parse-check off when the syntax error is the point.\n`
       + `  Nothing was written.`,
   );
 }

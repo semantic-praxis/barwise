@@ -1256,71 +1256,72 @@ test("mutate refuses a mutation that leaves the file unparsable (barwise-iyi) [a
   // way a suite fails on a module it cannot load, so only the refusal keeps
   // these readings from being CAUGHT.
   const dir = mutateRepo({ subject: "value = GOOD\n" });
+  /** One mutate run over `file`, holding `text`, against a command that fails on any change. */
+  const probe = (file, text, old, next, extra = []) => {
+    writeFileSync(join(dir, file), text);
+    writeFileSync(
+      join(dir, "same.mjs"),
+      `import { readFileSync } from "node:fs";\n`
+        + `process.exit(readFileSync(${JSON.stringify(file)}, "utf8") === ${
+          JSON.stringify(text)
+        } ? 0 : 1);\n`,
+    );
+    return mutate(dir, [
+      "--file",
+      file,
+      "--old",
+      old,
+      "--new",
+      next,
+      ...extra,
+      "--",
+      process.execPath,
+      "same.mjs",
+    ]);
+  };
   try {
-    const cases = [
-      ["subject.mjs", "export const value = 1;\n", "= 1;", "= ;"],
-      ["subject.ts", "export const value: number = 1;\n", "number = 1;", "number = (1;"],
-      ["subject.json", '{ "value": 1 }\n', '"value": 1', '"value": '],
-      ["subject.yaml", "value: [1, 2]\n", "[1, 2]", "[1, 2"],
+    const refusals = [
+      ["subject.mjs", "export const value = 1;\n", "= 1;", "= ;", /line 1/],
+      // An early error, which the TypeScript parser alone does not report:
+      // node refuses to load it all the same.
+      [
+        "subject.ts",
+        "export async function load(): Promise<number> {\n  return await 1;\n}\n",
+        "export async function",
+        "export function",
+        /reserved word/,
+      ],
+      ["subject.ts", "export const value: number = 1;\n", "number = 1;", "number = (1;", /line 1/],
+      ["subject.json", '{ "value": 1 }\n', '"value": 1', '"value": ', /JSON/],
+      ["subject.jsonl", '{"a":1}\n{"b":2}\n', '{"b":2}', '{"b":2,}', /line 2/],
+      ["subject.yaml", "value: [1, 2]\n", "[1, 2]", "[1, 2", /./],
+      ["tsconfig.json", '{ "compilerOptions": { "strict": true } }\n', "true", "", /./],
     ];
-    for (const [file, text, old, next] of cases) {
-      writeFileSync(join(dir, file), text);
-      writeFileSync(
-        join(dir, "same.mjs"),
-        `import { readFileSync } from "node:fs";\n`
-          + `process.exit(readFileSync(${JSON.stringify(file)}, "utf8") === ${
-            JSON.stringify(text)
-          } ? 0 : 1);\n`,
-      );
-      const r = mutate(dir, [
-        "--file",
-        file,
-        "--old",
-        old,
-        "--new",
-        next,
-        "--",
-        process.execPath,
-        "same.mjs",
-      ]);
+    for (const [file, text, old, next, says] of refusals) {
+      const r = probe(file, text, old, next);
       assert.equal(
         r.status,
         2,
         `${file}: expected refusal (2), got ${r.status}:\n${r.stdout}${r.stderr}`,
       );
-      assert.match(r.stderr, /leaves subject\.\w+ unparsable/, file);
+      assert.match(r.stderr, /leaves \S+ unparsable/, file);
+      assert.match(r.stderr, says, file);
       assert.doesNotMatch(r.stdout, /CAUGHT/, file);
       assert.equal(readFileSync(join(dir, file), "utf8"), text, `${file} was written`);
     }
 
-    // A mutation that still parses is read as before, and so is a file the
-    // parser already rejects unmutated (JSON with a comment), and a kind of
-    // file that is not parsed at all.
+    // A mutation that still parses is read as before: a type change, a
+    // trailing comma in a tsconfig (which tsc reads as JSONC), and a kind of
+    // file that is not parsed at all. So is a file that did not parse before
+    // the mutation, since its errors cannot say which ones the mutation added.
     const readings = [
-      ["subject.ts", "export const value: number = 1;\n", "= 1;", "= 2;"],
-      ["subject.json", '// note\n{ "value": 1 }\n', '"value": 1', '"value": '],
+      ["subject.mjs", "export const value = ;\n", "value", "other"],
+      ["subject.ts", "export const value: number = 1;\n", "number = 1;", "string = 1;"],
+      ["tsconfig.json", '{ "compilerOptions": { "strict": true } }\n', "true", "true,"],
       ["subject.txt", "value = GOOD\n", "GOOD", "(("],
     ];
     for (const [file, text, old, next] of readings) {
-      writeFileSync(join(dir, file), text);
-      writeFileSync(
-        join(dir, "same.mjs"),
-        `import { readFileSync } from "node:fs";\n`
-          + `process.exit(readFileSync(${JSON.stringify(file)}, "utf8") === ${
-            JSON.stringify(text)
-          } ? 0 : 1);\n`,
-      );
-      const r = mutate(dir, [
-        "--file",
-        file,
-        "--old",
-        old,
-        "--new",
-        next,
-        "--",
-        process.execPath,
-        "same.mjs",
-      ]);
+      const r = probe(file, text, old, next);
       assert.equal(
         r.status,
         0,
@@ -1328,6 +1329,21 @@ test("mutate refuses a mutation that leaves the file unparsable (barwise-iyi) [a
       );
       assert.match(r.stdout, /CAUGHT/, file);
     }
+
+    // --parse-check off takes the reading, for a probe whose point is the
+    // syntax error; anything else for the flag is refused.
+    const off = probe("subject.yaml", "value: [1, 2]\n", "[1, 2]", "[1, 2", [
+      "--parse-check",
+      "off",
+    ]);
+    assert.equal(off.status, 0, off.stdout + off.stderr);
+    assert.match(off.stdout, /CAUGHT/);
+    const bad = probe("subject.yaml", "value: [1, 2]\n", "[1, 2]", "[1, 3]", [
+      "--parse-check",
+      "no",
+    ]);
+    assert.equal(bad.status, 2, bad.stdout + bad.stderr);
+    assert.match(bad.stderr, /--parse-check must be on or off/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
