@@ -27,6 +27,7 @@ import { renderValuePredicate } from "../sql/valuePredicate.js";
 import { ConstraintVerbalizer } from "../verbalization/index.js";
 import { DIALECT_PROFILES, type DialectCapabilityProfile } from "./dialectCapabilities.js";
 import type { RelationalSchema, RoutedUnique, Table } from "./RelationalSchema.js";
+import { valueRoleOf } from "./valueRole.js";
 
 /** A constraint clause to inject into a rendered CREATE TABLE. */
 export interface RoutedClause {
@@ -695,15 +696,6 @@ function valueColumnForUniqueness(
   const partnerPlayer = partner ? model.getObjectType(partner.playerId) : undefined;
   if (player?.kind !== "value" || partnerPlayer?.kind !== "entity") return undefined;
   return partner ? findColumn(partner.id, schema) : undefined;
-}
-
-/** The role id of the value side of an entity-value binary, if any. */
-export function valueRoleOf(ft: FactType, model: OrmModel): string | undefined {
-  if (ft.arity !== 2) return undefined;
-  const valueRole = ft.roles.find(
-    (r) => model.getObjectType(r.playerId)?.kind === "value",
-  );
-  return valueRole?.id;
 }
 
 /** The table nearest to a fact type, for placing spillway comments. */

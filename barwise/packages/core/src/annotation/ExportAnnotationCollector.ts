@@ -16,8 +16,8 @@
  * WS3).
  */
 
-import { valueRoleOf } from "../mapping/constraintRouting.js";
 import type { Column, RelationalSchema, Table } from "../mapping/RelationalSchema.js";
+import { valueRoleOf } from "../mapping/valueRole.js";
 import { isValueConstraint, type ValueConstraint } from "../model/Constraint.js";
 import type { FactType } from "../model/FactType.js";
 import { isValueType, type ValueConstraintDef, type ValueType } from "../model/ObjectType.js";
