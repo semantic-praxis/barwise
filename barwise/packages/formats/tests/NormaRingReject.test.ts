@@ -2,7 +2,9 @@
  * NORMA import rejects an unrecognized ring type instead of coercing
  * it to "irreflexive" (barwise-869). Coercion silently rewrote the
  * model's semantics; an unknown value in NORMA's fixed vocabulary
- * means a version mismatch and must fail loudly.
+ * means a version mismatch and must fail loudly. A value NORMA does
+ * define but barwise cannot state is refused by name instead
+ * (NormaCombinedRingTypes.test.ts, barwise-vc3).
  */
 import { describe, expect, it } from "vitest";
 import { NormaImportFormat } from "../src/norma/NormaImportFormat.js";
@@ -26,7 +28,7 @@ const XML_WITH_UNKNOWN_RING = `<?xml version="1.0" encoding="utf-8"?>
       </orm:Fact>
     </orm:Facts>
     <orm:Constraints>
-      <orm:RingConstraint id="rc1" Name="ring1" Type="StronglyIntransitive">
+      <orm:RingConstraint id="rc1" Name="ring1" Type="Euclidean">
         <orm:RoleSequence>
           <orm:Role ref="r1" />
           <orm:Role ref="r2" />
@@ -40,7 +42,7 @@ describe("NORMA ring type rejection", () => {
   it("rejects an unrecognized ring type instead of coercing it", () => {
     const importer = new NormaImportFormat();
     expect(() => importer.parse(XML_WITH_UNKNOWN_RING)).toThrowError(
-      /Unrecognized ring constraint type "StronglyIntransitive"/,
+      /Unrecognized ring constraint type "Euclidean"/,
     );
   });
 });

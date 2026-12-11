@@ -122,7 +122,7 @@ that core round-trips: entity and value types, reference schemes, n-ary
 fact types, readings, objectification, subtyping with
 exclusive/exhaustive partitions, every Phase 1/2 constraint (uniqueness
 internal/external, mandatory, disjunctive mandatory, exclusion, subset,
-equality, all seven ring types, frequency including multi-role, value
+equality, all eight ring types, frequency including multi-role, value
 constraints including ranges and open bounds), join-path set
 constraints, deontic modality, derivation rules, object-type and
 unary-role cardinality, independent object types, conceptual data
@@ -133,7 +133,10 @@ values, and diagram positions.
 Where NORMA is more faithful to the _full_ standard, the difference is
 either a derived artifact barwise recomputes (OIAL, the relational
 bridge) or one of a handful of constructs barwise does not yet model or
-wire -- dynamic rules and modeler queries. Each is examined in
+wire -- dynamic rules, modeler queries, and NORMA's reflexive and strongly
+intransitive ring types, which the importer refuses by name (NORMA's nine
+other combined ring types, such as `SymmetricTransitive`, import as one
+ring constraint per part). Each is examined in
 [the feature audit](#feature-audit-where-the-formats-differ).
 
 ### NORMA's schema vs NORMA's tooling
@@ -206,7 +209,7 @@ the NORMA round-trip (import and export are symmetric unless noted).
 | Exclusion                             | Yes              | Yes         | Yes                 |
 | Exclusive-or                          | Yes (as pair)    | Yes         | Yes                 |
 | Subset / equality                     | Yes              | Yes         | Yes                 |
-| Ring (7 types)                        | Yes              | Yes         | Yes                 |
+| Ring (8 types)                        | Yes              | Yes         | Yes                 |
 | Frequency (single and multi-role)     | Yes              | Yes         | Yes                 |
 | Value constraint (enumerated)         | Yes              | Yes         | Yes                 |
 | Value constraint (ranges/open bounds) | Yes              | Yes         | Yes                 |
@@ -303,8 +306,27 @@ _Expected value:_ rules about change over time ("an order may move from
 picture that static constraints cannot express.
 
 NORMA's schema carries dynamic rules; barwise's metamodel is static-only
-today, so they drop on import. This is the one remaining category where
-NORMA can express a genuine conceptual rule barwise cannot hold at all.
+today, so they drop on import. With the two ring types below, this is
+where NORMA can express a genuine conceptual rule barwise cannot hold at
+all.
+
+### Reflexive and strongly intransitive ring types
+
+_Expected value:_ a ring type names a property of a relation between
+instances of one type. Reflexive ("anything that takes part in the
+relation relates to itself") and strongly intransitive ("no related pair
+is also connected by a longer chain") are two such properties ORM 2
+recognizes.
+
+NORMA's schema lists 27 ring type values. Eight are barwise's eight ring
+types. Nine combine two of them in one constraint (`SymmetricTransitive`,
+`AcyclicIntransitive`, ...), and import as one barwise ring constraint per
+part, which accepts exactly the populations the combination accepts.
+The nine values that include reflexive or strongly intransitive have no
+barwise equivalent, and the importer refuses each with the reason named
+rather than importing the weaker remainder (barwise-vc3); so does
+`Undefined`, which NORMA itself reports as an error. Export writes one
+NORMA ring per barwise ring and does not recombine them.
 
 ### Normalizations (same meaning, different bytes)
 

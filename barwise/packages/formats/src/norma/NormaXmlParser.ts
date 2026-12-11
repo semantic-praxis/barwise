@@ -28,7 +28,6 @@ import type {
   NormaPathedRolePurpose,
   NormaReading,
   NormaReadingOrder,
-  NormaRingType,
   NormaRole,
   NormaRoleInstanceDecl,
   NormaShape,
@@ -39,6 +38,7 @@ import type {
   NormaValueType,
   NormaValueTypeInstance,
 } from "./NormaXmlTypes.js";
+import { ringTypesFromNorma } from "./ringTypes.js";
 
 /**
  * Error thrown when the XML cannot be parsed or does not have the
@@ -849,7 +849,7 @@ function parseConstraints(
       id: asNormaId(attr(rc, "id") ?? ""),
       name: attr(rc, "Name") ?? "",
       ...(attr(rc, "Modality") === "Deontic" ? { modality: "deontic" as const } : {}),
-      ringType: normalizeRingType(ringTypeStr),
+      ringTypes: ringTypesFromNorma(ringTypeStr),
       roleRefs: roleSeq ? parseRoleSequenceRefs(roleSeq) : [],
       ...(joinPath ? { joinPath } : {}),
       ...(unreadableJoin ? { unreadableJoin: true as const } : {}),
@@ -1133,30 +1133,4 @@ function parseDataTypes(
   }
 
   return result;
-}
-
-function normalizeRingType(raw: string): NormaRingType {
-  const lower = raw.toLowerCase().replace(/[_\s]/g, "");
-  const map: Record<string, NormaRingType> = {
-    irreflexive: "irreflexive",
-    asymmetric: "asymmetric",
-    antisymmetric: "antisymmetric",
-    intransitive: "intransitive",
-    acyclic: "acyclic",
-    symmetric: "symmetric",
-    transitive: "transitive",
-    purelyreflexive: "purely_reflexive",
-  };
-  const ringType = map[lower];
-  if (ringType === undefined) {
-    // Reject rather than coerce: silently rewriting an unrecognized
-    // ring type to "irreflexive" changed the model's semantics with
-    // nothing reporting it (barwise-869). The import format wraps
-    // this into a NormaImportError.
-    throw new Error(
-      `Unrecognized ring constraint type "${raw}" in NORMA document`
-        + ` (expected one of: ${Object.keys(map).join(", ")}).`,
-    );
-  }
-  return ringType;
 }

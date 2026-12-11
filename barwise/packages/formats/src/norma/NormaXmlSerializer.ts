@@ -26,7 +26,6 @@ import type {
   NormaJoinPath,
   NormaObjectifiedType,
   NormaReadingOrder,
-  NormaRingType,
   NormaRole,
   NormaRoleInstanceDecl,
   NormaShape,
@@ -35,6 +34,7 @@ import type {
   NormaValueType,
   NormaValueTypeInstance,
 } from "./NormaXmlTypes.js";
+import { ringTypesToNorma } from "./ringTypes.js";
 
 const ATTR = "@_";
 
@@ -566,7 +566,7 @@ function buildRing(c: Extract<NormaConstraint, { type: "ring"; }>): XmlNode {
     [`${ATTR}id`]: c.id,
     [`${ATTR}Name`]: c.name,
     ...(c.modality === "deontic" ? { [`${ATTR}Modality`]: "Deontic" } : {}),
-    [`${ATTR}Type`]: ringTypeToNorma(c.ringType),
+    [`${ATTR}Type`]: ringTypesToNorma(c.ringTypes),
     "orm:RoleSequence": joinableRoleSequence(c.roleRefs, c.joinPath),
   };
 }
@@ -793,15 +793,4 @@ function buildValueRanges(
     ranges.push(node);
   }
   return { "orm:ValueRange": ranges };
-}
-
-function ringTypeToNorma(ringType: NormaRingType): string {
-  // The parser normalizes by lowercasing and stripping separators; emit a
-  // canonical PascalCase token that survives that normalization.
-  switch (ringType) {
-    case "purely_reflexive":
-      return "PurelyReflexive";
-    default:
-      return ringType.charAt(0).toUpperCase() + ringType.slice(1);
-  }
 }
