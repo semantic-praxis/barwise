@@ -549,7 +549,7 @@ Options:
 
 - `--format <ddl|openapi|norma|ossie|sql>` -- source format (required).
   The formats that read a directory (`dbt`, `typescript`, `java`,
-  `kotlin`) are refused here; each has its own subcommand below.
+  `kotlin`) do not work here; each has its own subcommand below.
   `ossie` reads an Apache Ossie ontology document at version
   `0.2.0.dev0` and refuses any other version; each construct it cannot
   carry is a warning (`docs/specs/ossie-ontology-format.spec.md`), and so

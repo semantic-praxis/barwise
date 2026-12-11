@@ -7,7 +7,7 @@ generate downstream artifacts from validated models.
 All formats are available through the CLI (`barwise`), MCP server
 (`barwise-mcp`), VS Code extension (`@barwise`), and programmatic API.
 
-The formats are the ten in the format registry, each named here as
+The formats are the ones in the format registry, each named here as
 `--format` takes it; the [format matrix](#format-matrix) lists what each
 reads and writes, and a test in the CLI package fails when the matrix or
 a format's section here disagrees with the registry. Transcript import
@@ -18,14 +18,19 @@ is not one of them: it is its own command, described under
 
 ## Exports
 
-All export formats share these options:
+Three options are common to exports, though not every export reads each
+one:
 
 - `--no-annotate` -- omit TODO/NOTE comments that flag missing
-  definitions, default data types, and expressible constraints
-- `--strict` -- refuse to export if the model has validation errors
-- `--no-examples` -- exclude population example data from output
+  definitions, default data types, and expressible constraints. Read by
+  DDL, OpenAPI, Avro and dbt.
+- `--strict` -- refuse to export if the model has validation errors.
+  Read by every export but Ossie.
+- `--no-examples` -- exclude population example data from output. Read
+  by DDL and dbt.
 
-Every export runs the validation engine first. In default (non-strict)
+An export that does not read an option ignores it. Every export but
+Ossie runs the validation engine first. In default (non-strict)
 mode, validation diagnostics appear as comments in the output.
 
 The DDL, OpenAPI, Avro, dbt and Ossie exports report the constraints
@@ -323,7 +328,8 @@ barwise export clinic.orm.yaml --format norma --output clinic.orm
 
 **What it reports**: nothing beside the file. Unlike the relational
 exports, it returns no list of constraints it could not carry. `--strict`
-refuses a model with validation errors, as for every export.
+refuses a model with validation errors; the other two common options
+have no effect on it.
 
 **Known open defects**: a model exported here and imported back does not
 come back whole. Subset, exclusion and external uniqueness constraints
@@ -343,9 +349,11 @@ every construct of the model the document could not carry, one
 `# barwise:` line each. The export then reads its own output back
 through the Ossie importer and adds a line for anything that comes back
 different with no line naming it
-(`docs/specs/ossie-export-verified-by-reimport.spec.md`). Each constraint
-it cannot express is also reported beside the artifact, as for the
-relational exports.
+(`docs/specs/ossie-export-verified-by-reimport.spec.md`). A constraint
+over roles that it cannot express is also reported beside the artifact,
+as for the relational exports; any other loss is named only in the
+comment block. It runs no validation and reads none of the three common
+options, so `--strict` does not refuse an invalid model here.
 
 **Example**:
 
@@ -540,8 +548,8 @@ on top. A table the queries mention but no statement declares is named
 in a warning, not invented. Input with no `CREATE TABLE` at all (query
 files only) builds its entity types from the tables and joins the
 queries mention (`docs/specs/sql-import-reads-tables.spec.md`).
-`--dialect` takes the seven values listed under [Dialects](#dialects)
-and refuses any other. The options are in
+`--dialect` takes the values listed under [Dialects](#dialects) and
+refuses any other. The options are in
 [`import sql`](CLI.md#import-sql).
 
 ---

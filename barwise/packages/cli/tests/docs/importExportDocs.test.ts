@@ -63,9 +63,12 @@ function section(text: string, heading: string): string {
 
 /** The body rows of the first markdown table in `text`, cells trimmed. */
 function tableRows(text: string, where: string): string[][] {
-  const rows = text
-    .split("\n")
-    .filter((l) => l.trimStart().startsWith("|"))
+  const lines = text.split("\n");
+  const first = lines.findIndex((l) => l.trimStart().startsWith("|"));
+  const after = first === -1
+    ? -1
+    : lines.findIndex((l, i) => i > first && !l.trimStart().startsWith("|"));
+  const rows = (first === -1 ? [] : lines.slice(first, after === -1 ? undefined : after))
     .map((l) =>
       l
         .trim()
