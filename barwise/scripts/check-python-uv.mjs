@@ -199,7 +199,8 @@ const findings = [];
  * What kind of command-bearing file this is, beyond the extension rules
  * (python-uv-widened WS2): "package" for a package.json, whose scripts
  * values are commands; "make" for a makefile, whose recipe lines are; and
- * ".sh" for the extensionless git hooks under barwise/.husky/, which are
+ * ".sh" for the extensionless git hooks under barwise/.husky/ and their
+ * stubs and runner under barwise/.githooks/, which are
  * shell and go through the main loop like any .sh file. Null otherwise.
  * One classifier, so which files are read is decided in one place.
  */
@@ -207,7 +208,7 @@ function fileKind(file) {
   const name = basename(file);
   if (name === "package.json") return "package";
   if (/^(GNUmakefile|makefile|Makefile)$|\.mk$/.test(name)) return "make";
-  if (/^barwise\/\.husky\/(?!_\/)[^./]+$/.test(file)) return ".sh";
+  if (/^barwise\/(?:\.husky\/(?!_\/)|\.githooks\/)[^./]+$/.test(file)) return ".sh";
   return null;
 }
 

@@ -371,11 +371,14 @@ passed here because `dist` existed and failed in CI
 (`docs/specs/pushed-tree-verification.spec.md`). A docs-only change skips
 what CI skips, and `--all` runs everything. Plain `npm run ci:local`
 checks the working tree, for use before a commit. `git push --no-verify`
-is the escape hatch for work in progress. The hooks exist only after
-`npm run prepare`, and do not run at all in a `git worktree` checkout
-(barwise-mdp): there, run `npm run prepare` first, or run
-`npm run check:secrets -- --staged` before committing and
-`npm run ci:local -- --commit <sha>` before pushing.
+is the escape hatch for work in progress. The hooks are wired by
+`npm run prepare`, which points `core.hooksPath` at the tracked
+`barwise/.githooks/`, so every `git worktree` checkout of the clone runs
+them as well. A worktree with no `barwise/node_modules` refuses a commit
+or push by name; run `npm --prefix barwise ci` there first. A branch cut
+before the tracked hooks has none to run until it merges main
+(`docs/specs/hooks-in-worktrees.spec.md`; barwise-mdp and barwise-qma
+were the silent version).
 
 ## Versioning and Releases
 

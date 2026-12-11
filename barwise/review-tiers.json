@@ -101,6 +101,7 @@
       "globs": [
         "barwise/scripts/",
         "barwise/.husky/",
+        "barwise/.githooks/",
         ".github/workflows/",
         ".claude/hooks/"
       ],
@@ -187,6 +188,7 @@
       "globs": [
         "barwise/scripts/",
         "barwise/.husky/",
+        "barwise/.githooks/",
         ".github/workflows/",
         ".claude/hooks/"
       ],

@@ -1,6 +1,6 @@
 # Git hooks run in every checkout, or refuse loudly
 
-Status: Draft -- not implemented
+Status: Accepted -- implemented 2026-12-11
 
 Created: 2026-12-11
 Last-updated: 2026-12-11
@@ -17,7 +17,8 @@ barwise/package-lock.json, barwise/Makefile,
 .claude/hooks/session-start.sh, barwise/scripts/tests/session-start.test.mjs,
 barwise/scripts/check-shell.mjs, barwise/scripts/check-python-uv.mjs,
 barwise/scripts/install-merge-driver.mjs,
-barwise/scripts/regen-root-package.mjs, barwise/scripts/lib/review-tiers.mjs,
+barwise/scripts/regen-root-package.mjs, barwise/scripts/tests/pushed-tree.test.mjs,
+barwise/scripts/tests/expected-counts.json,
 barwise/review-tiers.json, README.md, CLAUDE.md, .beads/issues.jsonl
 
 ## Principle
@@ -117,7 +118,7 @@ Out of scope:
 | `.claude/hooks/session-start.sh`         | warns unless `core.hooksPath` is `barwise/.husky/_`    | warns unless it is `barwise/.githooks` and the stub is there      |
 | `check-shell.mjs`, `check-python-uv.mjs` | read files directly in `.husky/` as shell              | also read `barwise/.githooks/`                                    |
 | `review-tiers.json`                      | lists `barwise/.husky/` in two tiers                   | adds `barwise/.githooks/` beside it                               |
-| comments naming husky as the mechanism   | install-merge-driver, regen-root-package, review-tiers | reworded to the install script                                    |
+| comments naming husky as the mechanism   | install-merge-driver, regen-root-package               | reworded to the install script                                    |
 | `README.md`, root `CLAUDE.md`            | say hooks need `prepare` and do not run in worktrees   | say a worktree runs them once `npm ci` has run, or refuses        |
 
 ## Target architecture
@@ -254,3 +255,26 @@ fresh linked worktree with no `node_modules` is refused by name.
 
 - No change to what any hook checks.
 - No change to `ci:local`.
+
+## Implementation notes
+
+- Implemented as one workstream on 2026-12-11. The runner, stubs and
+  `require-node-modules.sh` are as the target architecture shows. The
+  stubs carry `# shellcheck disable=SC1091` rather than a `source=`
+  directive: shellcheck follows a sourced file only with `-x`, and the
+  runner is linted on its own.
+- `review-tiers.mjs`'s `.husky/` mention was left: it reports a
+  measurement of dot-segment paths, not the hook mechanism.
+- `pushed-tree.test.mjs` runs the real pre-push and pre-commit in
+  fixtures; those fixtures now carry the `node_modules` check and a
+  `node_modules` directory for it to find.
+- Found on the way and filed, not fixed here: pre-push's refusal messages
+  never print, because `sh -e` ends the script on `ci:local`'s non-zero
+  status before `status=$?` is read (barwise-17s). The push is still
+  blocked.
+- Mutations through `scripts/mutate.mjs` against
+  `hooks-in-worktrees.test.mjs`, all caught: the `node_modules` check made
+  to pass, the runner's `exit` made `exit 0`, pre-merge-commit made to
+  require `node_modules`, the runner's `PATH` entry dropped, and a stub
+  that runs the runner instead of sourcing it. A comment-only control
+  edit was not caught, as it should not be.

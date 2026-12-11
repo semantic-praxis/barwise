@@ -114,7 +114,7 @@ npm run prepare
 
 The repository is an npm workspace. `npm install` at the monorepo root (`barwise/`) handles every workspace package.
 
-`npm run prepare` is a separate step because `.npmrc` sets `ignore-scripts=true`, which blocks install-time scripts from dependencies -- and, unavoidably, our own `prepare` hook along with them. It installs the git hooks (husky); skip it and commits bypass the formatting gate. See `docs/specs/supply-chain-hardening.spec.md`.
+`npm run prepare` is a separate step because `.npmrc` sets `ignore-scripts=true`, which blocks install-time scripts from dependencies -- and, unavoidably, our own `prepare` hook along with them. It points git at the tracked hooks in `barwise/.githooks/`; skip it and commits bypass the formatting gate. Once it has run, every worktree of the clone runs them too, and a worktree with no `barwise/node_modules` refuses a commit or push by name until `npm --prefix barwise ci` has run there. See `docs/specs/supply-chain-hardening.spec.md`.
 
 ### 2. Build everything
 
