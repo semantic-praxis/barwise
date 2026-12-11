@@ -420,6 +420,37 @@ test("every hook sees the worktree's root when run from a linked worktree", () =
   }
 });
 
+test("--commit gives dprint a cache of its own, removed with the worktree", () => {
+  // dprint keys a compiled plugin by its path, which is inside a worktree
+  // named afresh on every run, so the shared cache gained about 6 MB a run
+  // that no later run could use (barwise-64k).
+  const repo = commitRepo();
+  const seen = join(repo.dir, "dprint-cache.txt");
+  try {
+    writeFileSync(
+      join(repo.root, "scripts", "probe.mjs"),
+      'import { existsSync, writeFileSync } from "node:fs";\n'
+        + 'const dir = process.env.DPRINT_CACHE_DIR ?? "";\n'
+        + `writeFileSync(${JSON.stringify(seen)}, dir);\n`
+        + "process.exitCode = existsSync(dir) ? 0 : 1;\n",
+    );
+    repo.git("commit", "-qam", "probe records the dprint cache");
+    const parent = join(repo.dir, "tmp");
+    mkdirSync(parent);
+    const r = spawnSync(process.execPath, [repo.script, "--commit", "HEAD"], {
+      cwd: repo.root,
+      encoding: "utf8",
+      env: { ...process.env, TMPDIR: parent },
+    });
+    assert.equal(r.status, 0, `the cache exists while the gates run:\n${r.stdout}${r.stderr}`);
+    const cache = readFileSync(seen, "utf8");
+    assert.ok(cache.startsWith(join(parent, "barwise-dprint-")), cache);
+    assert.ok(!existsSync(cache), "the cache is removed with the worktree");
+  } finally {
+    rmSync(repo.dir, { recursive: true, force: true });
+  }
+});
+
 test("--commit's run in the fresh worktree is not pointed at the pushing checkout", () => {
   // The hook pins an absolute GIT_WORK_TREE for its own commands. Passed on to
   // the run in the fresh worktree, it would make every git command there read
