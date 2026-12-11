@@ -310,7 +310,11 @@ file; the editor's "Store ids" quick fix does the same for the open file. A 4.0 
 id is left untouched.
 
 This is one of the two commands that modify their inputs, with `rename`. A file before 4.0
-is written from the model, so YAML comments and hand layout in it are not kept. A file is not written, and is
+is written from the model, so YAML comments and hand layout in it are not kept. For that
+reason a file before 4.0 that holds a comment is refused unless `--drop-comments` is
+given: a header comment can be the only place that says what depends on the file.
+Copy what the comments say somewhere that survives (a `description`, or the
+README that points at the file) before passing it. A file is not written, and is
 reported, when it cannot be read or does not load, when its 4.0 form would
 not load back, or when it
 names elements it does not define (a fragment) and carries `is_preferred`
@@ -326,6 +330,8 @@ migrated, or `--format` is unknown.
 Options:
 
 - `--check` -- write nothing; exit 1 if any file would be rewritten
+- `--drop-comments` -- rewrite a file before 4.0 even though it holds
+  comments, which the rewrite loses
 - `--format <text|json>` -- output format (default: text); json prints one
   record per file
 

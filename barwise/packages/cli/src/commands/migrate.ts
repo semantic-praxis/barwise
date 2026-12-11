@@ -14,6 +14,7 @@
 
 import {
   aliasOf,
+  countComments,
   CURRENT_ORM_VERSION,
   type MigrationNote,
   type MigrationResult,
@@ -33,6 +34,7 @@ import {
 
 interface MigrateOptions {
   check?: boolean;
+  dropComments?: boolean;
   format: string;
 }
 
@@ -64,6 +66,10 @@ export function registerMigrateCommand(program: Command): void {
     )
     .argument("<files...>", "Paths to .orm.yaml files or .orm-project.yaml manifests")
     .option("--check", "Write nothing; exit 1 if any file would be rewritten")
+    .option(
+      "--drop-comments",
+      "Rewrite a file before the current format even though it holds comments, which the rewrite loses",
+    )
     .option("--format <format>", "Output format (text or json)", "text")
     .action((files: string[], opts: MigrateOptions) => {
       if (opts.format !== "text" && opts.format !== "json") {
@@ -72,6 +78,7 @@ export function registerMigrateCommand(program: Command): void {
         return;
       }
       const check = opts.check === true;
+      const dropComments = opts.dropComments === true;
       // A file that is a domain of a manifest named in the same run is
       // migrated through that manifest only: alone first, its shadows would
       // be written under ids the project then keeps as 4.0.
@@ -85,9 +92,9 @@ export function registerMigrateCommand(program: Command): void {
         }),
       );
       const outcomes = files.flatMap((file) => {
-        if (isManifest(file)) return migrateProject(file, check);
+        if (isManifest(file)) return migrateProject(file, check, dropComments);
         if (throughProject.has(realPath(file))) return [];
-        return write([planFile(file)], check);
+        return write([planFile(file, dropComments)], check);
       });
       process.stdout.write(
         opts.format === "json"
@@ -103,10 +110,10 @@ export function registerMigrateCommand(program: Command): void {
 }
 
 /** What migrating one file on its own would do, writing nothing. */
-function planFile(file: string): Planned {
+function planFile(file: string, dropComments: boolean): Planned {
   try {
     const raw = readFile(file);
-    return planRead(file, raw, read(raw));
+    return planRead(file, raw, read(raw), dropComments);
   } catch (err) {
     return { outcome: { file, status: "error", error: (err as Error).message } };
   }
@@ -122,11 +129,28 @@ function read(raw: string, ownerId?: ReplayOptions["ownerId"]): MigrationResult 
 }
 
 /** What migrating one file, read as `result`, would do. */
-function planRead(file: string, raw: string, result: MigrationResult): Planned {
+function planRead(
+  file: string,
+  raw: string,
+  result: MigrationResult,
+  dropComments: boolean,
+): Planned {
   try {
     if (result.from === CURRENT_ORM_VERSION) return planCurrent(file, raw);
     const unplaceable = result.notes.find((n) => n.kind === "flags-unplaceable");
     if (unplaceable) return refused(file, note(unplaceable));
+    // The rewrite goes through the serializer, which keeps no comment, and
+    // a header comment can be the only place that says what depends on a
+    // file (barwise-ok6). A current file keeps its comments: `storeIds`
+    // splices into its text.
+    const comments = countComments(raw);
+    if (comments > 0 && !dropComments) {
+      return refused(
+        file,
+        `it holds ${comments} comment${comments === 1 ? "" : "s"}, which rewriting it as `
+          + `${CURRENT_ORM_VERSION} would drop; pass --drop-comments to migrate it anyway`,
+      );
+    }
     return planRewrite(file, result);
   } catch (err) {
     return { outcome: { file, status: "error", error: (err as Error).message } };
@@ -217,7 +241,7 @@ function write(planned: readonly Planned[], check: boolean): FileOutcome[] {
  * that does not load refuses the whole project: writing the rest would
  * leave shadows naming ids nobody checked.
  */
-function migrateProject(manifest: string, check: boolean): FileOutcome[] {
+function migrateProject(manifest: string, check: boolean, dropComments: boolean): FileOutcome[] {
   let files: readonly { context: string; file: string; }[];
   try {
     files = projectDomains(manifest);
@@ -276,7 +300,7 @@ function migrateProject(manifest: string, check: boolean): FileOutcome[] {
     const replayAgain = result.from !== CURRENT_ORM_VERSION
       && result.model.objectTypes.some((ot) => aliasOf(ot.id) !== undefined);
     try {
-      return planRead(d.file, d.raw, replayAgain ? read(d.raw, ownerId) : result);
+      return planRead(d.file, d.raw, replayAgain ? read(d.raw, ownerId) : result, dropComments);
     } catch (err) {
       return { outcome: { file: d.file, status: "error", error: (err as Error).message } };
     }
