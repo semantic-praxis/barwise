@@ -36,8 +36,13 @@ so the text is in no process's argv (zero iterations). The same loop
 inside `sh -c '...'` ran to its cap of three. So the trap is real and
 conditional: it needs the text in some argv, which a child shell
 (`sh -c`, `timeout 60 bash -c`, `nohup sh -c`) supplies, and which
-earlier harness versions supplied for every command. The guard cannot
-see the harness, so it does not depend on it.
+earlier harness versions supplied for every command. Later the same
+day the same harness was seen doing both: `ps` showed one Bash call,
+which launched `ci:local` in the background, running as `/bin/bash -c
+... eval '<the command>'`, its text in argv, while a direct probe
+before and after did not match itself. So which form a call gets is
+not something a command can know. The guard cannot see the harness,
+so it does not depend on it.
 
 ## Scope
 
@@ -136,17 +141,17 @@ a `<<EOF` inside quotes, and blanked every later line.
 1. **Refuse every `pgrep -f` and `pkill -f`.** Simplest. It refuses
    the bracket form, which never matches itself, and a pattern built in
    a variable, which the text cannot judge.
-2. **Refuse only inside a `-c` body.** Matches today's harness exactly.
-   It misses the form CLAUDE.md records, which self-matched under an
-   earlier harness, so the guard would be correct only as long as the
-   harness does not change back.
+2. **Refuse only inside a `-c` body.** Matches the harness's usual
+   form. It misses the form CLAUDE.md records, which self-matched under
+   an earlier harness and still can under this one (see the measurement
+   above), so it misses a hang that does happen.
 3. **Refuse when the pattern matches the text (chosen).** Stated
    plainly: for a literal pattern this is alternative 1, because a
    literal always matches the text that spells it. It differs only for
    the bracket form, anchors and escapes, and for expansions it cannot
    judge. So it does refuse a direct `until ! pgrep -f vitest` that
    would work under today's harness. That is accepted on two grounds:
-   the harness has put the text in argv before and may again, and a
+   the harness puts the text in argv for some calls, and a
    one-shot `pgrep -f x && echo running` that matches itself gives a
    wrong answer, not only a hang, wherever it does. The fix is one
    bracket or a pid.

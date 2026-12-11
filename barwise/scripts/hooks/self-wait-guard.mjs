@@ -11,9 +11,11 @@
  * after the first occurrence, and the second and third came anyway, so
  * the warning is now this refusal.
  *
- * Measured on 2026-12-11: the current harness evals the command from an
- * environment variable, so a loop it runs directly does NOT match itself,
- * and the same loop inside `sh -c` does. The hook cannot see the harness,
+ * Measured on 2026-12-11: the current harness usually evals the command
+ * from an environment variable, so a loop it runs directly does NOT
+ * match itself, and the same loop inside `sh -c` does; but the same day
+ * one call ran as `bash -c ... eval '<the command>'`, its text in argv.
+ * A command cannot know which form it gets. The hook cannot see the harness,
  * so it refuses on the condition the failure needs -- the pattern matches
  * the text -- rather than on today's harness. For a literal pattern that
  * means every one (a literal matches the text that spells it); the
