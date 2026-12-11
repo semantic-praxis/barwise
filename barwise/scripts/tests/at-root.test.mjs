@@ -48,11 +48,27 @@ test("an unknown script fails rather than reading as success", () => {
 });
 
 test("a real script runs in barwise/ and reports the same result from every cwd", () => {
-  // check:root-scripts is cheap, read-only, and would itself fail if the
-  // wrapper had resolved the wrong directory.
-  const results = CWDS.map((cwd) => run(cwd, "check:root-scripts"));
+  // check:root-scripts is cheap and read-only, but its passing does not show
+  // where it ran: the root package.json forwards it to barwise/, so a wrapper
+  // that resolved one level too high passed too (barwise-1000). npm's banner
+  // names the package whose script it runs, and from the root that is the
+  // forwarder (no name) before barwise's own. So the first line must be
+  // barwise's banner. The banner is npm's log output, so a quiet npm in the
+  // caller's environment (`npm run -s`) is taken out for this run.
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (/^npm_config_(?:loglevel|silent)$/i.test(key)) delete env[key];
+  }
+  const results = CWDS.map((cwd) =>
+    spawnSync(process.execPath, [AT_ROOT, "check:root-scripts"], { cwd, env, encoding: "utf8" })
+  );
   for (const [i, r] of results.entries()) {
     assert.equal(r.status, 0, `cwd ${CWDS[i]}: ${r.stdout}\n${r.stderr}`);
+    assert.match(
+      r.stdout,
+      /^\s*> barwise@\S+ check:root-scripts\n/,
+      `cwd ${CWDS[i]}: the script did not run as barwise's own:\n${r.stdout}`,
+    );
   }
 });
 

@@ -58,11 +58,22 @@ describe("DiagnosticsProvider", () => {
 
     expect(connection.sendDiagnostics).toHaveBeenCalledOnce();
     const call = connection.sendDiagnostics.mock.calls[0]![0]!;
-    // Should have at least one error for the dangling role player.
-    const errors = call.diagnostics.filter(
-      (d: { severity: number; }) => d.severity === 1,
+    // The dangling role player is a validation error at its fact type, not
+    // a parse error at line 0: the editor loads leniently, as the CLI and
+    // MCP validate paths do (barwise-977). A strict load throws here, and
+    // the catch block's parse error would satisfy a count of errors alone
+    // (barwise-1000).
+    const dangling = call.diagnostics.filter(
+      (d: { source: string; }) => d.source === "barwise (structural/dangling-role-reference)",
     );
-    expect(errors.length).toBeGreaterThan(0);
+    expect(dangling).toHaveLength(1);
+    expect(dangling[0].severity).toBe(1); // Error
+    expect(dangling[0].message).toContain("ot-nonexistent");
+    // ft-broken is at line 12 (0-indexed) in the fixture.
+    expect(dangling[0].range.start.line).toBe(12);
+    expect(
+      call.diagnostics.filter((d: { source: string; }) => d.source === "barwise (parse)"),
+    ).toHaveLength(0);
   });
 
   it("sends a parse error for malformed YAML", () => {
@@ -99,10 +110,9 @@ describe("DiagnosticsProvider", () => {
   });
 
   it("positions diagnostics at the affected YAML element, not line 0", () => {
-    // Use a fixture that deserializes successfully but produces
-    // validation errors. The invalid.orm.yaml fixture throws during
-    // deserialization (dangling role player), so it falls to the catch
-    // block and always reports at line 0.
+    // A fixture whose errors are all validation errors, with known lines.
+    // (invalid.orm.yaml also loads now, leniently; its dangling role player
+    // is positioned in the test above.)
     const doc = makeDocument(loadFixture("validation-errors.orm.yaml"));
     provider.validate(doc);
 
