@@ -63,9 +63,16 @@ const scripts = all.filter((f) => f.endsWith(".sh"));
 // the exclusion is belt and braces against a repo that commits them.
 const hooks = all.filter((f) => /(^|\/)\.husky\/[^/]+$/.test(f) && !f.includes("/.husky/_/"));
 
+// Exit 2, not a pass: this repository tracks shell scripts and husky
+// hooks, so an empty listing means the listing or the filter broke, and a
+// gate that saw none of its input has not checked anything
+// (docs/adr/gate-refusal-contract.md, barwise-7k4.w4f).
 if (scripts.length + hooks.length === 0) {
-  console.log("check-shell: no tracked shell scripts.");
-  process.exit(0);
+  console.error(
+    "check-shell: found no tracked shell scripts or husky hooks, so this gate cannot answer "
+      + "its question. The file listing or its filter is broken.",
+  );
+  process.exit(2);
 }
 
 let failed = false;
