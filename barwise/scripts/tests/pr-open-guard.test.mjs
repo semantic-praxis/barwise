@@ -693,6 +693,9 @@ test("an opening inside a double-quoted substitution, or behind one in an argume
       'X="$(echo $#)"; gh pr create --repo o/r --head feat',
       'X="$(echo ${#x})"; gh pr create --repo o/r --head feat',
       'X="$(echo cased)"; gh pr create --repo o/r --head feat',
+      // `case` as an argument opens nothing; after `then` it does.
+      'X="$(echo case)"; gh pr create --repo o/r --head feat',
+      'X="$(if true; then case $m in a) echo;; esac; gh pr create --repo o/r --head feat; fi)"',
     ]
   ) refused(bash(session(), command), /opens a pull request with gh/);
   // The words after the substitution decide, as they do without one.

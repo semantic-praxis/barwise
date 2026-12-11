@@ -77,10 +77,15 @@ function substitutionEnd(command, from) {
   let depth = 0;
   let cases = 0;
   let quote = null;
-  // A reserved word or a comment counts only where a word starts.
+  // A comment starts where a word does; a reserved word only where a
+  // command does, so `echo case` opens no case.
   const starts = (i) => i === from || /[\s;&|()]/.test(command[i - 1]);
+  const commandStarts = (i) => {
+    const before = command.slice(from, i).trimEnd();
+    return before === "" || /(?:[;&|({\n]|(?:^|\s)(?:then|do|else))$/.test(before);
+  };
   const keyword = (i, k) =>
-    starts(i) && command.startsWith(k, i) && !/\w/.test(command[i + k.length] ?? "");
+    commandStarts(i) && command.startsWith(k, i) && !/\w/.test(command[i + k.length] ?? "");
   for (let i = from; i < command.length; i++) {
     const c = command[i];
     if (quote === "'") {
