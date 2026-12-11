@@ -1,6 +1,6 @@
 # The import and export guide states what the registry holds, and what each export drops
 
-Status: Draft -- no workstream implemented
+Status: Draft -- no workstream implemented; open decisions resolved
 
 Created: 2026-12-11
 Last-updated: 2026-12-11
@@ -39,9 +39,9 @@ barwise-4hh was filed on 2026-09-24. The guide has had nine commits since
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Matrix wrong in two rows, missing four               | Still wrong, and now missing five. Registry: `ddl`, `openapi`, `dbt`, `norma` and `ossie` import and export; `avro` exports; `sql`, `typescript`, `java` and `kotlin` import. The matrix says dbt has no import and NORMA no export, lists Transcript, which is not registered, and omits `sql`, `ossie`, `typescript`, `java` and `kotlin`. |
 | 2. Only importer limitations are documented             | Partly fixed. The Exports preamble now says DDL, OpenAPI, Avro, dbt and Ossie report the constraints they cannot carry, and what Avro, OpenAPI and dbt keep of keys. No export section has a list of what it drops; NORMA and Ossie have no export section at all.                                                                           |
-| 3. `--dialect` and its seven dialects are absent        | Still absent. The guide says "per dialect" once and names none of `ansi`, `snowflake`, `bigquery`, `postgres`, `mysql`, `redshift`, `databricks`.                                                                                                                                                                                            |
+| 3. `--dialect` and its seven dialects are absent        | Still absent. The guide says "per dialect" once and names ANSI only as the output's style, and documents none of `ansi`, `snowflake`, `bigquery`, `postgres`, `mysql`, `redshift`, `databricks` as `--dialect` values.                                                                                                                       |
 | 4. `--samples`, `--alternatives`, `--trail`, `--domain` | Still absent from the guide. The first three are `import transcript` options; `--domain` is an `export` option. `--surrogate-keys`, added since, is absent too.                                                                                                                                                                              |
-| 5. NORMA rated `high` and "nearly lossless"             | Still so. barwise-ro8 (constraints re-homed) and barwise-oph (population sample flag dropped) are both open. The other way round, the NORMA Limitations still say value ranges are not imported (barwise-5t9.1), which was fixed and closed.                                                                                                 |
+| 5. NORMA rated `high` and "nearly lossless"             | Still so. barwise-ro8 (subset, exclusion and external uniqueness re-homed, definitions dropped) and barwise-oph (population sample flag dropped) are both open. The other way round, the NORMA Limitations still say value ranges are not imported (barwise-5t9.1), which was fixed and closed.                                              |
 
 ## Should the matrix be generated from the registry? (resolved: no; checked instead)
 
@@ -67,7 +67,9 @@ In scope:
   shall have a section for it under Imports if it has an importer and
   under Exports if it has an exporter.
 - When the matrix names a format that is not registered, or a section
-  heading names one, the drift test shall fail naming it.
+  heading names one, the drift test shall fail naming it; and when a
+  section under Imports names a format with no importer, or one under
+  Exports a format with no exporter, it shall fail naming that section.
 - Transcript extraction shall be described under its own heading outside
   the matrix, as the `import transcript` command, since it is not a
   registered format.
@@ -81,18 +83,24 @@ In scope:
 - The SQL import section shall document `barwise import sql --dialect`,
   which reads the same seven dialects.
 - The guide shall document `--domain` and `--surrogate-keys` for export,
+  `--infer-references` for `import model`, `import sql` and `import code`,
   and `--samples`, `--alternatives` and `--trail` for `import transcript`,
   each as a `barwise ...` code span that `gettingStartedDocs.test.ts`
   checks against the live command.
 - The NORMA sections shall drop "nearly lossless" and the matrix's `high`
-  rating, and name barwise-ro8 and barwise-oph as what a round trip loses
-  today. The importer still reports `high` on every import
+  rating, and name barwise-ro8 (constraints re-homed, definitions
+  dropped) and barwise-oph (sample flag dropped) as what a round trip
+  loses today. The importer still reports `high` on every import
   (`NormaImportFormat.ts`); the import section shall say that this rates
   how directly NORMA's vocabulary maps, not round-trip fidelity.
 - `NORMA_VS_ORM_YAML.md`'s "Round-trip status" calls RT-A
-  (model to NORMA to model) lossless; it shall name barwise-ro8 and
-  barwise-oph as the exceptions, so the guide does not link to a page
-  that contradicts it.
+  (model to NORMA to model) lossless, and the same page says so in four
+  other places: its introduction ("round-trips without semantic loss"),
+  the coverage matrix's Round-trip cells for exclusion, subset and
+  equality, uniqueness and sample populations, the sentence after the
+  matrix ("all round-trip"), and "Sample populations" ("now
+  round-trip"). Each shall name barwise-ro8 or barwise-oph as the
+  exception, so the guide does not link to a page that contradicts it.
 - The NORMA import section shall drop the value-range limitation, since
   barwise-5t9.1 is closed, after an import of a NORMA file with a range
   confirms the range comes back.
@@ -112,14 +120,14 @@ Out of scope:
 
 | Area                                        | Current state                                                                                                                                      | Verdict                                                                                         |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `barwise/docs/IMPORT_EXPORT.md`, matrix     | 6 rows; 3 right                                                                                                                                    | rewritten to the 10 registered formats; Confidence column removed                               |
+| `barwise/docs/IMPORT_EXPORT.md`, matrix     | 6 rows; 3 right                                                                                                                                    | rewritten to the 10 registered formats; Confidence and Multi-file columns removed               |
 | `IMPORT_EXPORT.md`, Exports                 | sections for DDL, OpenAPI, dbt, Avro                                                                                                               | NORMA and Ossie added; each section gains "What it drops"                                       |
 | `IMPORT_EXPORT.md`, Imports                 | sections for DDL, OpenAPI, NORMA, Transcript                                                                                                       | SQL, dbt, Ossie and the code importers added; Transcript moves out of the list                  |
 | `cli/tests/docs/importExportDocs.test.ts`   | does not exist                                                                                                                                     | new: the drift test                                                                             |
 | `cli/tests/docs/gettingStartedDocs.test.ts` | scans nine docs for `barwise` commands and flags; not this guide                                                                                   | adds `barwise/docs/IMPORT_EXPORT.md` to its list                                                |
 | `trial/loss-sets/{norma,openapi}.json`      | `$comment` cites this guide; norma's calls the importer nearly lossless and allows `population modified`, the delta barwise-oph tracks as a defect | re-derived from the rewritten guide; norma's `population modified` entry removed (workstream 3) |
 | `trial/loss-sets/{ddl,dbt}.json`            | `$comment` cites specs and code, not this guide                                                                                                    | `$comment` keeps its authorities; `allowed` checked against the guide                           |
-| `barwise/docs/NORMA_VS_ORM_YAML.md`         | field-level NORMA comparison; its round-trip status calls RT-A lossless                                                                            | round-trip status names barwise-ro8 and barwise-oph; the rest untouched                         |
+| `barwise/docs/NORMA_VS_ORM_YAML.md`         | field-level NORMA comparison; its round-trip status calls RT-A lossless                                                                            | the five round-trip claims name the open issues; the rest untouched                             |
 | `FormatDescriptor` (core)                   | no prose fields                                                                                                                                    | untouched (see the resolved question above)                                                     |
 
 `docs/CLI.md` documents every command's options already; the guide links
@@ -139,7 +147,7 @@ cli/tests/docs/importExportDocs.test.ts
         |  parses
         v
 docs/IMPORT_EXPORT.md
-  ## Format matrix       one row per registered `name`: import, export, multi-file
+  ## Format matrix       one row per registered `name`: import, export
   ## Exports  ### <Format> ... "What it drops"        one per exporter
   ## Imports  ### <Format> ... limitations             one per importer
   ## Transcript extraction (`barwise import transcript`)   not a format
@@ -160,7 +168,7 @@ escape it.
 - **Pin the expected format list inside the test.** The MCP and VS Code
   tool lists are pinned this way, by `toEqual` tests (root `CLAUDE.md`);
   `check:capability-matrix` reads both sides, which is the precedent
-  this spec follows. It would need the list
+  this spec follows. Pinning would need the list
   edited by hand on every registration, and it checks the doc against
   the test rather than against the registry, so a format registered and
   not documented would pass. Reading the registry catches exactly that.
@@ -170,37 +178,48 @@ escape it.
   in a table is the claim point 5 found wrong. Confidence moves to each
   import section, as prose that cites what it rests on.
 
-## Workstreams (each independently shippable)
+## Workstreams (shippable in order: 1, then 2, then 3)
 
 ### 1. The matrix and the sections match the registry, and a test keeps them so
 
 Rewrite the matrix to the ten registered formats, with `name` in a code
-span and Import and Export columns, plus Multi-file if the open decision
-below keeps it. Add the missing sections: NORMA and Ossie under Exports;
-SQL, dbt and Ossie under Imports, and the code importers as the open
-decision below settles (one section or three). Move Transcript
+span and Import and Export columns only. Add the missing sections: NORMA and Ossie under Exports;
+SQL, dbt and Ossie under Imports, plus TypeScript, and one section for
+Java and Kotlin. Move Transcript
 to its own heading. Replace the NORMA `high` and "nearly lossless" with
 prose citing barwise-ro8 and barwise-oph, in the guide and in
-`NORMA_VS_ORM_YAML.md`'s round-trip status. Add `importExportDocs.test.ts`
+the five round-trip claims in `NORMA_VS_ORM_YAML.md`. Drop the NORMA value-range limitation once a NORMA import with a
+range is confirmed to keep it. Add `importExportDocs.test.ts`
 and add the guide to `gettingStartedDocs.test.ts`.
 
 First because the test is the mechanism that keeps every later edit
 honest, and it fails against today's guide, so it cannot land before the
-rewrite of the matrix. New sections in this workstream say what the
-format reads and writes and point to its spec; their "What it drops"
+rewrite of the matrix. Every import section opens with an **Input**
+line (a file, a directory, or a file or a directory) and every export
+section with an **Output** line (one file, or several). New sections in this
+workstream say what the format reads and writes and point to its spec; their "What it drops"
 lists come in workstream 2.
 
 Acceptance: the drift test passes, and each of these planted changes to
-the guide fails it, naming the format: a row removed (`avro`); a row added
+the guide fails it, naming the format (or, for an unknown heading, the
+heading): a row removed (`avro`); a row added
 for a name not registered; a capability cell flipped (`dbt` Import set to
-`--`); a section removed (Exports, `### Ossie`); a heading the test does
-not know. `gettingStartedDocs.test.ts` passes with the guide in its list.
+`--`); a section removed (Exports, `### Ossie`); a section filed under
+the wrong direction (`### Avro` under Imports); a heading the test does
+not know; the `dbt` import section's Input line changed to "a file"
+(the test reads an import's Input from the importer: "a directory" when
+`inputKind` is `directory`, "a file or a directory" when it is text and
+the importer also has `parseAsync`, as `sql` does, and "a file"
+otherwise). Neither NORMA passage claims a lossless round trip, and the
+PR names the test or the import that showed a NORMA value range comes
+back before the guide's value-range limitation is removed. `gettingStartedDocs.test.ts` passes with the guide in its list.
 
 ### 2. Each export says what it drops; the options are documented
 
 For each exporter (`ddl`, `openapi`, `dbt`, `avro`, `norma`, `ossie`),
 a "What it drops" list, read from the exporter's code and from what its
-constraint report names, with each entry checked by exporting an example
+constraint report names (NORMA's exporter has no report; its list comes
+from the code and from barwise-ro8 and barwise-oph), with each entry checked by exporting an example
 and reading the output. The DDL section gains a table of the seven
 dialects: for each, whether PRIMARY KEY, FOREIGN KEY, UNIQUE and CHECK are
 native, informational or absent. The drift test gains a check that reads
@@ -208,10 +227,16 @@ both sides of that table too: its rows equal `SQL_DIALECTS`
 (`@barwise/core/sql`), and every cell equals the matching field of
 `resolveDialectProfile(name)` (`@barwise/core/mapping`, the exported
 reader of `DIALECT_PROFILES`). File an issue for an Ossie round trip and
-loss set, since nothing else will check the Ossie list. Document `--dialect`, `--domain`, `--surrogate-keys`,
-`--samples`, `--alternatives` and `--trail` as `barwise ...` spans.
+loss set, since nothing else will check the Ossie list. Document
+`--dialect` (export, and `barwise import sql --dialect`), `--domain`,
+`--surrogate-keys`, `--infer-references`, `--samples`, `--alternatives`
+and `--trail` as `barwise ...` spans. Each "What it drops" entry either
+names the open issue that tracks fixing it or says it is a format limit
+(resolved decision 3).
 
-Acceptance: every exporter section has a "What it drops" list; the
+Acceptance: every exporter section has a "What it drops" list, and every
+entry names an open issue or says "format limit"; an issue for an Ossie
+round trip and loss set is filed; the
 dialect check fails on a planted wrong cell (snowflake's UNIQUE set to
 native) and on a dialect missing from the table; every option this
 workstream documents is a `barwise ...` span that
@@ -230,8 +255,9 @@ seat for the sample flag: the issue asks for a fix (a NORMA extension
 element), so it is a defect until someone closes it as a limit. That
 removes `norma.json`'s `population modified` entry, which today
 allows the barwise-oph delta, and its `$comment` stops naming value
-ranges (barwise-5t9.1, now fixed) as a loss. The guide marks the two kinds apart (see the open decision
-on where a drop points). `norma.json` and `openapi.json` cite the guide
+ranges (barwise-5t9.1, now fixed) as a loss. The guide must mark the two kinds apart, so this workstream
+cannot be grounded until workstream 2's lists carry that mark
+(resolved decision 3). `norma.json` and `openapi.json` cite the guide
 in their `$comment`; `ddl.json` and `dbt.json` keep the specs and code
 they cite, and gain a guide reference only where an entry rests on it.
 A delta the guide now records as a format limit is reclassified, and its
@@ -253,18 +279,31 @@ lands.
 
 ## Open decisions (for review)
 
-Workstream 1 waits on the first two; the third shapes workstream 2.
+All three were resolved on 2026-12-11, taking the simpler structure or
+the recommended default, under the owner's instruction to proceed
+without waiting on him; any can be reversed in review of the workstream
+it shapes.
 
-- **Do the code importers share one section or get three?** TypeScript,
-  Java and Kotlin share an implementation shape (an LSP session and the
-  same extraction). Recommended: one section, "Code (TypeScript, Java,
-  Kotlin)", with the heading table in the test mapping it to all three
-  names. Three near-identical sections would be a copy that drifts.
-- **Does Multi-file stay a column?** It is not in the registry, so the
-  test cannot check it. Recommended: keep it, since it answers a real
-  question (one file or a directory), and say in the test's header that
-  only Import and Export are checked.
-- **Where does a drop the guide records point?** Recommended: to the open
+- **Do the code importers share one section or get three?** (resolved:
+  two) Java and Kotlin share their extraction
+  (`context/JvmContextAssembler.ts` and `buildModelFromJvmContext` in
+  `formats/jvmModelBuilder.ts`), so they share one section, "Java and
+  Kotlin", which the test's heading table maps to both names. TypeScript
+  has its own context assembler and model builder, so it gets its own
+  section, though all three collect validations and state transitions.
+  One section for all three would attribute one language's limits to
+  the others; three would copy the JVM text twice.
+- **Does Multi-file stay a column?** (resolved: no) It is not in the
+  registry as a column, and an unchecked column in a checked table is
+  the drift this spec removes. Its import half is readable from each
+  registered importer (`inputKind`, and whether it has `parseAsync`), so
+  it moves to each import section's Input
+  line, which the drift test checks. Its export half is not: what an
+  export writes is known only by running it, so each export section's
+  Output line states it and is not checked. Keeping the column and
+  saying in the test's header that it is unchecked was the alternative.
+- **Where does a drop the guide records point?** (resolved: the
+  recommended default) To the open
   issue that tracks fixing it, where there is one, so a reader can tell a
   format limit (Avro has no keys) from a defect (barwise-ro8). Workstream
   3's rule depends on this mark: only a format limit may enter a loss set.
@@ -286,4 +325,5 @@ Workstream 1 waits on the first two; the third shapes workstream 2.
 
 - No change to any importer or exporter.
 - No new registry fields.
-- No rewrite of `docs/CLI.md` or `NORMA_VS_ORM_YAML.md`.
+- No rewrite of `docs/CLI.md` or `NORMA_VS_ORM_YAML.md` beyond the
+  round-trip claims named in Scope.
