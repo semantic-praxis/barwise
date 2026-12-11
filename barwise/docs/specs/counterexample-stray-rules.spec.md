@@ -2,7 +2,7 @@
 
 Status: Implemented
 Created: 2026-09-11
-Last-updated: 2026-09-11 (WS3 added)
+Last-updated: 2026-12-11 (barwise-1014 note)
 Tracking: barwise-995 (WS1, WS2) and barwise-999 (WS3). Continues barwise-958 (the forbidding side read the
 enumeration and ignored ranges), barwise-959 (the admitting side did the
 mirror of it), and barwise-945 (whose new value-type rules made a third
@@ -193,6 +193,13 @@ The residue is real and is filed, not fixed here:
 - **Degenerate join constraints** (barwise-1014): `arbOrmModel`
   generates join exclusions whose two operands are the same path with
   the same projection, which any populated tuple violates.
+- 2026-12-11: barwise-1014 is fixed in the arbitrary. A join's
+  operands now take two different paths to the same column types (two
+  fact types between one pair of types, or one fact type read both ways),
+  so a join exclusion can hold and a join subset or equality can fail.
+  The join rows that still stray (exclusion 3, subset 13, equality 7, from
+  exclusion 25) are tuple-level, like barwise-1015's: the minted tuples
+  must match each other across operands. The ratchet records 108.
 - **Sibling-role constraints within the probed fact type**
   (barwise-1015): ring, frequency, value-comparison and unary-role
   cardinality still stray because `mintValueForAll` knows what a role

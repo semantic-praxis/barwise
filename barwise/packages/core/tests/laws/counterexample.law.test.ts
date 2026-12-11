@@ -103,7 +103,16 @@ const LOCAL_STRAY_BASELINE = {
   // an external uniqueness counterexample minted from a domain naming one
   // value, which then satisfied its own constraint -- and those
   // generators now emit none there, which removes their strays too.
-  occurrences: 110,
+  // 108 from 110 when the arbitrary stopped building join constraints
+  // over one path taken twice (barwise-1014). The draws are unchanged, so
+  // this is a per-pair diff, and only join rows moved: join exclusion 25
+  // to 3, and join subset (13) and join equality (7) appear, since a join
+  // over two different paths can now fail. What strays is what the
+  // minter cannot see, as for the sibling-role rows below: the tuples it
+  // mints must also match each other across the operands (a fact type
+  // read both ways asks for each tuple reversed, too), and only fact
+  // types the counterexample populated count.
+  occurrences: 108,
   reasons: {
     // barwise-1017: the MODEL is contradictory at that role. A value
     // type declaring `integer` and enumerating {v3, v1, v2} admits
@@ -111,16 +120,15 @@ const LOCAL_STRAY_BASELINE = {
     // contradiction itself, which is the missing validation rule.
     "population/value-type-data-type-violation": "contradictory value type",
     "population/value-type-domain-violation": "contradictory value type",
-    // barwise-1014: `arbOrmModel` builds join exclusions whose two
-    // operands are the same path with the same projection, which any
-    // populated tuple violates.
-    "population/join-exclusion-violation": "degenerate generated constraint",
     // barwise-1015: the minter knows what each ROLE admits, not what the
     // fact type's other constraints require of the tuple as a whole --
     // distinct values under irreflexivity, ordered ones under a value
     // comparison, a bounded count under a cardinality.
     "population/ring-violation": "sibling-role constraint",
     "population/join-ring-violation": "sibling-role constraint",
+    "population/join-exclusion-violation": "sibling-role constraint",
+    "population/join-subset-violation": "sibling-role constraint",
+    "population/join-equality-violation": "sibling-role constraint",
     "population/frequency-violation": "sibling-role constraint",
     "population/value-comparison-violation": "sibling-role constraint",
     "population/unary-role-cardinality-violation": "sibling-role constraint",
