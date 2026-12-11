@@ -4,6 +4,7 @@ Status: Draft
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-1049
+Plan-reviewed: f72b78d7 (code-review, pr-review)
 Touches: barwise/scripts/mutate.mjs,
 barwise/scripts/tests/gates-contract.test.mjs,
 barwise/scripts/tests/expected-counts.json,
