@@ -17,8 +17,12 @@
  */
 
 import type { Column, RelationalSchema, Table } from "../mapping/RelationalSchema.js";
-import { isValueType, type ValueType } from "../model/ObjectType.js";
+import { isValueConstraint, type ValueConstraint } from "../model/Constraint.js";
+import type { FactType } from "../model/FactType.js";
+import { isValueType, type ValueConstraintDef, type ValueType } from "../model/ObjectType.js";
 import type { OrmModel } from "../model/OrmModel.js";
+import type { Role } from "../model/Role.js";
+import { valueDomainPredicate } from "../model/valueDomain.js";
 import { truncate } from "./helpers.js";
 
 // ---------------------------------------------------------------------------
@@ -126,9 +130,10 @@ export function collectExportAnnotations(
       }
 
       // Find the value type that sourced this column (via role traceability).
-      const sourceValueType = col.sourceRoleId
-        ? findValueTypeForRole(col.sourceRoleId, model, valueById)
+      const valueRole = col.sourceRoleId
+        ? findValueRoleFor(col.sourceRoleId, model, valueById)
         : undefined;
+      const sourceValueType = valueRole?.valueType;
 
       // Missing column description: only when the value type the column
       // comes from has no definition. It used to fire on every column,
@@ -163,8 +168,9 @@ export function collectExportAnnotations(
       }
 
       // Value constraint available for accepted_values test.
-      if (sourceValueType?.valueConstraint) {
-        const vals = sourceValueType.valueConstraint.values;
+      const domain = valueRole === undefined ? undefined : valueDomainOf(valueRole);
+      if (domain) {
+        const vals = domain.values;
         annotations.push({
           tableName: table.name,
           columnName: col.name,
@@ -241,20 +247,60 @@ function findValueTypeForRole(
   model: OrmModel,
   valueById: Map<string, ValueType>,
 ): ValueType | undefined {
+  return findValueRoleFor(roleId, model, valueById)?.valueType;
+}
+
+/** A value type, the role it plays, and the fact type the role is in. */
+interface ValueRole {
+  readonly valueType: ValueType;
+  readonly role: Role;
+  readonly factType: FactType;
+}
+
+/** As `findValueTypeForRole`, with the value type's own role and fact type. */
+function findValueRoleFor(
+  roleId: string,
+  model: OrmModel,
+  valueById: Map<string, ValueType>,
+): ValueRole | undefined {
   for (const ft of model.factTypes) {
     const matchIdx = ft.roles.findIndex((r) => r.id === roleId);
     if (matchIdx === -1) continue;
 
-    const own = valueById.get(ft.roles[matchIdx]!.playerId);
-    if (own) return own;
+    const matched = ft.roles[matchIdx]!;
+    const own = valueById.get(matched.playerId);
+    if (own) return { valueType: own, role: matched, factType: ft };
 
     // The matched role is the entity's role. Look for a value type
     // among the other roles in this fact type.
     for (let i = 0; i < ft.roles.length; i++) {
       if (i === matchIdx) continue;
-      const vt = valueById.get(ft.roles[i]!.playerId);
-      if (vt) return vt;
+      const role = ft.roles[i]!;
+      const vt = valueById.get(role.playerId);
+      if (vt) return { valueType: vt, role, factType: ft };
     }
   }
   return undefined;
+}
+
+/**
+ * The values a column's value role admits: a value constraint declared on
+ * the role, one on its value type, or, when both are, the role's values
+ * the value type's constraint also admits. Both placements are legal ORM
+ * and, for a binary, mean the same thing; reading only the value type's
+ * dropped the role's without a word (barwise-1009). The DDL routing
+ * already reads both, as two CHECKs a row must pass together
+ * (`routeConstraints`), so the values both admit are what a column can
+ * hold. The role's alone would list a value the value type refuses
+ * whenever the two disagree, which a model can carry (barwise-1008).
+ */
+function valueDomainOf({ valueType, role, factType }: ValueRole): ValueConstraintDef | undefined {
+  const onRole = factType.internalConstraints.find(
+    (c): c is ValueConstraint => isValueConstraint(c) && c.roleId === role.id,
+  );
+  const onType = valueType.valueConstraint;
+  if (onRole === undefined) return onType;
+  if (onType === undefined) return onRole;
+  const admittedByType = valueDomainPredicate(onType);
+  return { values: onRole.values.filter(admittedByType), ranges: onRole.ranges };
 }
