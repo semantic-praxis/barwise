@@ -1,0 +1,1090 @@
+{
+  "$comment": "Test type errors, from scripts/check-test-types.mjs (npm run check:test-types; CI runs it after the build). One row per package, file and error code, with a count. A new row or a higher count fails; a gone row or a lower count fails too, until `--write` lowers it in the same change. `--write` never raises: a raise is a hand edit with a note saying why. Spec: docs/specs/test-type-ratchet.spec.md.",
+  "errors": {
+    "cli::packages/cli/tests/bootRegistration.test.ts::TS2339": {
+      "package": "cli",
+      "file": "packages/cli/tests/bootRegistration.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/bootRegistration.test.ts::TS2345": {
+      "package": "cli",
+      "file": "packages/cli/tests/bootRegistration.test.ts",
+      "code": "TS2345",
+      "count": 5,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/bootRegistration.test.ts::TS7006": {
+      "package": "cli",
+      "file": "packages/cli/tests/bootRegistration.test.ts",
+      "code": "TS7006",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/commands/describe.test.ts::TS7006": {
+      "package": "cli",
+      "file": "packages/cli/tests/commands/describe.test.ts",
+      "code": "TS7006",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/commands/importAlternatives.test.ts::TS2739": {
+      "package": "cli",
+      "file": "packages/cli/tests/commands/importAlternatives.test.ts",
+      "code": "TS2739",
+      "count": 4,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/commands/importTranscript.test.ts::TS2739": {
+      "package": "cli",
+      "file": "packages/cli/tests/commands/importTranscript.test.ts",
+      "code": "TS2739",
+      "count": 7,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/commands/lineage.test.ts::TS2322": {
+      "package": "cli",
+      "file": "packages/cli/tests/commands/lineage.test.ts",
+      "code": "TS2322",
+      "count": 5,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/commands/review.test.ts::TS2322": {
+      "package": "cli",
+      "file": "packages/cli/tests/commands/review.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/commands/review.test.ts::TS2345": {
+      "package": "cli",
+      "file": "packages/cli/tests/commands/review.test.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/commands/verbalize.test.ts::TS7006": {
+      "package": "cli",
+      "file": "packages/cli/tests/commands/verbalize.test.ts",
+      "code": "TS7006",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/compositeKeyParity.test.ts::TS2339": {
+      "package": "cli",
+      "file": "packages/cli/tests/compositeKeyParity.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/compositeKeyParity.test.ts::TS7006": {
+      "package": "cli",
+      "file": "packages/cli/tests/compositeKeyParity.test.ts",
+      "code": "TS7006",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/importerIds.test.ts::TS2345": {
+      "package": "cli",
+      "file": "packages/cli/tests/importerIds.test.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/workspace/format.test.ts::TS2322": {
+      "package": "cli",
+      "file": "packages/cli/tests/workspace/format.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "cli::packages/cli/tests/workspace/provenance.test.ts::TS2322": {
+      "package": "cli",
+      "file": "packages/cli/tests/workspace/provenance.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "code-analysis::packages/code-analysis/tests/formats/JavaImportFormat.test.ts::TS2339": {
+      "package": "code-analysis",
+      "file": "packages/code-analysis/tests/formats/JavaImportFormat.test.ts",
+      "code": "TS2339",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "code-analysis::packages/code-analysis/tests/formats/KotlinImportFormat.test.ts::TS2339": {
+      "package": "code-analysis",
+      "file": "packages/code-analysis/tests/formats/KotlinImportFormat.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "code-analysis::packages/code-analysis/tests/formats/TypeScriptImportFormat.test.ts::TS2339": {
+      "package": "code-analysis",
+      "file": "packages/code-analysis/tests/formats/TypeScriptImportFormat.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "code-analysis::packages/code-analysis/tests/formats/jvmModelBuilder.test.ts::TS2339": {
+      "package": "code-analysis",
+      "file": "packages/code-analysis/tests/formats/jvmModelBuilder.test.ts",
+      "code": "TS2339",
+      "count": 5,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "code-analysis::packages/code-analysis/tests/formats/jvmModelBuilder.test.ts::TS2739": {
+      "package": "code-analysis",
+      "file": "packages/code-analysis/tests/formats/jvmModelBuilder.test.ts",
+      "code": "TS2739",
+      "count": 9,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "code-analysis::packages/code-analysis/tests/formats/jvmModelBuilder.test.ts::TS2741": {
+      "package": "code-analysis",
+      "file": "packages/code-analysis/tests/formats/jvmModelBuilder.test.ts",
+      "code": "TS2741",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "code-analysis::packages/code-analysis/tests/prompt/CodeExtractionPrompt.test.ts::TS2739": {
+      "package": "code-analysis",
+      "file": "packages/code-analysis/tests/prompt/CodeExtractionPrompt.test.ts",
+      "code": "TS2739",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "code-analysis::packages/code-analysis/tests/prompt/CodeExtractionPrompt.test.ts::TS2741": {
+      "package": "code-analysis",
+      "file": "packages/code-analysis/tests/prompt/CodeExtractionPrompt.test.ts",
+      "code": "TS2741",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "code-analysis::packages/code-analysis/tests/repo/RepoManager.test.ts::TS18048": {
+      "package": "code-analysis",
+      "file": "packages/code-analysis/tests/repo/RepoManager.test.ts",
+      "code": "TS18048",
+      "count": 10,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/counterexample/rangeOnlyDomains.test.ts::TS2352": {
+      "package": "core",
+      "file": "packages/core/tests/counterexample/rangeOnlyDomains.test.ts",
+      "code": "TS2352",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/decode/document40SchemaDrift.test.ts::TS2351": {
+      "package": "core",
+      "file": "packages/core/tests/decode/document40SchemaDrift.test.ts",
+      "code": "TS2351",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/diff/ModelDiff.test.ts::TS2322": {
+      "package": "core",
+      "file": "packages/core/tests/diff/ModelDiff.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/diff/ModelDiff.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/diff/ModelDiff.test.ts",
+      "code": "TS2339",
+      "count": 31,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/diff/ModelDiff.test.ts::TS2353": {
+      "package": "core",
+      "file": "packages/core/tests/diff/ModelDiff.test.ts",
+      "code": "TS2353",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/diff/ModelMerge.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/diff/ModelMerge.test.ts",
+      "code": "TS2339",
+      "count": 24,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/diff/changeDescription.test.ts::TS2322": {
+      "package": "core",
+      "file": "packages/core/tests/diff/changeDescription.test.ts",
+      "code": "TS2322",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/diff/changeDescription.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/diff/changeDescription.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/diff/constraintDelta.test.ts::TS2352": {
+      "package": "core",
+      "file": "packages/core/tests/diff/constraintDelta.test.ts",
+      "code": "TS2352",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/diff/constraintMatching.test.ts::TS2322": {
+      "package": "core",
+      "file": "packages/core/tests/diff/constraintMatching.test.ts",
+      "code": "TS2322",
+      "count": 7,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/diff/constraintMatching.test.ts::TS2345": {
+      "package": "core",
+      "file": "packages/core/tests/diff/constraintMatching.test.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/diff/sharedId.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/diff/sharedId.test.ts",
+      "code": "TS2339",
+      "count": 3,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/diff/subtypeFactMerge.test.ts::TS2367": {
+      "package": "core",
+      "file": "packages/core/tests/diff/subtypeFactMerge.test.ts",
+      "code": "TS2367",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/helpers/ModelBuilder.ts::TS2322": {
+      "package": "core",
+      "file": "packages/core/tests/helpers/ModelBuilder.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/helpers/jsonSchemaArbitrary.ts::TS2345": {
+      "package": "core",
+      "file": "packages/core/tests/helpers/jsonSchemaArbitrary.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/integration/roundTrip.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/integration/roundTrip.test.ts",
+      "code": "TS2339",
+      "count": 6,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/integration/roundTrip.test.ts::TS2345": {
+      "package": "core",
+      "file": "packages/core/tests/integration/roundTrip.test.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/laws/renamedPair.law.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/laws/renamedPair.law.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/laws/renamedPair.law.test.ts::TS2345": {
+      "package": "core",
+      "file": "packages/core/tests/laws/renamedPair.law.test.ts",
+      "code": "TS2345",
+      "count": 6,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/lineage/constraintsAcrossFactTypes.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/lineage/constraintsAcrossFactTypes.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/lineage/generate.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/lineage/generate.test.ts",
+      "code": "TS2339",
+      "count": 4,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/lineage/generate.test.ts::TS2532": {
+      "package": "core",
+      "file": "packages/core/tests/lineage/generate.test.ts",
+      "code": "TS2532",
+      "count": 8,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/lineage/generate.test.ts::TS2820": {
+      "package": "core",
+      "file": "packages/core/tests/lineage/generate.test.ts",
+      "code": "TS2820",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/lineage/impact.test.ts::TS2532": {
+      "package": "core",
+      "file": "packages/core/tests/lineage/impact.test.ts",
+      "code": "TS2532",
+      "count": 5,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/lineage/manifest.test.ts::TS2532": {
+      "package": "core",
+      "file": "packages/core/tests/lineage/manifest.test.ts",
+      "code": "TS2532",
+      "count": 5,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/lineage/routedConstraints.test.ts::TS2322": {
+      "package": "core",
+      "file": "packages/core/tests/lineage/routedConstraints.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/lineage/staleness.test.ts::TS2532": {
+      "package": "core",
+      "file": "packages/core/tests/lineage/staleness.test.ts",
+      "code": "TS2532",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/mapping/ConstraintRouting.test.ts::TS2322": {
+      "package": "core",
+      "file": "packages/core/tests/mapping/ConstraintRouting.test.ts",
+      "code": "TS2322",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/mapping/RelationalMapper.test.ts::TS2353": {
+      "package": "core",
+      "file": "packages/core/tests/mapping/RelationalMapper.test.ts",
+      "code": "TS2353",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/mapping/unreportedConstraintSpecs.test.ts::TS2322": {
+      "package": "core",
+      "file": "packages/core/tests/mapping/unreportedConstraintSpecs.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/ModelBuilder.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/model/ModelBuilder.test.ts",
+      "code": "TS2339",
+      "count": 3,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/ObjectType.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/model/ObjectType.test.ts",
+      "code": "TS2339",
+      "count": 12,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/ObjectifiedFactType.test.ts::TS2345": {
+      "package": "core",
+      "file": "packages/core/tests/model/ObjectifiedFactType.test.ts",
+      "code": "TS2345",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/Population.test.ts::TS2353": {
+      "package": "core",
+      "file": "packages/core/tests/model/Population.test.ts",
+      "code": "TS2353",
+      "count": 4,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/SubtypeFact.test.ts::TS2345": {
+      "package": "core",
+      "file": "packages/core/tests/model/SubtypeFact.test.ts",
+      "code": "TS2345",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/diagramView.test.ts::TS2353": {
+      "package": "core",
+      "file": "packages/core/tests/model/diagramView.test.ts",
+      "code": "TS2353",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/graph.test.ts::TS18048": {
+      "package": "core",
+      "file": "packages/core/tests/model/graph.test.ts",
+      "code": "TS18048",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/idIndex.test.ts::TS2345": {
+      "package": "core",
+      "file": "packages/core/tests/model/idIndex.test.ts",
+      "code": "TS2345",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/internalConstraintLocality.test.ts::TS2353": {
+      "package": "core",
+      "file": "packages/core/tests/model/internalConstraintLocality.test.ts",
+      "code": "TS2353",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/internalConstraintLocality.test.ts::TS2366": {
+      "package": "core",
+      "file": "packages/core/tests/model/internalConstraintLocality.test.ts",
+      "code": "TS2366",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/internalConstraintLocality.test.ts::TS2741": {
+      "package": "core",
+      "file": "packages/core/tests/model/internalConstraintLocality.test.ts",
+      "code": "TS2741",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/mint.test.ts::TS2741": {
+      "package": "core",
+      "file": "packages/core/tests/model/mint.test.ts",
+      "code": "TS2741",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/mintAgreesWithValidation.test.ts::TS2345": {
+      "package": "core",
+      "file": "packages/core/tests/model/mintAgreesWithValidation.test.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/subtypeConstraints.test.ts::TS2322": {
+      "package": "core",
+      "file": "packages/core/tests/model/subtypeConstraints.test.ts",
+      "code": "TS2322",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/subtypeConstraints.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/model/subtypeConstraints.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/model/subtypeConstraints.test.ts::TS7006": {
+      "package": "core",
+      "file": "packages/core/tests/model/subtypeConstraints.test.ts",
+      "code": "TS7006",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/query/anchors.test.ts::TS2353": {
+      "package": "core",
+      "file": "packages/core/tests/query/anchors.test.ts",
+      "code": "TS2353",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/query/format.test.ts::TS2741": {
+      "package": "core",
+      "file": "packages/core/tests/query/format.test.ts",
+      "code": "TS2741",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/rename/remapIds.test.ts::TS2488": {
+      "package": "core",
+      "file": "packages/core/tests/rename/remapIds.test.ts",
+      "code": "TS2488",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/serialization/OrmYamlSerializer.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/serialization/OrmYamlSerializer.test.ts",
+      "code": "TS2339",
+      "count": 26,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/serialization/Phase2ConstraintSerialization.test.ts::TS2352": {
+      "package": "core",
+      "file": "packages/core/tests/serialization/Phase2ConstraintSerialization.test.ts",
+      "code": "TS2352",
+      "count": 8,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/serialization/replay.test.ts::TS2769": {
+      "package": "core",
+      "file": "packages/core/tests/serialization/replay.test.ts",
+      "code": "TS2769",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/serialization/storeIds.test.ts::TS2769": {
+      "package": "core",
+      "file": "packages/core/tests/serialization/storeIds.test.ts",
+      "code": "TS2769",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/serialization/subtypeFlags.test.ts::TS2322": {
+      "package": "core",
+      "file": "packages/core/tests/serialization/subtypeFlags.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/serialization/writer40.test.ts::TS2351": {
+      "package": "core",
+      "file": "packages/core/tests/serialization/writer40.test.ts",
+      "code": "TS2351",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/validation/Phase2ConstraintConsistency.test.ts::TS2322": {
+      "package": "core",
+      "file": "packages/core/tests/validation/Phase2ConstraintConsistency.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/validation/ValidationEngine.test.ts::TS2322": {
+      "package": "core",
+      "file": "packages/core/tests/validation/ValidationEngine.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/validation/ValidationEngine.test.ts::TS2367": {
+      "package": "core",
+      "file": "packages/core/tests/validation/ValidationEngine.test.ts",
+      "code": "TS2367",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/validation/completenessWarnings.test.ts::TS2353": {
+      "package": "core",
+      "file": "packages/core/tests/validation/completenessWarnings.test.ts",
+      "code": "TS2353",
+      "count": 4,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/validation/completenessWarnings.test.ts::TS2367": {
+      "package": "core",
+      "file": "packages/core/tests/validation/completenessWarnings.test.ts",
+      "code": "TS2367",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/validation/populationValidation.test.ts::TS2339": {
+      "package": "core",
+      "file": "packages/core/tests/validation/populationValidation.test.ts",
+      "code": "TS2339",
+      "count": 5,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "dbt::packages/dbt/tests/DbtImportFormat.test.ts::TS2339": {
+      "package": "dbt",
+      "file": "packages/dbt/tests/DbtImportFormat.test.ts",
+      "code": "TS2339",
+      "count": 3,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "dbt::packages/dbt/tests/DbtProjectImporter.test.ts::TS2339": {
+      "package": "dbt",
+      "file": "packages/dbt/tests/DbtProjectImporter.test.ts",
+      "code": "TS2339",
+      "count": 15,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "dbt::packages/dbt/tests/compositeForeignKeys.test.ts::TS2339": {
+      "package": "dbt",
+      "file": "packages/dbt/tests/compositeForeignKeys.test.ts",
+      "code": "TS2339",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "dbt::packages/dbt/tests/dbtMapping/sqlPatterns.test.ts::TS2352": {
+      "package": "dbt",
+      "file": "packages/dbt/tests/dbtMapping/sqlPatterns.test.ts",
+      "code": "TS2352",
+      "count": 6,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "dbt::packages/dbt/tests/helpers/ModelBuilder.ts::TS2322": {
+      "package": "dbt",
+      "file": "packages/dbt/tests/helpers/ModelBuilder.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "dbt::packages/dbt/tests/uniqueness.test.ts::TS2339": {
+      "package": "dbt",
+      "file": "packages/dbt/tests/uniqueness.test.ts",
+      "code": "TS2339",
+      "count": 3,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram-ui::packages/core/tests/helpers/ModelBuilder.ts::TS2322": {
+      "package": "diagram-ui",
+      "file": "packages/core/tests/helpers/ModelBuilder.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram-ui::packages/diagram-ui/tests/DiagramCanvas.test.tsx::TS2322": {
+      "package": "diagram-ui",
+      "file": "packages/diagram-ui/tests/DiagramCanvas.test.tsx",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram-ui::packages/diagram-ui/tests/OrmDiagram.test.tsx::TS2322": {
+      "package": "diagram-ui",
+      "file": "packages/diagram-ui/tests/OrmDiagram.test.tsx",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram-ui::packages/diagram-ui/tests/golden/golden.test.ts::TS2345": {
+      "package": "diagram-ui",
+      "file": "packages/diagram-ui/tests/golden/golden.test.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram-ui::packages/diagram-ui/tests/renderDiagramSvg.test.ts::TS2345": {
+      "package": "diagram-ui",
+      "file": "packages/diagram-ui/tests/renderDiagramSvg.test.ts",
+      "code": "TS2345",
+      "count": 10,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram::packages/core/tests/helpers/ModelBuilder.ts::TS2322": {
+      "package": "diagram",
+      "file": "packages/core/tests/helpers/ModelBuilder.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram::packages/diagram/tests/DiagramGenerator.test.ts::TS2345": {
+      "package": "diagram",
+      "file": "packages/diagram/tests/DiagramGenerator.test.ts",
+      "code": "TS2345",
+      "count": 12,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram::packages/diagram/tests/ElkLayoutEngine.test.ts::TS2339": {
+      "package": "diagram",
+      "file": "packages/diagram/tests/ElkLayoutEngine.test.ts",
+      "code": "TS2339",
+      "count": 3,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram::packages/diagram/tests/ModelToGraph.test.ts::TS2345": {
+      "package": "diagram",
+      "file": "packages/diagram/tests/ModelToGraph.test.ts",
+      "code": "TS2345",
+      "count": 33,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram::packages/diagram/tests/ModelToGraph.test.ts::TS2353": {
+      "package": "diagram",
+      "file": "packages/diagram/tests/ModelToGraph.test.ts",
+      "code": "TS2353",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram::packages/diagram/tests/graph/NeighborhoodFilter.test.ts::TS2345": {
+      "package": "diagram",
+      "file": "packages/diagram/tests/graph/NeighborhoodFilter.test.ts",
+      "code": "TS2345",
+      "count": 19,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram::packages/diagram/tests/layout/metrics.test.ts::TS2345": {
+      "package": "diagram",
+      "file": "packages/diagram/tests/layout/metrics.test.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram::packages/diagram/tests/session/DiagramSession.test.ts::TS2322": {
+      "package": "diagram",
+      "file": "packages/diagram/tests/session/DiagramSession.test.ts",
+      "code": "TS2322",
+      "count": 4,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram::packages/diagram/tests/session/DiagramSession.test.ts::TS2339": {
+      "package": "diagram",
+      "file": "packages/diagram/tests/session/DiagramSession.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram::packages/diagram/tests/session/DiagramSession.test.ts::TS2345": {
+      "package": "diagram",
+      "file": "packages/diagram/tests/session/DiagramSession.test.ts",
+      "code": "TS2345",
+      "count": 7,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "diagram::packages/diagram/tests/session/modelSummary.test.ts::TS2345": {
+      "package": "diagram",
+      "file": "packages/diagram/tests/session/modelSummary.test.ts",
+      "code": "TS2345",
+      "count": 5,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/BarwiseAnnotation.test.ts::TS2339": {
+      "package": "formats",
+      "file": "packages/formats/tests/BarwiseAnnotation.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/DdlImportFidelity.test.ts::TS2339": {
+      "package": "formats",
+      "file": "packages/formats/tests/DdlImportFidelity.test.ts",
+      "code": "TS2339",
+      "count": 4,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/DdlRoundTrip.test.ts::TS18048": {
+      "package": "formats",
+      "file": "packages/formats/tests/DdlRoundTrip.test.ts",
+      "code": "TS18048",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/DdlRoundTrip.test.ts::TS2345": {
+      "package": "formats",
+      "file": "packages/formats/tests/DdlRoundTrip.test.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/DdlRoundTrip.test.ts::TS2352": {
+      "package": "formats",
+      "file": "packages/formats/tests/DdlRoundTrip.test.ts",
+      "code": "TS2352",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaConstructRoundTrip.test.ts::TS2339": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaConstructRoundTrip.test.ts",
+      "code": "TS2339",
+      "count": 3,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaConstructRoundTrip.test.ts::TS2488": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaConstructRoundTrip.test.ts",
+      "code": "TS2488",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaDiagramScope.test.ts::TS18048": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaDiagramScope.test.ts",
+      "code": "TS18048",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaDiagramScope.test.ts::TS2322": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaDiagramScope.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaExportFormat.test.ts::TS2345": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaExportFormat.test.ts",
+      "code": "TS2345",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaImportFormat.test.ts::TS2352": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaImportFormat.test.ts",
+      "code": "TS2352",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaSubtypePartition.test.ts::TS2322": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaSubtypePartition.test.ts",
+      "code": "TS2322",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaSubtypePartition.test.ts::TS2339": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaSubtypePartition.test.ts",
+      "code": "TS2339",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaSubtypePartition.test.ts::TS2345": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaSubtypePartition.test.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaSubtypePartition.test.ts::TS7006": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaSubtypePartition.test.ts",
+      "code": "TS7006",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaToOrmMapper.test.ts::TS2322": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaToOrmMapper.test.ts",
+      "code": "TS2322",
+      "count": 250,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaToOrmMapper.test.ts::TS2339": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaToOrmMapper.test.ts",
+      "code": "TS2339",
+      "count": 13,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaXmlImporter.test.ts::TS2339": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaXmlImporter.test.ts",
+      "code": "TS2339",
+      "count": 16,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/OpenApiConstraintRoles.test.ts::TS2322": {
+      "package": "formats",
+      "file": "packages/formats/tests/OpenApiConstraintRoles.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/OpenApiConstraintRoles.test.ts::TS2339": {
+      "package": "formats",
+      "file": "packages/formats/tests/OpenApiConstraintRoles.test.ts",
+      "code": "TS2339",
+      "count": 3,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/OssieExportFormat.test.ts::TS2322": {
+      "package": "formats",
+      "file": "packages/formats/tests/OssieExportFormat.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/OssieNothingLost.property.test.ts::TS2345": {
+      "package": "formats",
+      "file": "packages/formats/tests/OssieNothingLost.property.test.ts",
+      "code": "TS2345",
+      "count": 5,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/compositeForeignKey.test.ts::TS2339": {
+      "package": "formats",
+      "file": "packages/formats/tests/compositeForeignKey.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/helpers/ModelBuilder.ts::TS2322": {
+      "package": "formats",
+      "file": "packages/formats/tests/helpers/ModelBuilder.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/populationRenderer.test.ts::TS2353": {
+      "package": "formats",
+      "file": "packages/formats/tests/populationRenderer.test.ts",
+      "code": "TS2353",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/preferredIdentifierRoundTrip.test.ts::TS18048": {
+      "package": "formats",
+      "file": "packages/formats/tests/preferredIdentifierRoundTrip.test.ts",
+      "code": "TS18048",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/registration.test.ts::TS2532": {
+      "package": "formats",
+      "file": "packages/formats/tests/registration.test.ts",
+      "code": "TS2532",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/registration.test.ts::TS2722": {
+      "package": "formats",
+      "file": "packages/formats/tests/registration.test.ts",
+      "code": "TS2722",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/supertypeAnnotations.test.ts::TS2322": {
+      "package": "formats",
+      "file": "packages/formats/tests/supertypeAnnotations.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/supertypeAnnotations.test.ts::TS2345": {
+      "package": "formats",
+      "file": "packages/formats/tests/supertypeAnnotations.test.ts",
+      "code": "TS2345",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "learn::packages/learn/tests/helpers/ModelBuilder.ts::TS2322": {
+      "package": "learn",
+      "file": "packages/learn/tests/helpers/ModelBuilder.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "learn::packages/learn/tests/populationBlindRejection.test.ts::TS2353": {
+      "package": "learn",
+      "file": "packages/learn/tests/populationBlindRejection.test.ts",
+      "code": "TS2353",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "llm::packages/llm/tests/ConstraintArity.test.ts::TS2353": {
+      "package": "llm",
+      "file": "packages/llm/tests/ConstraintArity.test.ts",
+      "code": "TS2353",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "llm::packages/llm/tests/ConstraintArity.test.ts::TS2741": {
+      "package": "llm",
+      "file": "packages/llm/tests/ConstraintArity.test.ts",
+      "code": "TS2741",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "llm::packages/llm/tests/ConstraintCorrespondence.test.ts::TS2561": {
+      "package": "llm",
+      "file": "packages/llm/tests/ConstraintCorrespondence.test.ts",
+      "code": "TS2561",
+      "count": 3,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "llm::packages/llm/tests/DraftModelParser.test.ts::TS2339": {
+      "package": "llm",
+      "file": "packages/llm/tests/DraftModelParser.test.ts",
+      "code": "TS2339",
+      "count": 8,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "llm::packages/llm/tests/ExtractionConformance.test.ts::TS2345": {
+      "package": "llm",
+      "file": "packages/llm/tests/ExtractionConformance.test.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "llm::packages/llm/tests/PopulationCompleteness.test.ts::TS2561": {
+      "package": "llm",
+      "file": "packages/llm/tests/PopulationCompleteness.test.ts",
+      "code": "TS2561",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "llm::packages/llm/tests/StructuralCorrespondence.test.ts::TS2561": {
+      "package": "llm",
+      "file": "packages/llm/tests/StructuralCorrespondence.test.ts",
+      "code": "TS2561",
+      "count": 3,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "llm::packages/llm/tests/TranscriptProcessor.test.ts::TS2339": {
+      "package": "llm",
+      "file": "packages/llm/tests/TranscriptProcessor.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "llm::packages/llm/tests/parse/constraintsAcrossFactTypes.test.ts::TS18048": {
+      "package": "llm",
+      "file": "packages/llm/tests/parse/constraintsAcrossFactTypes.test.ts",
+      "code": "TS18048",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "llm::packages/llm/tests/parse/constraintsAcrossFactTypes.test.ts::TS2322": {
+      "package": "llm",
+      "file": "packages/llm/tests/parse/constraintsAcrossFactTypes.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "llm::packages/llm/tests/parse/constraintsAcrossFactTypes.test.ts::TS2741": {
+      "package": "llm",
+      "file": "packages/llm/tests/parse/constraintsAcrossFactTypes.test.ts",
+      "code": "TS2741",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "mcp::packages/mcp/tests/bootRegistration.test.ts::TS2352": {
+      "package": "mcp",
+      "file": "packages/mcp/tests/bootRegistration.test.ts",
+      "code": "TS2352",
+      "count": 2,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "mcp::packages/mcp/tests/serverTransport.test.ts::TS2339": {
+      "package": "mcp",
+      "file": "packages/mcp/tests/serverTransport.test.ts",
+      "code": "TS2339",
+      "count": 3,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "mcp::packages/mcp/tests/tools/review.test.ts::TS2322": {
+      "package": "mcp",
+      "file": "packages/mcp/tests/tools/review.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "promptlab::packages/promptlab/tests/history.test.ts::TS2741": {
+      "package": "promptlab",
+      "file": "packages/promptlab/tests/history.test.ts",
+      "code": "TS2741",
+      "count": 8,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "promptlab::packages/promptlab/tests/scoreExtraction.test.ts::TS2345": {
+      "package": "promptlab",
+      "file": "packages/promptlab/tests/scoreExtraction.test.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "recorded at the ratchet's start (barwise-944)"
+    }
+  }
+}
