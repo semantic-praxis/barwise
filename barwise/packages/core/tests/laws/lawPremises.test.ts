@@ -83,7 +83,7 @@ describe("convention: every law file declares the premises its laws rest on", ()
     const missing = lawFiles.filter((name) => !SAMPLE_DRAW.test(withoutComments(sourceOf(name))));
     expect(
       missing,
-      `no fc.sample(...) in: ${missing.join(", ")}`
+      `no draw bound as const|let x = fc.sample(...) in: ${missing.join(", ")}`
         + " -- a coverage block over fixtures counts shapes the laws never saw;"
         + " draw from the same arbitrary at the same seed",
     ).toEqual([]);

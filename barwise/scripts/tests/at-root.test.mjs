@@ -52,9 +52,10 @@ test("a real script runs in barwise/ and reports the same result from every cwd"
   // where it ran: the root package.json forwards it to barwise/, so a wrapper
   // that resolved one level too high passed too (barwise-1000). npm's banner
   // names the package whose script it runs, and from the root that is the
-  // forwarder (no name) before barwise's own. So the first line must be
-  // barwise's banner. The banner is npm's log output, so a quiet npm in the
-  // caller's environment (`npm run -s`) is taken out for this run.
+  // forwarder's (npm prints no name for barwise-repo, which has no version)
+  // before barwise's own. So the first line must be barwise's banner. The
+  // banner is npm's log output, so a quiet npm in the caller's environment
+  // (`npm run -s`) is taken out for this run.
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
     if (/^npm_config_(?:loglevel|silent)$/i.test(key)) delete env[key];
