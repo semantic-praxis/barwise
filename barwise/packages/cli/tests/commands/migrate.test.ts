@@ -119,10 +119,21 @@ describe("barwise migrate", () => {
       const path = file("shop.orm.yaml", commented);
       const result = await runCli(["migrate", "--drop-comments", path]);
       expect(result.exitCode).toBe(0);
-      expect(result.stdout).toMatch(new RegExp(`^${path}: 2\\.0 -> 4\\.0\n`));
+      expect(result.stdout.startsWith(`${path}: 2.0 -> 4.0\n`)).toBe(true);
       const written = readFileSync(path, "utf-8");
       expect(written).toMatch(/^orm_version: "4\.0"/);
       expect(written).not.toContain("#");
+    });
+
+    it("reports it under --check as the refusal it would be, and as would-migrate with the flag", async () => {
+      const path = file("shop.orm.yaml", commented);
+      const refused = await runCli(["migrate", "--check", path]);
+      expect(refused.exitCode).toBe(2);
+      expect(refused.stdout).toContain("pass --drop-comments");
+      const allowed = await runCli(["migrate", "--check", "--drop-comments", path]);
+      expect(allowed.exitCode).toBe(1);
+      expect(allowed.stdout).toContain(`${path}: 2.0 would migrate to 4.0\n`);
+      expect(readFileSync(path, "utf-8")).toBe(commented);
     });
 
     it("refuses a project whose domain holds one, writing no domain", async () => {
