@@ -70,43 +70,70 @@ interface OllamaChatChunk {
 }
 
 /**
- * The error for a server that could not be reached at all.
+ * Cause codes for a connection that never opened: nothing answered at the
+ * address. Only these get the advice to start Ollama. A connection that
+ * opened and then dropped (ECONNRESET, UND_ERR_SOCKET, a header timeout)
+ * means Ollama was running, so that advice would send the user the
+ * wrong way.
+ */
+const NOTHING_LISTENING = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EAI_AGAIN",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+/**
+ * The error for a request that fetch rejected before any response.
  *
  * Ollama is what auto-detection falls back to with no key set, so this
  * is the first error a new user meets, and fetch's own text for it is a
- * bare "fetch failed" (barwise-ckt). It names the URL that was tried and
- * the variables that pick another provider. fetch's text and the cause's
- * code (ECONNREFUSED and the like) both stay in the message: the eval
- * lane's retry classifier and the call log read the message, and
- * "fetch failed" is what makes every connection failure retryable there,
- * whatever its code.
+ * bare "fetch failed" (barwise-ckt). For nothing listening it names the
+ * URL that was tried and the variables that pick another provider.
+ * fetch's text and the cause's code both stay in the message of every
+ * network failure: the eval lane's retry classifier and the call log
+ * read the message, and "fetch failed" is what makes a connection
+ * failure retryable there, whatever its code.
  *
- * A base URL that is not an http or https address is the caller's
- * mistake, and starting Ollama would not fix it, so that gets its own
- * text. fetch's error for it is no help either: "Failed to parse URL"
- * for some, a bare "fetch failed" with cause "unknown scheme" for
- * `localhost:11434`, which parses with `localhost:` as the scheme.
+ * A base URL that is not an http or https address, or does not parse, is
+ * the caller's mistake, which neither starting Ollama nor a retry fixes.
+ * Its text gives the cause's own message, not "fetch failed", so the
+ * classifier leaves it terminal. fetch reports some of these as a bare
+ * "fetch failed" with cause "unknown scheme": `localhost:11434` parses
+ * with `localhost:` as the scheme.
+ *
+ * Any userinfo in a URL is cut from the text, because the text reaches
+ * stderr, MCP responses and the call log, and fetch refuses such a URL
+ * anyway, so it always ends up here.
  */
-function unreachable(baseUrl: string, error: unknown): Error {
+function requestError(baseUrl: string, error: unknown): Error {
   const cause = error instanceof Error ? error.cause : undefined;
   const code = typeof cause === "object" && cause !== null && "code" in cause
       && typeof cause.code === "string"
     ? cause.code
     : undefined;
   const message = error instanceof Error ? error.message : String(error);
-  if (code === "ERR_INVALID_URL" || !/^https?:\/\//i.test(baseUrl)) {
-    return new Error(
-      `Ollama's base URL ${baseUrl} is not an http or https address (${message}).`,
-      { cause: error },
+  const causeMessage = cause instanceof Error ? cause.message : message;
+  const say = (text: string) => new Error(text.replace(/\/\/[^\s/@]*@/g, "//"), { cause: error });
+
+  if (!/^https?:\/\//i.test(baseUrl)) {
+    return say(`Ollama's base URL ${baseUrl} is not an http or https address (${causeMessage}).`);
+  }
+  if (code === "ERR_INVALID_URL") {
+    return say(`Ollama's base URL ${baseUrl} is not a valid URL (${causeMessage}).`);
+  }
+  const detail = code ? `${message}: ${code}` : message;
+  if (code !== undefined && NOTHING_LISTENING.has(code)) {
+    const variables = KEYED_PROVIDERS.map((p) => p.variable).join(" or ");
+    return say(
+      `Could not reach Ollama at ${baseUrl} (${detail}). `
+        + `Start Ollama at that address. To use another provider, set ${variables}; `
+        + "with no provider named, the first one set is used.",
     );
   }
-  const variables = KEYED_PROVIDERS.map((p) => p.variable).join(" or ");
-  return new Error(
-    `Could not reach Ollama at ${baseUrl} (${code ? `${message}: ${code}` : message}). `
-      + `Start Ollama at that address. To use another provider, set ${variables}; `
-      + "with no provider named, the first one set is used.",
-    { cause: error },
-  );
+  return say(`The request to Ollama at ${baseUrl} failed (${detail}).`);
 }
 
 /**
@@ -157,7 +184,7 @@ export class OllamaLlmClient implements LlmClient {
         body: JSON.stringify(body),
       });
     } catch (error) {
-      throw unreachable(this.baseUrl, error);
+      throw requestError(this.baseUrl, error);
     }
 
     if (!response.ok) {

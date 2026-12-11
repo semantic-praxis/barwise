@@ -48,8 +48,9 @@ The provider is picked from the environment:
 `--provider` and `--model` override the choice. Keys are read only from the
 environment; the CLI refuses `--api-key`, because a key on the command line
 ends up in shell history and CI logs. If an LLM command fails with
-"Could not reach Ollama", no key was set and no Ollama server was running at
-the address the error names.
+"Could not reach Ollama", no Ollama server answered at the address the error
+names. Ollama is the fallback when no key is set, and the choice when it is
+named.
 
 ## 3. Start a model
 

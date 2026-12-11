@@ -88,8 +88,9 @@ route it took. Otherwise it falls back to the environment, in this order:
 The server inherits the environment of the client that starts it, so set the
 variable in the shell or session that launches your assistant. Do not write
 the key into `.mcp.json` or another configuration file that may be committed.
-A "Could not reach Ollama" error means no key was set and no Ollama server
-was running at the address the error names.
+A "Could not reach Ollama" error means no Ollama server answered at the
+address the error names. Ollama is the fallback when no key is set, and the
+choice when it is named.
 The `provider` and `model` parameters override the choice per call.
 
 ## 3. Start a model

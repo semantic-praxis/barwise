@@ -63,8 +63,9 @@ describe("classifyFailure", () => {
     "EAI_AGAIN",
     "UND_ERR_CONNECT_TIMEOUT",
     "UND_ERR_SOCKET",
+    "ECONNRESET",
   ])(
-    "retries Ollama's unreachable-server error with cause %s, as it retried fetch's own",
+    "retries Ollama's connection error with cause %s, as it retried fetch's own",
     async (code) => {
       // The provider rewords "fetch failed" so a new user is told what to
       // do (barwise-ckt). Before, every connection failure was transient
@@ -79,11 +80,22 @@ describe("classifyFailure", () => {
           .complete({ systemPrompt: "s", userMessage: "u" })
           .then(() => undefined, (e: unknown) => e);
         expect(error).toBeInstanceOf(Error);
-        expect((error as Error).message).toContain("Could not reach Ollama");
+        expect((error as Error).message).toContain("Ollama at http://localhost:11434");
         expect(classifyFailure(error)).toBe("transient");
       } finally {
         globalThis.fetch = realFetch;
       }
+    },
+  );
+
+  it.each(["localhost:11434", "http://bad host:1"])(
+    "does not retry Ollama's error for a base url %s that no wait fixes",
+    async (baseUrl) => {
+      const error = await new OllamaLlmClient({ baseUrl })
+        .complete({ systemPrompt: "s", userMessage: "u" })
+        .then(() => undefined, (e: unknown) => e);
+      expect((error as Error).message).toContain(`Ollama's base URL ${baseUrl}`);
+      expect(classifyFailure(error)).toBe("terminal");
     },
   );
 

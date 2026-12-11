@@ -11,7 +11,7 @@
  * carrying `done: true` with the stop reason and token counts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { detectProvider, KEYED_PROVIDERS } from "../../src/providers/detection.js";
+import { KEYED_PROVIDERS } from "../../src/providers/detection.js";
 import { extractJson, OllamaLlmClient } from "../../src/providers/ollama.js";
 
 const realFetch = globalThis.fetch;
@@ -343,61 +343,94 @@ describe("OllamaLlmClient when the server cannot be reached", () => {
     );
   });
 
-  it("keeps fetch's own message when the cause carries no code", async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
-    const client = new OllamaLlmClient();
+  it.each([
+    "ECONNREFUSED",
+    "ENOTFOUND",
+    "EHOSTUNREACH",
+    "ENETUNREACH",
+    "EAI_AGAIN",
+    "UND_ERR_CONNECT_TIMEOUT",
+  ])("tells the user to start Ollama when the cause is %s: nothing answered", async (code) => {
+    const cause = Object.assign(new Error(`connect ${code}`), { code });
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed", { cause }));
 
-    await expect(client.complete({ systemPrompt: "s", userMessage: "u" })).rejects.toThrow(
-      "Could not reach Ollama at http://localhost:11434 (fetch failed)",
+    await expect(
+      new OllamaLlmClient().complete({ systemPrompt: "s", userMessage: "u" }),
+    ).rejects.toThrow(
+      `Could not reach Ollama at http://localhost:11434 (fetch failed: ${code}). `
+        + "Start Ollama at that address.",
     );
   });
 
-  it.each(["localhost:11434", "http://bad host:1", "ftp://box"])(
-    "says a base url %s is not an http address, not that Ollama is down",
-    async (baseUrl) => {
-      // Starting Ollama would not fix a malformed address. Real fetch,
-      // because its errors for these differ: "Failed to parse URL" for
-      // some, a bare "fetch failed" for an unknown scheme.
-      globalThis.fetch = realFetch;
-      const client = new OllamaLlmClient({ baseUrl });
+  it.each(["ECONNRESET", "UND_ERR_SOCKET", "UND_ERR_HEADERS_TIMEOUT", undefined])(
+    "does not tell the user to start Ollama when the cause is %s",
+    async (code) => {
+      // A connection that opened and dropped means Ollama was running.
+      const cause = Object.assign(new Error("other side closed"), code ? { code } : {});
+      fetchMock.mockRejectedValueOnce(new TypeError("fetch failed", { cause }));
 
-      const error = await client.complete({ systemPrompt: "s", userMessage: "u" }).then(
-        () => undefined,
-        (e: unknown) => e as Error,
-      );
+      const error = await new OllamaLlmClient()
+        .complete({ systemPrompt: "s", userMessage: "u" })
+        .then(() => undefined, (e: unknown) => e as Error);
 
-      expect(error?.message).toContain(
-        `Ollama's base URL ${baseUrl} is not an http or https address (`,
+      expect(error?.message).toBe(
+        `The request to Ollama at http://localhost:11434 failed (fetch failed${
+          code ? `: ${code}` : ""
+        }).`,
       );
-      expect(error?.message).not.toContain("Could not reach Ollama");
     },
   );
 
-  it("names every variable auto-detection reads, from the list it reads them from", async () => {
-    // The message and detectProvider share KEYED_PROVIDERS; this pins
-    // that each variable the message names does pick another provider.
+  it.each(["localhost:11434", "ftp://box"])(
+    "says a base url %s is not an http address, not that Ollama is down",
+    async (baseUrl) => {
+      // Starting Ollama would not fix it. Real fetch, which reports
+      // these as a bare "fetch failed" with cause "unknown scheme".
+      globalThis.fetch = realFetch;
+      const error = await new OllamaLlmClient({ baseUrl })
+        .complete({ systemPrompt: "s", userMessage: "u" })
+        .then(() => undefined, (e: unknown) => e as Error);
+
+      expect(error?.message).toBe(
+        `Ollama's base URL ${baseUrl} is not an http or https address (unknown scheme).`,
+      );
+    },
+  );
+
+  it("says an http base url that does not parse is not a valid URL", async () => {
+    globalThis.fetch = realFetch;
+    const error = await new OllamaLlmClient({ baseUrl: "http://bad host:1" })
+      .complete({ systemPrompt: "s", userMessage: "u" })
+      .then(() => undefined, (e: unknown) => e as Error);
+
+    expect(error?.message).toBe(
+      "Ollama's base URL http://bad host:1 is not a valid URL (Invalid URL).",
+    );
+  });
+
+  it("cuts credentials in the base url out of the message", async () => {
+    // The message reaches stderr, MCP responses and the call log; fetch
+    // refuses such a URL, so it always lands here, and its own message
+    // repeats the URL.
+    globalThis.fetch = realFetch;
+    const error = await new OllamaLlmClient({ baseUrl: "http://user:s3cret@box:11434" })
+      .complete({ systemPrompt: "s", userMessage: "u" })
+      .then(() => undefined, (e: unknown) => e as Error);
+
+    expect(error?.message).toContain("Ollama at http://box:11434");
+    expect(error?.message).not.toMatch(/s3cret|user:/);
+  });
+
+  it("names the variables auto-detection reads, from the list it reads them from", async () => {
+    // detection.test.ts pins that each of these does pick a provider.
     fetchMock.mockRejectedValueOnce(refused());
     const error = await new OllamaLlmClient()
       .complete({ systemPrompt: "s", userMessage: "u" })
       .then(() => undefined, (e: unknown) => e as Error);
-    const named = error?.message.match(/\b[A-Z]+_API_KEY\b/g) ?? [];
-    expect(named).toEqual(KEYED_PROVIDERS.map((p) => p.variable));
 
-    const saved = Object.fromEntries(named.map((v) => [v, process.env[v]]));
-    try {
-      for (const v of named) delete process.env[v];
-      expect(detectProvider()).toBe("ollama");
-      for (const v of named) {
-        process.env[v] = "set";
-        expect(detectProvider()).not.toBe("ollama");
-        delete process.env[v];
-      }
-    } finally {
-      for (const [v, value] of Object.entries(saved)) {
-        if (value === undefined) delete process.env[v];
-        else process.env[v] = value;
-      }
-    }
+    expect(error?.message.match(/\b[A-Z]+_API_KEY\b/g)).toEqual(
+      KEYED_PROVIDERS.map((p) => p.variable),
+    );
   });
 
   it("reads the code from the error a real refused connection gives", async () => {
