@@ -165,10 +165,6 @@ barwise describe shop.orm.yaml --focus SalesOrder
 barwise diagram shop.orm.yaml --output shop.svg
 ```
 
-It prints a note saying the command is deprecated in favor of
-`barwise export --format svg`. That format does not exist yet, so keep using
-`diagram`.
-
 ## 5. Generate artifacts
 
 `export` turns the model into the artifacts a data team builds. Pick the

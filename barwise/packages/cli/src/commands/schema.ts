@@ -23,11 +23,14 @@ export function registerSchemaCommand(program: Command): void {
     .option("--format <format>", "Output format (ddl or json)", "ddl")
     .option("--output <file>", "Write output to file instead of stdout")
     .action(async (file: string, opts: { format: string; output?: string; }) => {
-      // Print deprecation notice to stderr.
-      process.stderr.write(
-        "Note: 'barwise schema' is deprecated. Use 'barwise export --format ddl "
-          + "--no-annotate --no-examples' for the same output.\n\n",
-      );
+      // The notice names a replacement only where one exists: export has no
+      // format for the JSON mapping, so --format json gets none (barwise-zir).
+      if (opts.format !== "json") {
+        process.stderr.write(
+          "Note: 'barwise schema' is deprecated. Use 'barwise export --format ddl "
+            + "--no-annotate --no-examples' for the same output.\n\n",
+        );
+      }
 
       try {
         const model = loadModel(file);
