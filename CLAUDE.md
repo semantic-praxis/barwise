@@ -376,7 +376,8 @@ is the escape hatch for work in progress. The hooks are wired by
 `barwise/.githooks/`, so every `git worktree` checkout of the clone runs
 them as well. A worktree whose dependencies are not installed refuses
 a commit or push by name; run `npm --prefix barwise ci` there first. A
-branch cut before the tracked hooks has none to run until it merges main
+branch cut before the tracked hooks has none to run, in any checkout,
+the main one included, until it merges main
 (`docs/specs/hooks-in-worktrees.spec.md`; barwise-mdp and barwise-qma
 were the silent version).
 

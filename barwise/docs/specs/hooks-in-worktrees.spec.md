@@ -68,7 +68,9 @@ In scope:
   exit 0, as husky's does, so a hook git knows of and the repo does not
   use stays a no-op.
 - When `pre-commit` runs, or `pre-push` runs with at least one commit to
-  check, in a checkout with no `barwise/node_modules`, the hook shall exit
+  check, in a checkout with no completed install in `barwise/node_modules`
+  (npm's hidden lockfile, `node_modules/.package-lock.json`, absent), the
+  hook shall exit
   1 and print which hook could not run, in which checkout, the command
   that installs what it needs (`npm --prefix barwise ci`), and that
   `--no-verify` skips it on purpose. It shall not exit 0, and it shall not
@@ -208,13 +210,17 @@ fresh linked worktree with no `node_modules` is refused by name.
 - `core.hooksPath` is shared by every worktree of a clone. Once `prepare`
   sets it, a checkout of a commit from before this change (a branch cut
   earlier, an old tag) has no `barwise/.githooks/` and runs no hook,
-  silently. That is today's worktree state extended to old commits in the
-  main checkout. Such a branch gets its hooks back when it merges or
-  rebases onto main; `session-start.sh` warns at the start of a session
-  whose checkout lacks the stub. CI still gates every push. Tripwire: if
-  a red CI run is traced to a push from an old branch that skipped its
-  hooks, give `install-hooks.mjs` a per-worktree fallback rather than
-  documenting around it.
+  silently. That holds in the main checkout too: `git checkout` of an
+  old branch there used to keep husky's untracked `_` and its hooks, and
+  now does not. This is a regression for the transition, until each open
+  branch merges or rebases onto main. `session-start.sh` warns only at
+  the start of a session whose checkout lacks the stub; a checkout made
+  later in the session is not seen. CI still gates every push. Tripwire:
+  if a red CI run is traced to a push from an old branch that skipped its
+  hooks, move the runner into the git common directory, copied there by
+  `prepare` as `install-merge-driver.mjs` copies the merge driver, with
+  `core.hooksPath` naming that copy: every branch, old or new, has
+  `barwise/.husky/<hook>` for it to run.
 
 ## Open decisions (for review)
 
@@ -278,3 +284,13 @@ fresh linked worktree with no `node_modules` is refused by name.
   require `node_modules`, the runner's `PATH` entry dropped, and a stub
   that runs the runner instead of sourcing it. A comment-only control
   edit was not caught, as it should not be.
+- The plan-review stage named the old-branch case for worktrees; the
+  implementation review named it for the main checkout, where it is a
+  regression rather than an existing gap. It is documented above with a
+  tripwire and the design that would close it, rather than closed here.
+- The implementation review also moved the `node_modules` check from the
+  directory to npm's hidden lockfile, since an install stopped partway
+  leaves the directory without the tools; added `#!/bin/sh` to the four
+  tracked hook files (husky's stubs carried a shebang, and Git for Windows
+  picks the interpreter from it); restored husky's hint on exit 127; and
+  added a test that the three stubs are identical.

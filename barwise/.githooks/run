@@ -1,3 +1,4 @@
+#!/bin/sh
 # Sourced by the hook stubs beside it, so $0 is the hook's own path, "$@"
 # is git's arguments, and stdin (pre-push's ref lines) is untouched.
 #
@@ -26,5 +27,8 @@ hook_status=0
 sh -e "${hook_script}" "$@" || hook_status=$?
 if [ "${hook_status}" -ne 0 ]; then
   echo "${hook_name} hook failed (code ${hook_status})." >&2
+fi
+if [ "${hook_status}" -eq 127 ]; then
+  echo "${hook_name}: a command was not found in PATH=${PATH}" >&2
 fi
 exit "${hook_status}"

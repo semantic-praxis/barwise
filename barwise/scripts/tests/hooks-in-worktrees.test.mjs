@@ -105,6 +105,9 @@ function repo() {
 function installFakes(checkout, log) {
   const bin = join(checkout, "barwise", "node_modules", ".bin");
   mkdirSync(bin, { recursive: true });
+  // npm's hidden lockfile, which a completed install writes; the hooks'
+  // check reads it rather than the directory.
+  writeFileSync(join(checkout, "barwise", "node_modules", ".package-lock.json"), "{}\n");
   for (const name of ["npm", "npx"]) {
     const file = join(bin, name);
     writeFileSync(
@@ -140,6 +143,12 @@ test("a commit from a linked worktree with no node_modules is refused by name", 
   assert.match(r.stderr, /npm --prefix barwise ci/);
   assert.match(r.stderr, /--no-verify/);
   assert.equal(ok(git(fx.wt, ["rev-parse", "HEAD"])), head);
+
+  // An install stopped partway: the directory, with no hidden lockfile.
+  mkdirSync(join(fx.wt, "barwise", "node_modules", ".bin"), { recursive: true });
+  const partial = git(fx.wt, ["commit", "--allow-empty", "-m", "probe"]);
+  assert.notEqual(partial.status, 0, "a half-installed node_modules let the commit through");
+  assert.match(partial.stderr, /missing or incomplete/);
 });
 
 test("with node_modules present the worktree runs the hook script, and its failure fails the commit", () => {
@@ -153,6 +162,7 @@ test("with node_modules present the worktree runs the hook script, and its failu
   const r = git(fx.wt, ["commit", "--allow-empty", "-m", "fails"], { FAKE_LINT_EXIT: "3" });
   assert.notEqual(r.status, 0, "a failing hook script let the commit through");
   assert.match(r.stderr, /pre-commit hook failed \(code 3\)/);
+  assert.doesNotMatch(r.stderr, /was not found in PATH/);
   assert.equal(ok(git(fx.wt, ["rev-parse", "HEAD"])), head);
 });
 
@@ -184,7 +194,7 @@ test("pre-push: ref lines reach the script; a deletion needs nothing installed; 
   assert.ok(calls(fx).includes(`npm run ci:local -- --commit ${sha}`), calls(fx).join("\n"));
 });
 
-test("the tracked hook files are committed executable", () => {
+test("the tracked hook files are committed executable, and the stubs agree", () => {
   const r = spawnSync("git", ["ls-files", "-s", "barwise/.githooks"], {
     cwd: REPO,
     encoding: "utf8",
@@ -201,4 +211,12 @@ test("the tracked hook files are committed executable", () => {
   for (const [name, mode] of Object.entries(modes)) {
     assert.equal(mode, "100755", `${name} is ${mode}`);
   }
+  // The three stubs are one file in three places; the runner takes the hook
+  // name from $0, so nothing in a stub may differ.
+  const [first, ...rest] = HOOKS.map((h) => readFileSync(join(BARWISE, ".githooks", h), "utf8"));
+  for (const [i, body] of rest.entries()) {
+    assert.equal(body, first, `${HOOKS[i + 1]} differs from ${HOOKS[0]}`);
+  }
+  assert.match(first, /^#!\/bin\/sh\n/);
+  assert.match(first, /^\. "\$\(dirname "\$0"\)\/run"$/m);
 });

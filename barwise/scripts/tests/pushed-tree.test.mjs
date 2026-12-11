@@ -263,6 +263,7 @@ function hook(lines, exit, setup) {
     // call (docs/specs/hooks-in-worktrees.spec.md), so the fixture carries
     // the check and a node_modules for it to find.
     mkdirSync(join(dir, "barwise", "node_modules"), { recursive: true });
+    writeFileSync(join(dir, "barwise", "node_modules", ".package-lock.json"), "{}\n");
     mkdirSync(join(dir, "barwise", "scripts", "hooks"), { recursive: true });
     copyFileSync(
       join(SCRIPTS, "hooks", "require-node-modules.sh"),
@@ -400,6 +401,7 @@ test("every hook sees the worktree's root when run from a linked worktree", () =
     git("worktree", "add", "--detach", "--quiet", tree, "HEAD");
     const gitDir = join(main, ".git", "worktrees", "linked");
     mkdirSync(join(tree, "barwise", "node_modules"));
+    writeFileSync(join(tree, "barwise", "node_modules", ".package-lock.json"), "{}\n");
     writeFileSync(join(tree, ".beads", "issues.jsonl"), "{}\n{}\n");
     execFileSync("git", ["add", ".beads/issues.jsonl"], { cwd: tree });
 

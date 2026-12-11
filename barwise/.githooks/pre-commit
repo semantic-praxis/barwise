@@ -1,3 +1,4 @@
+#!/bin/sh
 # The runner beside this stub; see it for why the stubs source it rather
 # than run it. It is linted on its own, so shellcheck need not follow it.
 # shellcheck disable=SC1091
