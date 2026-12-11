@@ -15,6 +15,7 @@ import { stringify } from "yaml";
 import { diffModels } from "../../src/diff/ModelDiff.js";
 import type { Constraint } from "../../src/model/Constraint.js";
 import { OrmModel } from "../../src/model/OrmModel.js";
+import { remapIds } from "../../src/rename/remapIds.js";
 import { OrmYamlSerializer, writeDocument } from "../../src/serialization/OrmYamlSerializer.js";
 import { ModelBuilder } from "../helpers/ModelBuilder.js";
 import { loadNestedUnder } from "../helpers/nestedUnder.js";
@@ -1624,6 +1625,24 @@ describe("diffModels", () => {
       d.elementType === "constraint" && d.constraintType === "join_equality" ? [d.kind] : []
     );
     expect(kinds).toEqual(["modified"]);
+  });
+
+  it("reads a join path's role that changed only its id as no change", () => {
+    // The citizenship fact type's second role keeps its position under a
+    // new id. Each model holds only its own id, so the pair joined by id
+    // reads the role by position, as for any other constraint kind.
+    const make = (renamed: boolean) => {
+      const m = joinModel("", (root, born, citizen) => ({
+        id: "jc",
+        type: "join_equality",
+        operands: [through(root, born), through(root, citizen)],
+      }));
+      return renamed ? remapIds(m, new Map([["citizen-c", "citizen-c-2"]])) : m;
+    };
+    const kinds = diffModels(make(false), make(true)).deltas.flatMap((d) =>
+      d.elementType === "constraint" && d.constraintType === "join_equality" ? [d.kind] : []
+    );
+    expect(kinds).toEqual(["unchanged"]);
   });
 
   /**
