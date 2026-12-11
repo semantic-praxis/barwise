@@ -1,6 +1,6 @@
 # A wait loop is refused when its pgrep pattern matches its own text
 
-Status: Proposed
+Status: Implemented -- WS1
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-v1c
@@ -174,4 +174,22 @@ harness's choice; the guard is correct either way.
 
 ## Implementation notes
 
-None yet.
+- The first build missed `sh -c 'while pgrep -f x'`: a keyword had to
+  follow whitespace, and there it follows the opening quote. A keyword or
+  wrapper now has an edge of its own, which carries the quote too.
+- Not in command position, so not judged: a wrapper with its own options
+  (`nice -n 5 pgrep`, `env FOO=1 pgrep`) and a full path
+  (`/usr/bin/pgrep`). No occurrence has used either.
+- Mutations (`scripts/mutate.mjs`), each caught after the tests below
+  were added for the first four: the expansion rule, `-i`, the quote
+  that ends a `-c` body, a bare `>` taking its target, `-x`, `-v`,
+  `-f` itself, escaped quotes, last operand versus first, the
+  continuation join, heredoc bodies, the `pkill` message, unreadable
+  input, the `while` keyword, the `timeout` duration, the quote edge,
+  and the literal fallback for a pattern JavaScript cannot compile. A
+  comment-only control was not caught.
+- The hook runs in sessions that load the repository's
+  `.claude/settings.json`. A session started outside the repository,
+  as the one that wrote this was, does not load it, so the 2026-12-11
+  form would not have been refused there either; the tests drive the
+  hook directly.

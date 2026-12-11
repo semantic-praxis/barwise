@@ -55,6 +55,10 @@
           {
             "type": "command",
             "command": "env -u BARWISE_EXIT_DIR node \"$CLAUDE_PROJECT_DIR/barwise/scripts/hooks/pr-open-guard.mjs\""
+          },
+          {
+            "type": "command",
+            "command": "env -u BARWISE_EXIT_DIR node \"$CLAUDE_PROJECT_DIR/barwise/scripts/hooks/self-wait-guard.mjs\""
           }
         ]
       },
