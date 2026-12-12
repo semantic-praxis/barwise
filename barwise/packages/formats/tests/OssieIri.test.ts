@@ -12,7 +12,7 @@ import { OssieExportFormat } from "../src/ossie/OssieExportFormat.js";
 import { OssieImportFormat } from "../src/ossie/OssieImportFormat.js";
 import { namespaceOfIris } from "../src/ossie/ossieNamespace.js";
 import { compileOssieSchema } from "../src/ossie/ossieSchema.js";
-import type { OssieDocument } from "../src/ossie/OssieTypes.js";
+import { type OssieDocument, OssieImportError } from "../src/ossie/OssieTypes.js";
 
 const NS = "https://data.acme.com/sales/";
 
@@ -162,32 +162,26 @@ ontology:
     expect(warnings.filter((w) => w.includes("iri"))).toHaveLength(2);
   });
 
-  it("drops, without crashing, the IRI of a name with spaces around it (Copilot, on 6f)", () => {
-    // The model stores the name trimmed, so the read cannot find it by its
-    // Ossie text; the import is otherwise as without an iri (barwise-x8y).
-    const dropped = (name: string, iri: string) =>
-      `${name}: iri ${iri} dropped; barwise keeps an IRI only as the model's namespace `
-      + "followed by the element's id.";
-    const concept = new OssieImportFormat().parse(`version: 0.2.0.dev0
-name: Shop
-ontology:
-  - { concept: " Customer ", type: EntityType, iri: "https://ex.org/shop#Customer" }
-  - { concept: Order, type: EntityType, iri: "https://ex.org/shop#Order" }
-`);
-    expect(concept.model.namespace).toBe("https://ex.org/shop#");
-    expect(concept.model.objectTypes.map((o) => o.name).sort()).toEqual(["Customer", "Order"]);
-    expect(concept.warnings).toContain(dropped(" Customer ", "https://ex.org/shop#Customer"));
-    const relationship = new OssieImportFormat().parse(`version: 0.2.0.dev0
-name: Shop
-ontology:
-  - concept: Person
+  it("refuses a padded name rather than dropping its IRI (Copilot, on 6f; barwise-x8y)", () => {
+    // The model stores names trimmed, so the IRI read could not find a padded
+    // element by its Ossie text and warned that the IRI did not fit the
+    // namespace, which was not the cause. The import now refuses the name.
+    const load = (body: string) => () =>
+      new OssieImportFormat().parse(`version: 0.2.0.dev0\nname: Shop\nontology:\n${body}`);
+    const concept = load(
+      `  - { concept: " Customer ", type: EntityType, iri: "https://ex.org/shop#Customer" }\n`,
+    );
+    expect(concept).toThrow(OssieImportError);
+    expect(concept).toThrow(/Concept " Customer " has leading or trailing whitespace/);
+    const relationship = load(`  - concept: Person
     type: EntityType
     iri: "https://ex.org/shop#Person"
     relationships:
       - { name: "walks ", iri: "https://ex.org/shop#walks", verbalizes: ["{Person} walks"] }
 `);
-    expect(relationship.model.namespace).toBe("https://ex.org/shop#");
-    expect(relationship.warnings.filter((w) => w.includes("iri"))).toHaveLength(1);
+    expect(relationship).toThrow(
+      /Person: relationship "walks " has leading or trailing whitespace/,
+    );
   });
 
   it("keeps the namespace most concepts agree on, naming an outside IRI dropped", () => {

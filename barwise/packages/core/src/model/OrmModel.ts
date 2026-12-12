@@ -21,7 +21,7 @@ import {
 import { nameIdBase, populationIdBase, roleIdBase, suffixed } from "./idRules.js";
 import { checkedIri, NAMESPACE_PATTERN } from "./iri.js";
 import { mint, type Mintable } from "./mint.js";
-import { isNfc, LOCAL_NAME_PATTERN, localName } from "./name.js";
+import { isNfc, LOCAL_NAME_PATTERN, localName, requireName } from "./name.js";
 import {
   objectificationRef,
   ObjectifiedFactType,
@@ -493,11 +493,11 @@ export class OrmModel implements ConstraintModel {
       "object type",
       (e) => `object type ${quoted(e.name)}`,
     );
-    const existing = this.getObjectTypeByName(config.name);
-    if (existing) {
-      throw new Error(
-        `Object type "${config.name}" already exists in model "${this._name}".`,
-      );
+    // Compared as stored: the name is kept trimmed, so " Car " beside "Car"
+    // is the same name and would otherwise give two object types named Car.
+    const name = requireName(config.name);
+    if (this.getObjectTypeByName(name)) {
+      throw new Error(`Object type "${name}" already exists in model "${this._name}".`);
     }
     const ot = createObjectType(
       config.id === undefined ? { ...config, id: this.mintedId(nameIdBase(config.name)) } : config,
@@ -862,11 +862,10 @@ export class OrmModel implements ConstraintModel {
     options?: AddFactTypeOptions,
   ): FactType {
     this.refuseHeldId(this._factTypes, config, "fact type", (e) => `fact type ${quoted(e.name)}`);
-    const existing = this.getFactTypeByName(config.name);
-    if (existing) {
-      throw new Error(
-        `Fact type "${config.name}" already exists in model "${this._name}".`,
-      );
+    // Compared as stored, as addObjectType does.
+    const name = requireName(config.name);
+    if (this.getFactTypeByName(name)) {
+      throw new Error(`Fact type "${name}" already exists in model "${this._name}".`);
     }
 
     // Validate that all role players exist.

@@ -1100,3 +1100,46 @@ describe("Ossie import: the pinned flights example", () => {
     ]);
   });
 });
+
+describe("Ossie import: padded names (barwise-x8y)", () => {
+  // The model stores names trimmed and the importer finds elements by their
+  // Ossie text, so each of these crashed with a TypeError or imported wrong.
+  it.each([
+    [
+      "a concept that plays a role",
+      `
+  - { concept: " Customer ", type: EntityType }
+  - concept: Order
+    type: EntityType
+    relationships:
+      - { name: placed_by, roles: [ { concept: " Customer " } ], verbalizes: [ "{Order} is placed by { Customer }" ] }
+`,
+      /Concept " Customer " has leading or trailing whitespace/,
+    ],
+    [
+      "a relationship identify_by names",
+      `
+  - { concept: Code, type: ValueType, extends: [ String ] }
+  - concept: Country
+    type: EntityType
+    identify_by: [ " code" ]
+    relationships:
+      - { name: " code", roles: [ { concept: Code } ], multiplicity: ManyToOne, verbalizes: [ "{Country} has {Code}" ] }
+`,
+      /Country: relationship " code" has leading or trailing whitespace/,
+    ],
+    [
+      "a role",
+      `
+  - concept: Store
+    type: EntityType
+    relationships:
+      - { name: trades_with, roles: [ { concept: Store, name: "partner " } ], verbalizes: [ "{Store} trades with {Store:partner }" ] }
+`,
+      /Store\.trades_with: role "partner " has leading or trailing whitespace/,
+    ],
+  ])("refuses a padded name on %s", (_what, body, message) => {
+    expect(() => load(`ontology:${body}`)).toThrow(OssieImportError);
+    expect(() => load(`ontology:${body}`)).toThrow(message);
+  });
+});
