@@ -51,4 +51,74 @@ describe("parseFactTypes", () => {
     expect(model.getFactTypeByName("Person reports to Person")?.roles.map((r) => r.name))
       .toEqual(["reports to", "reports_to_2"]);
   });
+  it("numbers a repeat past a name a later role already has", () => {
+    const model = new OrmModel({ name: "Staff" });
+    model.addObjectType({ name: "Person", kind: "entity", referenceMode: "id" });
+    const warnings: string[] = [];
+    parseFactTypes(
+      [{
+        name: "Person introduced Person to Person",
+        roles: [
+          { player: "Person", role_name: "a" },
+          { player: "Person", role_name: "a" },
+          { player: "Person", role_name: "a_2" },
+        ],
+        readings: ["{0} introduced {1} to {2}"],
+        source_references: [],
+      }],
+      model,
+      warnings,
+    );
+    expect(warnings).toEqual([]);
+    expect(
+      model.getFactTypeByName("Person introduced Person to Person")?.roles.map((r) => r.name),
+    ).toEqual(["a", "a_3", "a_2"]);
+  });
+
+  it("numbers each later repeat past the numbers already given", () => {
+    const model = new OrmModel({ name: "Staff" });
+    model.addObjectType({ name: "Person", kind: "entity", referenceMode: "id" });
+    const warnings: string[] = [];
+    parseFactTypes(
+      [{
+        name: "Person introduced Person to Person",
+        roles: [
+          { player: "Person", role_name: "a" },
+          { player: "Person", role_name: "a_2" },
+          { player: "Person", role_name: "a" },
+        ],
+        readings: ["{0} introduced {1} to {2}"],
+        source_references: [],
+      }],
+      model,
+      warnings,
+    );
+    expect(warnings).toEqual([]);
+    expect(
+      model.getFactTypeByName("Person introduced Person to Person")?.roles.map((r) => r.name),
+    ).toEqual(["a", "a_2", "a_3"]);
+  });
+  it("gives three roles under one name three numbers", () => {
+    const model = new OrmModel({ name: "Staff" });
+    model.addObjectType({ name: "Person", kind: "entity", referenceMode: "id" });
+    const warnings: string[] = [];
+    parseFactTypes(
+      [{
+        name: "Person introduced Person to Person",
+        roles: [
+          { player: "Person", role_name: "" },
+          { player: "Person", role_name: "" },
+          { player: "Person", role_name: "" },
+        ],
+        readings: ["{0} introduced {1} to {2}"],
+        source_references: [],
+      }],
+      model,
+      warnings,
+    );
+    expect(warnings).toEqual([]);
+    expect(
+      model.getFactTypeByName("Person introduced Person to Person")?.roles.map((r) => r.name),
+    ).toEqual(["person", "person_2", "person_3"]);
+  });
 });

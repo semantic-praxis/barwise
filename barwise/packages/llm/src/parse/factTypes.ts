@@ -2,7 +2,7 @@
  * Pass 2 of the draft-model parse: create fact types.
  */
 
-import { localName, type OrmModel } from "@barwise/core";
+import { localName, type OrmModel, suffixed } from "@barwise/core";
 import type { ElementProvenance, ExtractedFactType } from "../ExtractionTypes.js";
 import { buildDefaultReading } from "./helpers.js";
 
@@ -49,13 +49,21 @@ export function parseFactTypes(
     }
     // A role named after its player repeats in a ring fact type ("Person
     // manages Person"), and the model refuses two roles under one name
-    // (iri-identity, decision 5). Numbered here, as the suffix rule would.
-    const seen = new Map<string, number>();
+    // (iri-identity, decision 5). Numbered here, as the suffix rule would:
+    // a repeat takes the first `_2`, `_3`, ... that no role of this fact
+    // type holds, counting a later role's own name, so [a, a, a_2] reads
+    // a, a_3, a_2 rather than numbering two roles a_2 (barwise-wcg.vpx).
+    const taken = new Set(resolvedRoles.map((r) => localName(r.name)));
+    const seen = new Set<string>();
     for (const r of resolvedRoles) {
       const key = localName(r.name);
-      const n = (seen.get(key) ?? 0) + 1;
-      seen.set(key, n);
-      if (n > 1) r.name = `${r.name}_${n}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        continue;
+      }
+      const numbered = suffixed(key, (id) => !taken.has(id));
+      taken.add(numbered);
+      r.name = `${r.name}${numbered.slice(key.length)}`;
     }
 
     if (resolutionFailed) continue;
