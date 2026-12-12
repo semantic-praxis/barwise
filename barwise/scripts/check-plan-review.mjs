@@ -151,6 +151,30 @@ const messages = git(["log", "--format=%B", `${mergeBase}..${head}`]);
 const named = namedSpecs(changed, corpus, messages);
 
 const read = (rev, path) => git(["show", `${rev}:${path}`]);
+
+/** Each path's object at a commit, by path; an absent path has none. */
+const objectsAt = (rev, paths) =>
+  new Map(
+    git(["ls-tree", "-r", "-z", rev, "--", ...paths]).split("\u0000").filter(Boolean).map((
+      entry,
+    ) => {
+      const tab = entry.indexOf("\t");
+      return [entry.slice(tab + 1), entry.slice(0, tab).split(" ")[2]];
+    }),
+  );
+
+/**
+ * Whether commit c is a merge that changes none of the paths: each holds
+ * there what some parent already held. A conflict resolution, or any other
+ * new content in a merge, is a change and stays.
+ */
+function passesThrough(c, paths) {
+  const parents = git(["rev-list", "--parents", "-n", "1", c]).trim().split(" ").slice(1);
+  if (parents.length < 2) return false;
+  const own = objectsAt(c, paths);
+  const theirs = parents.map((p) => objectsAt(p, paths));
+  return paths.every((p) => theirs.some((t) => t.get(p) === own.get(p)));
+}
 const short = (sha) => sha.slice(0, 8);
 
 const failures = [];
@@ -184,7 +208,7 @@ for (const spec of named) {
   // Every commit on the branch to change one of them, topological and
   // reversed, so an ancestor always comes before its descendants and the
   // first is where implementation began.
-  const changing = git([
+  const listed = git([
     "rev-list",
     "--reverse",
     "--topo-order",
@@ -193,6 +217,12 @@ for (const spec of named) {
     ...implemented,
   ])
     .split("\n").filter(Boolean);
+  // Less a merge that only brings in what a parent already had. git lists
+  // a merge whose path matches only a parent outside the range: the
+  // branch's merge of main, once a later merge has moved the merge base
+  // past it, so main's own change read as this branch implementing the
+  // spec, before any review recorded after that merge (barwise-nhk).
+  const changing = listed.filter((c) => !passesThrough(c, implemented));
   const first = changing[0];
   if (!first) refuse(`the diff changes ${implemented[0]} but no commit on the branch does.`);
   const id = spec.slice(spec.lastIndexOf("/") + 1);
