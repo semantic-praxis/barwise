@@ -43,6 +43,7 @@
     "spec-reader.test.mjs": 17,
     "tool-path.test.mjs": 5,
     "tracker-conflicts.test.mjs": 20,
+    "turbo-filter.test.mjs": 2,
     "vitest-tmp.test.mjs": 1,
     "write-recorder.test.mjs": 14
   }
