@@ -46,7 +46,7 @@ export class DiagnosticsProvider {
       // Lenient for the reason the CLI and MCP validate paths are: a
       // dangling reference is a diagnostic to show in the editor, not
       // a reason to show nothing but a parse error (barwise-977).
-      const model = this.serializer.deserialize(text, { lenient: true });
+      const { model, derivedAt } = this.serializer.migrate(text, { lenient: true });
       const ormDiagnostics = this.validationEngine.validate(model);
       // An id the file does not state is found by where its element sits
       // (decision 17); asked only when there is one, since it reads again.
@@ -55,10 +55,13 @@ export class DiagnosticsProvider {
       for (const d of ormDiagnostics) {
         // A 3.x file states the id the element had before the load replayed
         // it into 4.0's (iri-identity WS6), so that is the one its text holds.
-        const path = unstoredAt.get(d.elementId);
+        // A 2.0 file may state none for a constraint, whose id the load
+        // derived; it is found where the load found it (barwise-7jq).
+        const prior = model.priorIds?.get(d.elementId) ?? d.elementId;
+        const path = unstoredAt.get(d.elementId) ?? derivedAt.get(prior);
         const pos = path !== undefined
           ? sourceMap.getPathPosition(path)
-          : sourceMap.getPosition(model.priorIds?.get(d.elementId) ?? d.elementId);
+          : sourceMap.getPosition(prior);
         const range = pos
           ? {
             start: { line: pos.line, character: pos.character },
