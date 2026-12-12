@@ -211,8 +211,6 @@ const API_VALUED = new Set([
   "--preview",
   "--cache",
 ]);
-/** `gh api` flags that send a field or an input, and take the next word. */
-const FIELD_FLAGS = new Set(["-f", "-F", "--field", "--raw-field", "--input"]);
 
 /**
  * What the shared parser finds in the command: "opening" for a gh call
@@ -248,10 +246,7 @@ function parserSees(command) {
         else if (a === "-X" || a === "--method") method = args[++i];
         else if (a.startsWith("--method=")) method = a.slice("--method=".length);
         else if (/^-X./.test(a)) method = a.slice(2);
-        else if (FIELD_FLAGS.has(a)) {
-          sends = true;
-          i++;
-        } else if (/^(-[fF]|--field|--raw-field|--input)/.test(a)) sends = true;
+        else if (/^(-[fF]|--field|--raw-field|--input)/.test(a)) sends = true;
       }
       if (method ? !/^(get|head)$/i.test(method) : sends) return "opening";
     }
