@@ -30,6 +30,7 @@ import { serializeNormaDocument } from "../src/norma/NormaXmlSerializer.js";
 import type {
   NormaConstraint,
   NormaExclusionConstraint,
+  NormaFactType,
   NormaJoinPath,
   NormaMandatoryConstraint,
   NormaRingConstraint,
@@ -255,6 +256,47 @@ describe("NORMA import builds each constraint under one NORMA id", () => {
     expect(ids).toEqual(expect.arrayContaining(["_uc_split", "_uc_split_2"]));
     expect(ids).not.toContain(undefined);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("maps a constraint across fact types once when two fact types list it", () => {
+    // NORMA may list one external uniqueness under each fact type it spans;
+    // phase 1 used to check only the listing fact type's constraints, so the
+    // second listing mapped it again under _uc_across_2 (barwise-emt).
+    const doc = parseNormaXml(
+      readFileSync(resolve(here, "fixtures", "employeeProject.orm"), "utf-8"),
+    );
+    const [a, b] = doc.factTypes;
+    const across: NormaUniquenessConstraint = {
+      type: "uniqueness",
+      id: asNormaId("_uc_across"),
+      name: "",
+      isInternal: false,
+      isPreferred: false,
+      roleRefs: [a!.roles[0]!.id, b!.roles[0]!.id],
+    };
+    const listed = (refs: (ft: NormaFactType) => NormaFactType["internalConstraintRefs"]) => ({
+      ...doc,
+      constraints: [...doc.constraints, across],
+      factTypes: [
+        { ...a!, internalConstraintRefs: refs(a!) },
+        { ...b!, internalConstraintRefs: refs(b!) },
+        ...doc.factTypes.slice(2),
+      ],
+    });
+    const externals = (model: OrmModel) =>
+      model.constraints.filter((c) => c.id.startsWith("_uc_across"));
+    const twice = externals(
+      mapUnderNormaIds(listed((ft) => [...ft.internalConstraintRefs, across.id])),
+    );
+    const once = externals(
+      mapUnderNormaIds(
+        listed((ft) =>
+          ft === a ? [...ft.internalConstraintRefs, across.id] : ft.internalConstraintRefs
+        ),
+      ),
+    );
+    expect(twice.map((c) => c.id)).toEqual(["_uc_across"]);
+    expect(twice).toEqual(once);
   });
 
   it("never hands a duplicate an id a real constraint holds", () => {
