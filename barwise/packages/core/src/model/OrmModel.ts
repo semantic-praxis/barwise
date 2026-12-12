@@ -956,7 +956,7 @@ export class OrmModel implements ConstraintModel {
       const over = options?.constraintsOver?.(ft.roles.map((r) => r.id)) ?? [];
       for (const c of over) ft.addConstraint(c);
     } catch (err) {
-      this.removeFactType(ft.id);
+      this.unstoreFactType(ft);
       throw err;
     } finally {
       this._addingFactType = false;
@@ -1015,9 +1015,7 @@ export class OrmModel implements ConstraintModel {
       }
     }
 
-    this._factTypes.delete(id);
-    for (const [held, kind] of idsWithin(ft)) this._ids.release(held, kind);
-    ft.leaveModel(this._admission);
+    this.unstoreFactType(ft);
     // An entity identified by one of its constraints is no longer: the
     // reference goes with the constraint, so a saved model does not name a
     // constraint that does not exist.
@@ -1037,6 +1035,21 @@ export class OrmModel implements ConstraintModel {
     };
     for (const c of this._constraints.filter(within)) this.removeConstraint(c);
     this.pruneDiagramReferences(id);
+  }
+
+  /**
+   * Take a fact type out of the store and the id index and part it from
+   * the model's admission: exactly what `addFactType` put in. A refused
+   * add rolls back with this alone. It went through `removeFactType`,
+   * whose cleanup also drops preferred identifiers, constraints across fact
+   * types and diagram entries that name the fact type's ids, so in a
+   * lenient model a refused add deleted dangling references that were
+   * there before it (barwise-wcg.nfv).
+   */
+  private unstoreFactType(ft: FactType): void {
+    this._factTypes.delete(ft.id);
+    for (const [held, kind] of idsWithin(ft)) this._ids.release(held, kind);
+    ft.leaveModel(this._admission);
   }
 
   // ---- Subtype Facts ----
