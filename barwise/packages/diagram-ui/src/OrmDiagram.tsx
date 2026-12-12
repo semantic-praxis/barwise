@@ -78,7 +78,9 @@ export function OrmDiagram(props: OrmDiagramProps): JSX.Element {
         />
       ))}
 
-      {graph.constraintEdges.map((ce, i) => <ConstraintEdge key={`ce-${i}`} edge={ce} />)}
+      {graph.constraintEdges.map((ce, i) => (
+        <ConstraintEdge key={`ce-${i}`} edge={ce} ghost={ghostIds.has(ce.constraintNodeId)} />
+      ))}
 
       {graph.subtypeEdges.map((se, i) => (
         <SubtypeEdge
@@ -121,7 +123,7 @@ export function OrmDiagram(props: OrmDiagramProps): JSX.Element {
             />
           );
         }
-        return <ConstraintNode key={node.id} node={node} opacity={opacity} />;
+        return <ConstraintNode key={node.id} node={node} ghost={ghost} opacity={opacity} />;
       })}
     </g>
   );
