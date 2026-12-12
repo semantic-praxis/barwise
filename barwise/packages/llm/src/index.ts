@@ -96,7 +96,7 @@ export type { ProcessorOptions } from "./TranscriptProcessor.js";
 // regardless, and the value export is the deterministic seam that
 // lets an embedder fold already-drawn samples without a live client.
 export { computeSampleAgreement } from "./sampleAgreement.js";
-export type { SampleAgreement, SampleDisagreement } from "./sampleAgreement.js";
+export type { SampleAgreement, SampledElementType, SampleDisagreement } from "./sampleAgreement.js";
 export { MAX_SAMPLES, MIN_SAMPLES, sampleTranscript } from "./sampleTranscript.js";
 export type { SampledDraftResult, SampleOutcome } from "./sampleTranscript.js";
 
