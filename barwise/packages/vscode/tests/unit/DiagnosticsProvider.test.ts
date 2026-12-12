@@ -173,6 +173,53 @@ describe("DiagnosticsProvider", () => {
     expect(subset.range.start.line).toBe(26);
   });
 
+  it("positions a constraint whose id a 2.0 file left to the load at its own line", () => {
+    // barwise-7jq: the loader derives the subset's id from its content, so
+    // no line of the file holds it, and the diagnostic used to fall back
+    // to line 0. The constraint before it has no id either, so a placement
+    // that counted only stated ids would land one line off.
+    const yaml = [
+      `orm_version: "2.0"`,
+      `model:`,
+      `  name: "Spans"`,
+      `  object_types:`,
+      `    - id: "ot-person"`,
+      `      name: "Person"`,
+      `      kind: "entity"`,
+      `      reference_mode: "id"`,
+      `    - id: "ot-name"`,
+      `      name: "Name"`,
+      `      kind: "value"`,
+      `  fact_types:`,
+      `    - id: "ft-has-name"`,
+      `      name: "Person has Name"`,
+      `      roles:`,
+      `        - id: "r-person-name"`,
+      `          player: "ot-person"`,
+      `          role_name: "has"`,
+      `        - id: "r-name"`,
+      `          player: "ot-name"`,
+      `          role_name: "is of"`,
+      `      readings:`,
+      `        - "{0} has {1}"`,
+      `      constraints:`,
+      `        - type: "internal_uniqueness"`,
+      `          roles: ["r-person-name"]`,
+      `        - type: "subset"`, // line 26 (0-indexed)
+      `          subset_roles: ["r-person-name"]`,
+      `          superset_roles: ["r-person-name", "r-name"]`,
+      ``,
+    ].join("\n");
+    provider.validate(makeDocument(yaml));
+
+    const call = connection.sendDiagnostics.mock.calls[0]![0]!;
+    const subset = call.diagnostics.find((d: { source: string; }) =>
+      d.source === "barwise (constraint/subset-arity-mismatch)"
+    );
+    expect(subset).toBeDefined();
+    expect(subset.range.start.line).toBe(26);
+  });
+
   it("falls back to line 0 for parse errors", () => {
     const doc = makeDocument("{{{{not valid yaml");
     provider.validate(doc);

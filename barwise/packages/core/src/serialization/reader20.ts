@@ -395,11 +395,22 @@ export function readDocument20(doc: OrmYamlDocument, options?: { lenient?: boole
   return refusingHeldIds(() => readLegacy(doc, options).model);
 }
 
-/** `readDocument20`, with what step 4 made of the file's flags. */
+/**
+ * `readDocument20`, with what step 4 made of the file's flags and where
+ * each constraint whose id step 1 derived sits in the document
+ * (`derivedAt`, keyed by that id). The derived id is in no line of the
+ * file, so this is how the editor finds the constraint a diagnostic names
+ * (barwise-7jq).
+ */
 export function readLegacy(
   doc: OrmYamlDocument,
   options?: { lenient?: boolean; },
-): { readonly model: OrmModel; readonly placed: PlacedFlags; readonly flags: number; } {
+): {
+  readonly model: OrmModel;
+  readonly placed: PlacedFlags;
+  readonly flags: number;
+  readonly derivedAt: ReadonlyMap<string, readonly (string | number)[]>;
+} {
   const model = new OrmModel({
     name: doc.model.name,
     domainContext: doc.model.domain_context,
@@ -418,6 +429,7 @@ export function readLegacy(
   );
   const across: ExternalConstraint[] = [];
   const flagged = new Set<string>();
+  const derivedAt = new Map<string, readonly (string | number)[]>();
   factTypes.forEach(({ config, constraints }, at) => {
     // The list is the file's, position for position. A flag is part of the
     // content an id is derived from, as it was when the model held it, so
@@ -436,6 +448,9 @@ export function readLegacy(
     ).map((c, k) => (isFlagged[k] ? withoutFlag(c) : c));
     derived.forEach((c, k) => {
       if (isFlagged[k] && c.id !== undefined) flagged.add(c.id);
+      if (constraints[k]!.id === undefined && c.id !== undefined) {
+        derivedAt.set(c.id, ["model", "fact_types", at, "constraints", k]);
+      }
     });
     model.addFactType(
       { ...config, constraints: derived.filter(isInternalConstraint) },
@@ -459,7 +474,7 @@ export function readLegacy(
   // names the objectifying type.
   readTail(model, doc, options);
   const placed = storePreferredFlags(model, (c) => c.id !== undefined && flagged.has(c.id));
-  return { model, placed, flags: flagged.size };
+  return { model, placed, flags: flagged.size, derivedAt };
 }
 
 /** The ids a leniently loaded model names and does not define, sorted. */
