@@ -3448,6 +3448,84 @@ test("audit-spec-status reads Touches: instead of every cited path, and ignores 
  * verdict never recorded, without failing on them, and --write reopens the
  * note so the refresh cannot stand in for a re-read.
  */
+test("audit-spec-status --write --only adds one row and leaves a grown verdict closed (barwise-8t8)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "barwise-specaudit-only-"));
+  const g = (...args) =>
+    execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
+      .trim();
+  const run = (...args) =>
+    spawnSync(process.execPath, [join(SCRIPTS, "audit-spec-status.mjs"), ...args], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+  const baselineFile = join(dir, "barwise", "spec-status-baseline.json");
+  const specs = join(dir, "barwise", "docs", "specs");
+  const touch = (file, n) => {
+    writeFileSync(join(dir, "barwise", "src", file), `${n}\n`);
+    g("add", "-A");
+    g("commit", "-qm", `touch ${file} ${n}`);
+    return g("rev-parse", "HEAD");
+  };
+  try {
+    g("init", "-q");
+    g("config", "user.email", "test@example.com");
+    g("config", "user.name", "test");
+    mkdirSync(join(dir, "barwise", "src"), { recursive: true });
+    mkdirSync(specs, { recursive: true });
+    mkdirSync(join(dir, ".beads"), { recursive: true });
+    writeFileSync(join(dir, ".beads", "issues.jsonl"), "");
+    touch("a.ts", 0);
+    touch("b.ts", 0);
+    writeFileSync(join(specs, "s.spec.md"), "# S\n\nStatus: Draft\n\nBuilds `barwise/src/a.ts`.\n");
+    writeFileSync(join(specs, "t.spec.md"), "# T\n\nStatus: Draft\n\nBuilds `barwise/src/b.ts`.\n");
+    g("add", "-A");
+    g("commit", "-qm", "specs");
+    const first = touch("a.ts", 1);
+    const verdict = {
+      status: "Draft",
+      commits: [first.slice(0, 7)],
+      note: "Reviewed: the commit is unrelated to this spec.",
+    };
+    writeFileSync(baselineFile, JSON.stringify({ specs: { "s.spec.md": verdict } }));
+    touch("a.ts", 2);
+    touch("b.ts", 1);
+
+    let r = run("--check");
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /NEW: t\.spec\.md[\s\S]*--write --only t\.spec\.md/);
+
+    r = run("--write", "--only", "t.spec.md");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /wrote t\.spec\.md only -- added; 1 other row\(s\) left as they were/);
+    const rows = JSON.parse(readFileSync(baselineFile, "utf8")).specs;
+    assert.deepEqual(rows["s.spec.md"], verdict, "the grown verdict is left as it was");
+    assert.deepEqual(Object.keys(rows), ["s.spec.md", "t.spec.md"]);
+    assert.match(rows["t.spec.md"].note, /^TODO: classify/);
+
+    r = run("--check");
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /UNCLASSIFIED: t\.spec\.md/);
+    assert.doesNotMatch(r.stderr, /s\.spec\.md/, "only the one row asks for a note");
+
+    // Refused rather than read as a plain --write or ignored.
+    const before = readFileSync(baselineFile, "utf8");
+    for (
+      const args of [["--write", "--only"], ["--only", "t.spec.md"], [
+        "--write",
+        "--only",
+        "nope.spec.md",
+      ]]
+    ) {
+      r = run(...args);
+      assert.equal(r.status, 2, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stderr, /nothing written/);
+    }
+    assert.equal(readFileSync(baselineFile, "utf8"), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("audit-spec-status reports commits a verdict never covered, and --write reopens the note [adr:baselines-merge-on-write#merge-not-regenerate]", () => {
   const dir = mkdtempSync(join(tmpdir(), "barwise-specaudit-"));
   const g = (...args) =>

@@ -80,6 +80,17 @@ import {
 const atIndex = process.argv.indexOf("--at");
 const AT = atIndex === -1 ? undefined : process.argv[atIndex + 1];
 
+/**
+ * `--write --only <spec>` writes that one spec's row and leaves every other
+ * row as the baseline holds it. A plain `--write` also reopens each verdict
+ * whose commit list has grown, so adding the one row `--check` asked for
+ * reopened seven unrelated notes and turned one failure into eight
+ * (barwise-8t8, PR #947). The id is the spec's file name, as the baseline
+ * keys it.
+ */
+const onlyIndex = process.argv.indexOf("--only");
+const ONLY = onlyIndex === -1 ? undefined : process.argv[onlyIndex + 1];
+
 const SPEC_DIR = "barwise/docs/specs/";
 const BASELINE = resolve(REPO_ROOT, "barwise/spec-status-baseline.json");
 
@@ -304,6 +315,18 @@ if (AT !== undefined && !check) {
   process.exit(0);
 }
 
+if (
+  onlyIndex !== -1
+  && (check || !process.argv.includes("--write") || ONLY === undefined)
+) {
+  // Refused, not ignored: read as absent, a bare `--only` would write every
+  // row, the very write it exists to narrow.
+  console.error(
+    "audit-spec-status: --only takes a spec's file name and goes with --write; nothing written.",
+  );
+  process.exit(2);
+}
+
 // A bare invocation SURVEYS; only `--write` writes. It used to be the other
 // way round: the write path was the `else` of `--check`, so plain
 // `npm run audit:specs` -- the spelling a reader tries first to see what the
@@ -372,14 +395,36 @@ if (!check) {
     reopened.push(`${id}: ${added.join(", ")}`);
   }
 
-  const baseline = {
-    $comment: "Specs whose Status claims no implementation while commits have landed on "
-      + "the source files they name. Each row needs a note saying why the header "
-      + "is still right, or what it should say instead. Ratcheted by "
-      + "`npm run audit:specs -- --check` (scripts/audit-spec-status.mjs).",
-    specs,
-  };
-  writeFileSync(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`);
+  if (ONLY !== undefined) {
+    if (!(ONLY in specs) && !(ONLY in existing)) {
+      console.error(
+        `audit-spec-status: --only ${ONLY} names no spec the audit finds or the baseline holds; `
+          + "nothing written.",
+      );
+      process.exit(2);
+    }
+    const rows = { ...existing };
+    if (ONLY in specs) rows[ONLY] = specs[ONLY];
+    else delete rows[ONLY];
+    const sorted = Object.fromEntries(
+      Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    );
+    writeBaseline(sorted);
+    const what = !(ONLY in specs)
+      ? "dropped (no longer stale)"
+      : !(ONLY in existing)
+      ? "added"
+      : reopened.some((r) => r.startsWith(`${ONLY}: `))
+      ? "reopened (re-read before --check passes)"
+      : "refreshed";
+    const others = Object.keys(sorted).filter((id) => id !== ONLY).length;
+    console.log(
+      `audit-spec-status: wrote ${ONLY} only -- ${what}; ${others} other row(s) left as they were.`,
+    );
+    process.exit(0);
+  }
+
+  writeBaseline(specs);
   console.log(
     `audit-spec-status: wrote ${found.length} row(s) to spec-status-baseline.json`
       + ` -- ${mergeSummary(counts)}`,
@@ -388,6 +433,18 @@ if (!check) {
   // Said here, not left for --check to find: a reopen rewrites a note.
   for (const r of reopened) console.log(`  reopened (re-read before --check passes): ${r}`);
   process.exit(0);
+}
+
+/** The baseline file, holding these rows under its standing comment. */
+function writeBaseline(specs) {
+  const baseline = {
+    $comment: "Specs whose Status claims no implementation while commits have landed on "
+      + "the source files they name. Each row needs a note saying why the header "
+      + "is still right, or what it should say instead. Ratcheted by "
+      + "`npm run audit:specs -- --check` (scripts/audit-spec-status.mjs).",
+    specs,
+  };
+  writeFileSync(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`);
 }
 
 // --check from here. Its corpus is the tracked tree; name the specs it did
@@ -419,7 +476,8 @@ for (const f of found) {
         + `     but ${f.commits.length} commit(s) touched what it names since it was last edited: `
         + `${f.commits.join(", ")}\n`
         + `     Update the Status to say what shipped, or add a row to `
-        + `spec-status-baseline.json saying why it is still right.`,
+        + `spec-status-baseline.json saying why it is still right `
+        + `(\`npm run audit:specs -- --write --only ${f.id}\` adds this one alone).`,
     );
   } else if (isSpecNotePlaceholder(row.note)) {
     failures.push(
