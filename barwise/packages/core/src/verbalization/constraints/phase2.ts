@@ -674,23 +674,90 @@ function pathNodeTypeId(path: RolePath, model: ConstraintModel, index: number): 
   return ft?.getRoleById(step.exit)?.playerId ?? path.root;
 }
 
-/** A readable chain of each hop's fact-type reading, e.g. "Person was born in Country". */
-function pathChain(path: RolePath, model: ConstraintModel): string {
-  if (path.steps.length === 0) return objName(model, path.root);
-  const hops = path.steps.map((step) => {
+/**
+ * Each path node's name (0 = root, k = after step k), numbered in path
+ * order where two nodes share an object type ("Person1", "Person2"), as
+ * `numberedPlayers` numbers a fact type's roles. Without the numbers a
+ * hop over a fact type whose roles share a player reads the same in
+ * either direction, so a join subset of "Person knows Person" against its
+ * converse read as a tautology, though it states symmetry (barwise-yz8).
+ *
+ * A node whose hop does not resolve takes the root's bare name, as
+ * `pathNodeTypeId` falls back to the root, and is not counted: an
+ * unresolved node is not known to be a second Person. `numbered: false`
+ * gives the bare names, for the join ring sentence, which numbers the
+ * relation's two ends itself.
+ */
+function nodeLabels(path: RolePath, model: ConstraintModel, numbered = true): string[] {
+  const rootName = objName(model, path.root);
+  const nodes = [
+    { name: rootName, resolved: true },
+    ...path.steps.map((step) => {
+      const playerId = factTypeOfRole(model, step.exit)?.getRoleById(step.exit)?.playerId;
+      return playerId === undefined
+        ? { name: rootName, resolved: false }
+        : { name: objName(model, playerId), resolved: true };
+    }),
+  ];
+  const total = new Map<string, number>();
+  for (const n of nodes) if (n.resolved) total.set(n.name, (total.get(n.name) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return nodes.map((n) => {
+    if (!numbered || !n.resolved || total.get(n.name)! < 2) return n.name;
+    const ordinal = (seen.get(n.name) ?? 0) + 1;
+    seen.set(n.name, ordinal);
+    return `${n.name}${ordinal}`;
+  });
+}
+
+/**
+ * A readable chain of each hop's fact-type reading, e.g. "Person was born
+ * in Country". Each hop's entry and exit roles take their nodes' names, so
+ * "Person1 knows Person2" and "Person2 knows Person1" say which way the
+ * hop runs; any other role of the fact type is named by its player.
+ */
+function pathChain(path: RolePath, model: ConstraintModel, labels: readonly string[]): string {
+  if (path.steps.length === 0) return labels[0]!;
+  const hops = path.steps.map((step, k) => {
     const ft = factTypeOfRole(model, step.entry);
     if (!ft) return "...";
-    const names = ft.roles.map((r) => objName(model, r.playerId));
+    const names = ft.roles.map((r) =>
+      r.id === step.exit
+        ? labels[k + 1]!
+        : r.id === step.entry
+        ? labels[k]!
+        : objName(model, r.playerId)
+    );
     return expandReading(ft.readings[0]?.template ?? ft.name, names);
   });
   return hops.join("; then ");
 }
 
-/** The projected column object-type names of an operand, e.g. "Person, Country". */
-function tupleDesc(operand: JoinOperand, model: ConstraintModel): string {
+/**
+ * The projected columns of an operand by the names its chain gives their
+ * nodes, e.g. "Person, Country" or "Person1, Person2". An index with no
+ * node falls back to the root's bare name, as `pathNodeTypeId` does.
+ */
+function tupleDesc(
+  operand: JoinOperand,
+  model: ConstraintModel,
+  labels: readonly string[],
+): string {
   return operand.projection
-    .map((i) => objName(model, pathNodeTypeId(operand.path, model, i)))
+    .map((i) => labels[i] ?? objName(model, operand.path.root))
     .join(", ");
+}
+
+/** An operand's chain and tuple, named from one set of node labels. */
+function describeOperand(
+  operand: JoinOperand,
+  model: ConstraintModel,
+): { chain: string; tuple: string; } {
+  const labels = nodeLabels(operand.path, model);
+  return {
+    chain: pathChain(operand.path, model, labels),
+    tuple: tupleDesc(operand, model, labels),
+  };
 }
 
 /**
@@ -703,13 +770,12 @@ export function verbalizeJoinSubset(
   sourceId: string,
   model: ConstraintModel,
 ): Verbalization {
+  const sub = describeOperand(subset, model);
+  const sup = describeOperand(superset, model);
   return buildVerbalization(sourceId, "constraint", [
     kwSeg("For each "),
     refSeg(objName(model, subset.path.root), subset.path.root),
-    textSeg(
-      `, the [${tupleDesc(subset, model)}] from "${pathChain(subset.path, model)}" is among `
-        + `those from "${pathChain(superset.path, model)}".`,
-    ),
+    textSeg(`, the [${sub.tuple}] from "${sub.chain}" is among those from "${sup.chain}".`),
   ]);
 }
 
@@ -723,8 +789,9 @@ export function verbalizeJoinEquality(
   model: ConstraintModel,
 ): Verbalization {
   const first = operands[0];
-  const chains = operands.map((o) => `"${pathChain(o.path, model)}"`).join(" and ");
-  const desc = first ? tupleDesc(first, model) : "tuple";
+  const described = operands.map((o) => describeOperand(o, model));
+  const chains = described.map((d) => `"${d.chain}"`).join(" and ");
+  const desc = described[0]?.tuple ?? "tuple";
   return buildVerbalization(sourceId, "constraint", [
     kwSeg("For each "),
     refSeg(first ? objName(model, first.path.root) : "object", first?.path.root ?? ""),
@@ -742,8 +809,9 @@ export function verbalizeJoinExclusion(
   model: ConstraintModel,
 ): Verbalization {
   const first = operands[0];
-  const chains = operands.map((o) => `"${pathChain(o.path, model)}"`).join(" and ");
-  const desc = first ? tupleDesc(first, model) : "tuple";
+  const described = operands.map((o) => describeOperand(o, model));
+  const chains = described.map((d) => `"${d.chain}"`).join(" and ");
+  const desc = described[0]?.tuple ?? "tuple";
   return buildVerbalization(sourceId, "constraint", [
     kwSeg("For each "),
     refSeg(first ? objName(model, first.path.root) : "object", first?.path.root ?? ""),
@@ -770,7 +838,7 @@ export function verbalizeJoinRing(
   const name2 = refSeg(typeName + "2", typeId);
   const name3 = refSeg(typeName + "3", typeId);
   const same = refSeg(typeName, typeId);
-  const by = `"${pathChain(operand.path, model)}"`;
+  const by = `"${pathChain(operand.path, model, nodeLabels(operand.path, model, false))}"`;
   const relates = (a: VerbalizationSegment, b: VerbalizationSegment, verb = "relates") => [
     textSeg(`${verb} `),
     a,
