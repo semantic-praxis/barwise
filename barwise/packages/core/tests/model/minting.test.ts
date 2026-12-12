@@ -335,6 +335,49 @@ describe("a model naming what it is given", () => {
     expect(m.idKindsHolding("Person_sells_Car.sells")).toEqual([]);
   });
 
+  it("rolls back a refused add without touching what dangled before it (barwise-wcg.nfv)", () => {
+    // A lenient model can name ids nothing holds yet: a preferred
+    // identifier, a constraint across fact types, a diagram entry. An add
+    // that would have supplied those ids and is then refused leaves them as
+    // they were; its rollback used to go through removeFactType, whose
+    // cleanup deleted all three.
+    const m = people();
+    m.setPreferredIdentifier("Car", "uc_sells");
+    m.addConstraint({
+      type: "external_uniqueness",
+      id: "eu_sells",
+      roleIds: ["ps.sells", "ps.sold"],
+    });
+    m.addDiagramLayout({
+      name: "Sales",
+      positions: { ps: { x: 10, y: 20 } },
+      orientations: { ps: "vertical" },
+      elements: ["ps"],
+    });
+    const layoutBefore = JSON.stringify(m.getDiagramLayout("Sales"));
+    expect(() =>
+      m.addFactType({
+        name: "Person sells Car",
+        id: "ps",
+        roles: [
+          { name: "sells", id: "ps.sells", playerId: "Person" },
+          { name: "is sold by", id: "ps.sold", playerId: "Car" },
+        ],
+        readings: ["{0} sells {1}"],
+        constraints: [
+          { type: "internal_uniqueness", id: "uc_sells", roleIds: ["ps.sold"] },
+          { type: "internal_uniqueness" } as never,
+        ],
+      })
+    ).toThrow();
+    expect(m.getFactType("ps")).toBeUndefined();
+    expect(m.idKindsHolding("uc_sells")).toEqual([]);
+    expect(m.idKindsHolding("ps.sells")).toEqual([]);
+    expect(m.preferredIdentifierOf("Car")).toBe("uc_sells");
+    expect(m.constraints.map((c) => c.id)).toEqual(["eu_sells"]);
+    expect(JSON.stringify(m.getDiagramLayout("Sales"))).toBe(layoutBefore);
+  });
+
   it("takes an objectified fact type's id from its first reading when asked (decision 20)", () => {
     const m = new OrmModel({ name: "School" });
     m.addObjectType({ name: "Student", kind: "entity", referenceMode: "nr" });
