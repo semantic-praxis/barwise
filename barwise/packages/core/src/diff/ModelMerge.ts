@@ -470,6 +470,19 @@ export function mergeModels(
     const mate = partner.get(fact);
     if (mate !== undefined) mergedIdOf.set(mate, id);
   };
+  // The id each kept existing fact keeps, held for it before any fact is
+  // placed. Placement follows the diff's order, which can list an incoming
+  // fact under the same id ahead of the existing one: an incoming sibling
+  // repeat placed first took the id, and the existing fact the reviewer kept
+  // unchanged was renamed (barwise-7ny). Which side keeps an id no longer
+  // depends on where the diff lists it.
+  const heldFor = new Map<string, number>();
+  for (const [delta, idx] of sfDeltas) {
+    const chosen = keptSide(delta, accepted.has(idx));
+    const keepsExistingId = delta.existing !== undefined && chosen !== undefined
+      && (chosen === delta.existing || delta.kind === "modified");
+    if (keepsExistingId && delta.existing!.id !== undefined) heldFor.set(delta.existing!.id, idx);
+  }
   for (const [delta, idx] of sfDeltas) {
     const isAccepted = accepted.has(idx);
     const chosen = keptSide(delta, isAccepted);
@@ -487,9 +500,14 @@ export function mergeModels(
     // An accepted modification keeps the existing id so anything holding
     // it still resolves, as the object-type and fact-type phases do.
     // Otherwise the element's own id, suffixed where the merged model
-    // holds it (`mergedId`).
+    // holds it (`mergedId`) or a kept existing fact keeps it (`heldFor`).
     const preferredId = delta.kind === "modified" && isAccepted ? delta.existing!.id : chosen.id;
-    const id = mergedId(preferredId, merged);
+    const id = preferredId === undefined ? preferredId : suffixed(
+      preferredId,
+      (candidate) =>
+        merged.idKindsHolding(candidate).length === 0
+        && (heldFor.get(candidate) ?? idx) === idx,
+    );
     const config = { ...toSubtypeFactConfig(chosen), id, subtypeId, supertypeId };
     // Asked before adding because a throw loses the WHOLE merge rather than
     // one element (`mergeAndValidate` returns a null model). An accepted

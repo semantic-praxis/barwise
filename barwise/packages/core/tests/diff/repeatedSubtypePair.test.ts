@@ -189,3 +189,54 @@ describe("a repeat an accepted removal leaves out", () => {
     expect(result.model?.getConstraint("x")).toMatchObject({ subtypeFactIds: ["sf2", "sf3"] });
   });
 });
+
+describe("which side keeps a subtype fact's id (barwise-7ny)", () => {
+  // Existing: s over B<A and u over C<A. Incoming: s and u, both over B<A.
+  // The diff marks incoming u added and existing u removed. Under the
+  // default (accept additions, reject removals) the reviewer keeps
+  // existing u unchanged, and incoming u is carried as s's sibling repeat.
+  // The kept existing fact keeps its id wherever the diff lists it; the
+  // incoming repeat takes the derived one.
+  function scenario() {
+    const ends = (m: OrmModel) => {
+      m.addObjectType({ id: "a", name: "A", kind: "entity", referenceMode: "a_id" });
+      m.addObjectType({ id: "b", name: "B", kind: "entity", referenceMode: "b_id" });
+      m.addObjectType({ id: "c", name: "C", kind: "entity", referenceMode: "c_id" });
+      return m;
+    };
+    const existing = ends(new OrmModel({ name: "M" }));
+    existing.addSubtypeFact({ id: "s", subtypeId: "b", supertypeId: "a" });
+    existing.addSubtypeFact({ id: "u", subtypeId: "c", supertypeId: "a" });
+    const incoming = ends(new OrmModel({ name: "M" }));
+    incoming.addSubtypeFact({ id: "s", subtypeId: "b", supertypeId: "a" });
+    incoming.addSubtypeFact({ id: "u", subtypeId: "b", supertypeId: "a" }, {
+      skipPlayerValidation: true,
+    });
+    return { existing, incoming };
+  }
+
+  it("keeps the existing fact's id when the incoming repeat is listed first", () => {
+    const { existing, incoming } = scenario();
+    const { deltas } = diffModels(existing, incoming, MERGE_DIFF_OPTIONS);
+    const sf = deltas.filter((d) => d.elementType === "subtype_fact");
+    expect(sf.map((d) => [d.kind, (d.existing ?? d.incoming)?.id])).toEqual([
+      ["unchanged", "s"],
+      ["added", "u"],
+      ["removed", "u"],
+    ]);
+    const additions = new Set(
+      deltas.flatMap((d, i) => (d.kind === "added" ? [i] : [])),
+    );
+    const result = mergeAndValidate(existing, incoming, {
+      deltas,
+      matching: "id-first",
+      recognizeRenames: false,
+    }, additions);
+    const facts = result.model!.subtypeFacts;
+    expect(facts.find((f) => f.subtypeId === "c")?.id).toBe("u");
+    const repeat = facts.filter((f) => f.subtypeId === "b").map((f) => f.id);
+    expect(repeat).toHaveLength(2);
+    expect(repeat).toContain("s");
+    expect(repeat.filter((id) => id !== "s")[0]).not.toBe("u");
+  });
+});
