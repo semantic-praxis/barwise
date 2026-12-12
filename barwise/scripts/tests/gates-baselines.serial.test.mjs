@@ -490,6 +490,12 @@ const BASELINE_WRITERS = [
     key: "records",
     human: ["caught_by", "note"],
     placeholder: "TODO: classify",
+    // Every derived field (spec, excerpt) is a function of the spec text the
+    // row id already hashes, so a write over the committed tree must give the
+    // committed bytes back. It did not once the writer's excerpt grew from 110
+    // to 160 characters: --check passed with either length, and the next
+    // person to add a row got four unrelated hunks (barwise-v93).
+    committedIsWritten: true,
   },
   {
     script: "check-merge-record.mjs",
@@ -542,6 +548,14 @@ for (const w of BASELINE_WRITERS) {
       const r = gate(w.script, REPO, ...w.args);
       assert.equal(r.status, 0, `writer failed:\n${r.stdout}${r.stderr}`);
       const after = readFileSync(path, "utf8");
+      if (w.committedIsWritten) {
+        assert.equal(
+          after,
+          before,
+          `${w.file}: --write over the committed tree changed it, so the committed`
+            + ` rows are not what the writer writes. Commit the rewrite on its own.`,
+        );
+      }
 
       // The property, stated over the human-owned fields rather than over the
       // bytes. An earlier version of this test asserted the file came back
