@@ -25,8 +25,10 @@ const KNOWN_DIFFERENT: Readonly<Record<string, string>> = {
   // A populated reference-mode entity comes back with its reference mode
   // expanded into an explicit fact type and value type.
   "freight-corrections": "barwise-qed",
-  // A uuid data type is dropped on import.
-  "incident-response": "barwise-sfz",
+  // A uuid data type is dropped on import. Pull request #1060 (part of
+  // barwise-ro8) fixes it; whichever of the two merges second removes this
+  // row, since the test then fails until it does.
+  "incident-response": "barwise-ro8",
 };
 
 /** The first export and the export of its own import. */
