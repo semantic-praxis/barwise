@@ -296,6 +296,49 @@ describe("NormaXmlParser", () => {
       expect(ft.internalConstraintRefs).toEqual(["_uc1"]);
     });
 
+    it("reads each fact's internal constraint refs in document order", () => {
+      // The main parse groups children by tag; the order a fact lists its
+      // constraints in is the order phase 1 maps them (barwise-3px). A
+      // subtype fact between two facts, and a fact with no
+      // InternalConstraints, must not shift which list is whose; a
+      // reference with no ref is skipped, as it always was.
+      const xml = wrap(`
+        <orm:Facts>
+          <orm:Fact id="_ft0" _Name="Bare">
+            <orm:FactRoles />
+          </orm:Fact>
+          <orm:Fact id="_ft1" _Name="First">
+            <orm:InternalConstraints>
+              <orm:MandatoryConstraint ref="_mc1" />
+              <orm:UniquenessConstraint ref="_uc1" />
+              <orm:ValueComparisonConstraint ref="_vcc1" />
+              <orm:MandatoryConstraint ref="_mc2" />
+              <orm:RingConstraint ref="_ring1" />
+              <orm:UniquenessConstraint ref="_uc2" />
+            </orm:InternalConstraints>
+          </orm:Fact>
+          <orm:SubtypeFact id="_sf1" _Name="SubOfSuper">
+            <orm:InternalConstraints>
+              <orm:MandatoryConstraint ref="_sfmc" />
+            </orm:InternalConstraints>
+          </orm:SubtypeFact>
+          <orm:Fact id="_ft2" _Name="Second">
+            <orm:InternalConstraints>
+              <orm:FrequencyConstraint ref="_fc1" />
+              <orm:MandatoryConstraint />
+              <orm:UniquenessConstraint ref="_uc3" />
+            </orm:InternalConstraints>
+          </orm:Fact>
+        </orm:Facts>
+      `);
+      const refs = parseNormaXml(xml).factTypes.map((ft) => [ft.id, ft.internalConstraintRefs]);
+      expect(refs).toEqual([
+        ["_ft0", []],
+        ["_ft1", ["_mc1", "_uc1", "_mc2", "_ring1", "_uc2"]],
+        ["_ft2", ["_fc1", "_uc3"]],
+      ]);
+    });
+
     it("parses role multiplicity", () => {
       const xml = wrap(`
         <orm:Facts>
