@@ -53,6 +53,17 @@ function operandOf(
 }
 
 /**
+ * Do two constraints of one model state the same rule? The diff's identity,
+ * with each role keyed by its own id, which two constraints of one model
+ * share. The draft parser asks it rather than keeping per-kind rules of
+ * its own, which had drifted from this key (barwise-1l2).
+ */
+export function sameConstraint(a: Constraint, b: Constraint): boolean {
+  const byId: RoleKeys = (id) => id;
+  return constraintKey(a, byId) === constraintKey(b, byId);
+}
+
+/**
  * Produce a stable, comparable string key for a constraint, normalized
  * so that role IDs are replaced with positions, or for a pair joined by
  * id with shared role ids (see `roleKeys` and `pairRoleKeys`). This
@@ -109,14 +120,19 @@ function constraintTypeKey(
       return `SUB:${sub.join(",")}:${sup.join(",")}`;
     }
     case "equality": {
-      const ids1 = c.roleIds1.map((id) => resolveRole(id, idxMap));
-      const ids2 = c.roleIds2.map((id) => resolveRole(id, idxMap));
-      return `EQ:${ids1.join(",")}:${ids2.join(",")}`;
+      // Unordered, as join_equality's operands are: an equality states the
+      // same rule whichever sequence it lists first (barwise-1l2).
+      const ids1 = c.roleIds1.map((id) => resolveRole(id, idxMap)).join(",");
+      const ids2 = c.roleIds2.map((id) => resolveRole(id, idxMap)).join(",");
+      return `EQ:${[ids1, ids2].sort().join(":")}`;
     }
-    case "ring":
-      return `RING:${resolveRole(c.roleId1, idxMap)},${
-        resolveRole(c.roleId2, idxMap)
-      }:${c.ringType}`;
+    case "ring": {
+      // Unordered: every ring type holds of a relation exactly when it holds
+      // of the converse, so a ring over the same two roles listed the other
+      // way states the same rule (barwise-1l2).
+      const roles = [resolveRole(c.roleId1, idxMap), resolveRole(c.roleId2, idxMap)].sort();
+      return `RING:${roles.join(",")}:${c.ringType}`;
+    }
     case "frequency": {
       const indices = c.roleIds.map((id) => resolveRole(id, idxMap)).sort();
       return `FREQ:${indices.join(",")}:${c.min}:${c.max}`;

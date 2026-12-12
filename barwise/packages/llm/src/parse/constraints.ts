@@ -10,9 +10,8 @@ import {
   isExternalConstraint,
   type OrmModel,
   type RingType,
-  roleIdsOf,
-  subtypeFactIdsOf,
 } from "@barwise/core";
+import { sameConstraint } from "@barwise/core/diff";
 import type { ConstraintProvenance, InferredConstraint } from "../ExtractionTypes.js";
 import { resolveRolesByPlayerName, VALID_RING_TYPES } from "./helpers.js";
 
@@ -105,13 +104,14 @@ export function parseConstraints(
           type: "mandatory",
           roleId: roleIds[0],
         };
-        if (isDuplicateConstraint(model, ft, mandatoryConstraint)) {
+        const skip = skipReasonFor(model, ft, mandatoryConstraint);
+        if (skip !== undefined) {
           constraintProvenance.push({
             description: ic.description,
             confidence: ic.confidence,
             sourceReferences: ic.source_references ?? [],
             applied: false,
-            skipReason: "Duplicate constraint (identical type and role already present).",
+            skipReason: skip,
           });
         } else {
           ft.addConstraint(mandatoryConstraint);
@@ -164,14 +164,14 @@ export function parseConstraints(
           roleId: roleIds[0]!,
           values: [...ic.values],
         };
-        if (isDuplicateConstraint(model, ft, vcConstraint)) {
+        const skip = skipReasonFor(model, ft, vcConstraint);
+        if (skip !== undefined) {
           constraintProvenance.push({
             description: ic.description,
             confidence: ic.confidence,
             sourceReferences: ic.source_references ?? [],
             applied: false,
-            skipReason:
-              "Duplicate constraint (identical value constraint on same role already present).",
+            skipReason: skip,
           });
         } else {
           ft.addConstraint(vcConstraint);
@@ -210,13 +210,14 @@ export function parseConstraints(
           type: ic.type,
           roleIds,
         };
-        if (isDuplicateConstraint(model, ft, constraint)) {
+        const skip = skipReasonFor(model, ft, constraint);
+        if (skip !== undefined) {
           constraintProvenance.push({
             description: ic.description,
             confidence: ic.confidence,
             sourceReferences: ic.source_references ?? [],
             applied: false,
-            skipReason: `Duplicate constraint (identical ${ic.type} already present).`,
+            skipReason: skip,
           });
         } else {
           model.addConstraint(constraint);
@@ -269,13 +270,14 @@ export function parseConstraints(
           min: ic.min,
           max: ic.max,
         };
-        if (isDuplicateConstraint(model, ft, freqConstraint)) {
+        const skip = skipReasonFor(model, ft, freqConstraint);
+        if (skip !== undefined) {
           constraintProvenance.push({
             description: ic.description,
             confidence: ic.confidence,
             sourceReferences: ic.source_references ?? [],
             applied: false,
-            skipReason: "Duplicate constraint (frequency on same role already present).",
+            skipReason: skip,
           });
         } else {
           ft.addConstraint(freqConstraint);
@@ -318,13 +320,14 @@ export function parseConstraints(
           roleId2: roleIds[1]!,
           ringType: ic.ring_type as RingType,
         };
-        if (isDuplicateConstraint(model, ft, ringConstraint)) {
+        const skip = skipReasonFor(model, ft, ringConstraint);
+        if (skip !== undefined) {
           constraintProvenance.push({
             description: ic.description,
             confidence: ic.confidence,
             sourceReferences: ic.source_references ?? [],
             applied: false,
-            skipReason: "Duplicate constraint (ring on same roles already present).",
+            skipReason: skip,
           });
         } else {
           ft.addConstraint(ringConstraint);
@@ -402,13 +405,14 @@ export function parseConstraints(
           ? { type: "subset", subsetRoleIds, supersetRoleIds }
           : { type: "equality", roleIds1: subsetRoleIds, roleIds2: supersetRoleIds };
 
-        if (isDuplicateConstraint(model, ft, constraint)) {
+        const skip = skipReasonFor(model, ft, constraint);
+        if (skip !== undefined) {
           constraintProvenance.push({
             description: ic.description,
             confidence: ic.confidence,
             sourceReferences: ic.source_references ?? [],
             applied: false,
-            skipReason: `Duplicate constraint (identical ${ic.type} already present).`,
+            skipReason: skip,
           });
         } else {
           model.addConstraint(constraint);
@@ -427,94 +431,46 @@ export function parseConstraints(
 }
 
 /**
- * Check whether a structurally identical constraint already exists: on the
- * fact type for one of its own, anywhere in the model for one across fact
- * types (orm-format-3, Open decision 9), whichever fact type holds it.
- * A uniqueness is not checked here but by `FactType.uniquenessOver`, so a flagged
- * duplicate can flag the one already present.
+ * Why a constraint the extraction states is not added, or undefined when it
+ * is. One already present is looked for on the fact type for one of its
+ * own, and anywhere in the model for one across fact types (orm-format-3,
+ * Open decision 9), whichever fact type holds it. A uniqueness is not
+ * checked here but by `FactType.uniquenessOver`, so a flagged duplicate can
+ * flag the one already present.
+ *
+ * A duplicate is core's own constraint identity (`sameConstraint`, the
+ * diff's key). This kept per-kind rules of its own until barwise-1l2, which
+ * had drifted from that key: a second value constraint with other values,
+ * or a frequency with other bounds, was dropped as "identical".
+ *
+ * Those two are still not added, because a role holding both would be
+ * narrowed to what both allow, which nothing stated. They are reported as
+ * the conflict they are.
  */
-function isDuplicateConstraint(
+function skipReasonFor(
   model: OrmModel,
   ft: FactType,
   candidate: Exclude<Constraint, { type: "internal_uniqueness"; }>,
-): boolean {
+): string | undefined {
   const held: readonly Constraint[] = isExternalConstraint(candidate)
     ? model.constraints
     : ft.internalConstraints;
-  if (candidate.type === "mandatory") {
-    return held.some(
-      (existing) =>
-        existing.type === "mandatory"
-        && existing.roleId === candidate.roleId,
-    );
+  if (held.some((existing) => sameConstraint(existing, candidate))) {
+    return `Duplicate constraint (an identical ${candidate.type} is already present).`;
   }
-  if (candidate.type === "value_constraint") {
-    return held.some(
-      (existing) =>
-        existing.type === "value_constraint"
-        && existing.roleId === candidate.roleId,
-    );
+  if (held.some((existing) => sameRoleOtherContent(existing, candidate))) {
+    return `Conflicting constraint (a ${candidate.type} on the same role is already present with other content).`;
   }
-  // Multi-role constraints with sorted role ID comparison.
-  if (
-    candidate.type === "external_uniqueness"
-    || candidate.type === "disjunctive_mandatory"
-    || candidate.type === "exclusion"
-    || candidate.type === "exclusive_or"
-  ) {
-    // The roles the parser builds every one of these over; one over
-    // subtypes names none, so it never matches one over roles.
-    const operand = (c: Constraint) =>
-      [...roleIdsOf(c), ...subtypeFactIdsOf(c).map((id) => `subtype:${id}`)].sort();
-    const candidateRoles = operand(candidate);
-    return held.some((existing) => {
-      if (existing.type !== candidate.type) return false;
-      const existingRoles = operand(existing);
-      return (
-        existingRoles.length === candidateRoles.length
-        && existingRoles.every((id, i) => id === candidateRoles[i])
-      );
-    });
+  return undefined;
+}
+
+/** A value constraint or a frequency over the roles another of its kind constrains. */
+function sameRoleOtherContent(existing: Constraint, candidate: Constraint): boolean {
+  if (existing.type === "value_constraint" && candidate.type === "value_constraint") {
+    return existing.roleId === candidate.roleId;
   }
-  if (candidate.type === "frequency") {
-    const candRoles = [...candidate.roleIds].sort();
-    return held.some(
-      (existing) =>
-        existing.type === "frequency"
-        && existing.roleIds.length === candRoles.length
-        && [...existing.roleIds].sort().every((id, i) => id === candRoles[i]),
-    );
-  }
-  if (candidate.type === "ring") {
-    const roles = [candidate.roleId1, candidate.roleId2].sort();
-    return held.some((existing) => {
-      if (existing.type !== "ring") return false;
-      if (existing.ringType !== candidate.ringType) return false;
-      const existingRoles = [existing.roleId1, existing.roleId2].sort();
-      return existingRoles[0] === roles[0] && existingRoles[1] === roles[1];
-    });
-  }
-  if (candidate.type === "subset") {
-    return held.some((existing) => {
-      if (existing.type !== "subset") return false;
-      return (
-        arraysEqual(existing.subsetRoleIds, candidate.subsetRoleIds)
-        && arraysEqual(existing.supersetRoleIds, candidate.supersetRoleIds)
-      );
-    });
-  }
-  if (candidate.type === "equality") {
-    return held.some((existing) => {
-      if (existing.type !== "equality") return false;
-      // Symmetric: the same rule stated from the other fact type swaps the
-      // two sequences, and now that it is checked model-wide it is found.
-      return (
-        (arraysEqual(existing.roleIds1, candidate.roleIds1)
-          && arraysEqual(existing.roleIds2, candidate.roleIds2))
-        || (arraysEqual(existing.roleIds1, candidate.roleIds2)
-          && arraysEqual(existing.roleIds2, candidate.roleIds1))
-      );
-    });
+  if (existing.type === "frequency" && candidate.type === "frequency") {
+    return arraysEqual([...existing.roleIds].sort(), [...candidate.roleIds].sort());
   }
   return false;
 }
