@@ -93,6 +93,11 @@ It exits 0 when the mutation was CAUGHT, so `mutate ... && echo verified`
 is the whole reading. Design and the four failure modes it closes:
 `barwise/docs/specs/mutation-verification-helper.spec.md`.
 
+When the test reads a build, put the build in `--pre "<command>"`, not in
+the command: a build that cannot compile the mutation then refuses (2)
+instead of reading CAUGHT, and the build runs again after the restore
+(barwise-gtr).
+
 An entry reporting a landing you have only seen pass is not a landing
 yet. Say that, or go and break it.
 

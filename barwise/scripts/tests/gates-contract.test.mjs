@@ -1164,6 +1164,110 @@ test("mutate refuses a no-op replacement", () => {
   }
 });
 
+// --pre (barwise-gtr): a build the test reads, kept out of the command, so
+// a build that cannot take the mutation is no reading rather than CAUGHT.
+
+/**
+ * A repo whose test reads a build: build.mjs copies the subject to
+ * built.txt, failing when the subject says BROKEN (a mutation that does not
+ * compile), and check-built.mjs passes while built.txt says GOOD.
+ */
+function buildRepo() {
+  const dir = mutateRepo({ subject: "value = GOOD\n" });
+  writeFileSync(
+    join(dir, "build.mjs"),
+    `import { readFileSync, writeFileSync } from "node:fs";\n`
+      + `const text = readFileSync("subject.txt", "utf8");\n`
+      + `if (text.includes("BROKEN")) process.exit(1);\n`
+      + `writeFileSync("built.txt", text);\n`,
+  );
+  writeFileSync(
+    join(dir, "check-built.mjs"),
+    `import { readFileSync } from "node:fs";\n`
+      + `process.exit(readFileSync("built.txt", "utf8").includes("GOOD") ? 0 : 1);\n`,
+  );
+  return dir;
+}
+const preBuild = `"${process.execPath}" build.mjs`;
+
+test("mutate --pre refuses when the build fails on the mutation, without running the command", () => {
+  const dir = buildRepo();
+  try {
+    const r = mutate(dir, [
+      "--file",
+      "subject.txt",
+      "--old",
+      "GOOD",
+      "--new",
+      "BROKEN",
+      "--pre",
+      preBuild,
+      "--",
+      process.execPath,
+      "check-built.mjs",
+    ]);
+    assert.equal(r.status, 2, `expected a refusal (2):\n${r.stdout}${r.stderr}`);
+    assert.match(
+      r.stderr,
+      /--pre failed \(exit 1\) with the mutation applied, so the command never ran/,
+    );
+    assert.doesNotMatch(r.stdout, /CAUGHT/);
+    assert.equal(readFileSync(join(dir, "subject.txt"), "utf8"), "value = GOOD\n");
+    assert.equal(readFileSync(join(dir, "built.txt"), "utf8"), "value = GOOD\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mutate --pre reads CAUGHT from the test over a build of the mutation, then rebuilds", () => {
+  const dir = buildRepo();
+  try {
+    const r = mutate(dir, [
+      "--file",
+      "subject.txt",
+      "--old",
+      "GOOD",
+      "--new",
+      "BAD",
+      "--pre",
+      preBuild,
+      "--",
+      process.execPath,
+      "check-built.mjs",
+    ]);
+    assert.equal(r.status, 0, `expected CAUGHT:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /CAUGHT/);
+    // Built again from the restored source, so no build of the mutation is left.
+    assert.equal(readFileSync(join(dir, "built.txt"), "utf8"), "value = GOOD\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mutate --pre refuses a build that already fails WITHOUT the mutation", () => {
+  const dir = buildRepo();
+  try {
+    const r = mutate(dir, [
+      "--file",
+      "subject.txt",
+      "--old",
+      "GOOD",
+      "--new",
+      "BAD",
+      "--pre",
+      `"${process.execPath}" -e "process.exit(3)"`,
+      "--",
+      process.execPath,
+      "check.mjs",
+    ]);
+    assert.equal(r.status, 2, `expected a refusal (2):\n${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /--pre failed \(exit 3\) WITHOUT the mutation/);
+    assert.equal(readFileSync(join(dir, "subject.txt"), "utf8"), "value = GOOD\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // The three fixtures below pass on the ORIGINAL and act only on the mutated
 // text, which is what a real check command does -- and is required since
 // mutate takes a baseline reading before mutating (barwise-1019). A fixture
