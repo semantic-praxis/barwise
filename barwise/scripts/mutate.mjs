@@ -35,7 +35,19 @@
  * Usage:
  *   node scripts/mutate.mjs --file <path> --old <text> --new <text>
  *                           [--count N] [--expect-exit N] [--backup-dir <path>]
+ *                           [--pre <shell command>]
  *                           -- <command> [args...]
+ *
+ * --pre runs a step that must SUCCEED before the command, such as a build
+ * the test reads (`cd packages/learn && npx tsc`). Put in the command, a
+ * build that fails on the mutated source exits non-zero and reads CAUGHT,
+ * byte-identical to the test catching the defect (barwise-gtr). As --pre,
+ * its failure with the mutation applied is a refusal (2): the mutation
+ * never reached the test, so there is no reading. It runs through `sh -c`
+ * in the caller's cwd, so its status is the shell's: a pipe inside it
+ * reports its last stage, as a pipe anywhere does. It runs once more after
+ * the restore, so the build output does not keep the mutation, and a
+ * failure then is a refusal too.
  *
  * --expect-exit N makes CAUGHT mean the command exited exactly N with the
  * mutation applied. Without it any non-zero exit is a catch, which is
@@ -66,7 +78,9 @@
  *                  command ALREADY FAILS unmutated (CAUGHT is read from
  *                  the exit status, so a red command reports CAUGHT for
  *                  every mutation -- barwise-1019), or, with
- *                  --expect-exit N other than 2, the command exited 2
+ *                  --expect-exit N other than 2, the command exited 2,
+ *                  or the --pre step failed (before the mutation, with
+ *                  it, or after the restore)
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -126,6 +140,22 @@ const expectRaw = flags["expect-exit"];
 const expectExit = expectRaw === undefined || !/^\d+$/.test(expectRaw) ? null : Number(expectRaw);
 if (expectRaw !== undefined && (expectExit === null || expectExit < 1 || expectExit > 255)) {
   refuse(`--expect-exit must be an exit code from 1 to 255, got "${flags["expect-exit"]}"`);
+}
+
+const pre = flags.pre;
+if (pre !== undefined && pre.trim() === "") refuse("--pre needs a command");
+
+/**
+ * Run the --pre step, if there is one. Returns why it did not succeed, or
+ * undefined. Output goes to the caller, as the command's does.
+ */
+function runPre() {
+  if (pre === undefined) return undefined;
+  const run = spawnSync("sh", ["-c", pre], { cwd: process.cwd(), stdio: "inherit" });
+  if (run.error) return `could not run --pre: ${run.error.message}`;
+  if (run.signal) return `--pre was killed by ${run.signal} rather than exiting`;
+  if (run.status !== 0) return `--pre failed (exit ${run.status})`;
+  return undefined;
 }
 
 const target = isAbsolute(flags.file) ? flags.file : resolve(REPO_ROOT, flags.file);
@@ -281,6 +311,15 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 // So the baseline run is unconditional. It costs a second execution of the
 // command, which is the same bargain every other refusal here makes: a reading
 // you did not earn is worth less than no reading.
+const preBefore = runPre();
+if (preBefore !== undefined) {
+  process.stderr.write(
+    `mutate: ${preBefore} WITHOUT the mutation.\n`
+      + `  A step that fails on the original says nothing about the mutation.\n`
+      + `  Nothing was mutated.\n`,
+  );
+  process.exit(REFUSED);
+}
 const before = spawnSync(command[0], command.slice(1), {
   cwd: process.cwd(),
   stdio: "inherit",
@@ -314,13 +353,22 @@ let status;
 let refusal;
 try {
   writeFileSync(target, mutated, "utf8");
+  // A build that cannot compile the mutation never runs the test, so its
+  // failure is not the test noticing anything (barwise-gtr).
+  const preFailed = runPre();
   // No shell, so the status is this process's own and not a pipeline's.
-  const run = spawnSync(command[0], command.slice(1), {
-    cwd: process.cwd(),
-    stdio: "inherit",
-    encoding: "utf8",
-  });
-  if (run.error) {
+  const run = preFailed === undefined
+    ? spawnSync(command[0], command.slice(1), {
+      cwd: process.cwd(),
+      stdio: "inherit",
+      encoding: "utf8",
+    })
+    : undefined;
+  if (run === undefined) {
+    refusal = `${preFailed} with the mutation applied, so the command never ran.\n`
+      + `  The mutation did not reach the test: this is neither CAUGHT nor UNCAUGHT.\n`
+      + `  A build that rejects the mutated source is not a test that catches it.`;
+  } else if (run.error) {
     refusal = `could not run the command: ${run.error.message}`;
   } else if (run.signal) {
     // A killed child is the third answer, not a failure. This line used
@@ -341,6 +389,17 @@ try {
     finished = true;
     restoreOrDie();
   }
+}
+
+// Rebuilt from the restored source, so nothing built from the mutation is
+// left for the next command to read.
+const preAfter = runPre();
+if (preAfter !== undefined) {
+  process.stderr.write(
+    `mutate: ${preAfter} after the restore. The file under test is restored,\n`
+      + `  but what --pre builds may still hold the mutation. Run it by hand.\n`,
+  );
+  process.exit(REFUSED);
 }
 
 if (refusal !== undefined) {
