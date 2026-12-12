@@ -23,7 +23,12 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { ConstraintDelta, FactTypeDelta, ModelDelta } from "../../src/diff/deltas.js";
 import { diffModels } from "../../src/diff/ModelDiff.js";
-import { MERGE_DIFF_OPTIONS, mergeAndValidate, mergeModels } from "../../src/diff/ModelMerge.js";
+import {
+  getStructuralErrors,
+  MERGE_DIFF_OPTIONS,
+  mergeAndValidate,
+  mergeModels,
+} from "../../src/diff/ModelMerge.js";
 import { hashModel } from "../../src/lineage/manifest.js";
 import type { Constraint, ExternalConstraint } from "../../src/model/Constraint.js";
 import { graphOf } from "../../src/model/graph.js";
@@ -246,20 +251,27 @@ describe("law: accepting every delta yields the incoming model, aliases aside", 
    * pairs a kind wrongly (barwise-bni is one case) it is this clause that
    * still sees a reference left in the incoming model's ids.
    *
-   * References only, through `graphOf`, and not `getStructuralErrors`:
-   * one drawn pair of 250 leaves an accept-all merge holding one
-   * constraint id twice (barwise-qzh), which is a finding about ids the
-   * two files reuse and says nothing about translation.
+   * And no constraint id held twice: one drawn pair of 250 left an
+   * accept-all merge holding one, a fact type's own constraint and a
+   * constraint across fact types the diff had paired by content
+   * (barwise-qzh). Only that rule of `getStructuralErrors`, since the
+   * merge of two drawn models can hold what other rules report.
    */
-  it.each(ID_FORMS)("leaves no reference dangling, $name", {
+  it.each(ID_FORMS)("leaves no reference dangling and no constraint id held twice, $name", {
     timeout: LAW_TIMEOUT_MS,
   }, ({ pairOf }) => {
     fc.assert(
       fc.property(arbModelPlan(), arbModelPlan(), (drawnExisting, drawnIncoming) => {
         const [existing, incoming] = pairOf(drawnExisting, drawnIncoming);
-        const graph = graphOf(mergeAll(existing, incoming));
+        const merged = mergeAll(existing, incoming);
+        const graph = graphOf(merged);
         expect(graph.ok ? [] : graph.unresolved.map((ref) => `${ref.field}: ${ref.missing}`))
           .toEqual([]);
+        expect(
+          getStructuralErrors(merged)
+            .filter((d) => d.ruleId === "structural/duplicate-constraint-id")
+            .map((d) => d.message),
+        ).toEqual([]);
       }),
       { seed: SEED, numRuns: RUNS },
     );

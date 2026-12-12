@@ -135,3 +135,106 @@ describe("re-merging an earlier merge's output", () => {
     expect(ids()).toEqual(once);
   });
 });
+
+describe("a constraint across fact types whose id a fact type's own already took (barwise-qzh)", () => {
+  /** Two fact types of `a` playing both roles, `f1` and `f2`, f2 holding `own`. */
+  const withF2 = (...own: ReturnType<typeof ring>[]): OrmModel => {
+    const m = entities(new OrmModel({ name: "M" }), "a");
+    for (const id of ["f1", "f2"]) {
+      m.addFactType({
+        id,
+        name: `A ${id} A`,
+        roles: [{ id: `${id}x`, name: "x", playerId: "a" }, {
+          id: `${id}y`,
+          name: "y",
+          playerId: "a",
+        }],
+        readings: [`{0} ${id} {1}`],
+        constraints: id === "f2" ? own : [],
+      });
+    }
+    return m;
+  };
+  const subset = (id: string) => ({
+    type: "subset" as const,
+    id,
+    subsetRoleIds: ["f1x", "f1y"],
+    supersetRoleIds: ["f2x", "f2y"],
+  });
+  const ring = (id: string) => ({
+    type: "ring" as const,
+    id,
+    roleId1: "f2x",
+    roleId2: "f2y",
+    ringType: "irreflexive" as const,
+  });
+  const constraintIds = (m: OrmModel) => m.everyConstraint().map(([c]) => `${c.type}:${c.id}`);
+
+  it("keeps the fact type's own under its id and suffixes the one placed after it", () => {
+    // The base holds the subset as c1; the incoming model holds it as c2 and
+    // gives c1 to a ring in f2. The diff pairs the subsets by content.
+    const existing = withF2();
+    existing.addConstraint(subset("c1"));
+    const incoming = withF2(ring("c1"));
+    incoming.addConstraint(subset("c2"));
+
+    const ids = () => constraintIds(mergeKeeping(existing, incoming));
+    const once = ids();
+    expect(once).toEqual(["ring:c1", "subset:c1_2"]);
+    expect(ids()).toEqual(once);
+  });
+
+  it("suffixes an incoming one whose id a base fact type's own holds", () => {
+    // The mirror: the base's f2 keeps its ring as c5, and the incoming model
+    // adds a subset under c5, its own ring paired with the base's by content.
+    const existing = withF2(ring("c5"));
+    const incoming = withF2(ring("r"));
+    incoming.addConstraint(subset("c5"));
+    expect(constraintIds(mergeKeeping(existing, incoming))).toEqual(["ring:c5", "subset:c5_2"]);
+  });
+
+  /**
+   * `withF2(...own)` with an entity b identified by an external uniqueness
+   * under `uniquenessId` over two fact types of its own.
+   */
+  const identified = (uniquenessId: string, own: ReturnType<typeof ring>[]) => {
+    const m = withF2(...own);
+    m.addObjectType({ id: "b", name: "B", kind: "entity", referenceMode: "b_id" });
+    for (const id of ["g1", "g2"]) {
+      m.addFactType({
+        id,
+        name: `B ${id} A`,
+        roles: [{ id: `${id}b`, name: "b", playerId: "b" }, {
+          id: `${id}a`,
+          name: "a",
+          playerId: "a",
+        }],
+        readings: [`{0} ${id} {1}`],
+        constraints: [{ type: "internal_uniqueness", id: `${id}u`, roleIds: [`${id}b`] }],
+      });
+    }
+    m.addConstraint({ type: "external_uniqueness", id: uniquenessId, roleIds: ["g1a", "g2a"] });
+    m.setPreferredIdentifier("b", uniquenessId);
+    return m;
+  };
+
+  // The uniqueness takes the suffix and b must follow it, not stay on the
+  // fact type's own constraint that kept the id: from the base's side, where
+  // b is kept, and from the incoming side, where b is added.
+  it.each([
+    {
+      side: "the base's",
+      existing: () => identified("c1", []),
+      incoming: () => identified("c2", [ring("c1")]),
+    },
+    {
+      side: "an incoming",
+      existing: () => withF2(ring("c5")),
+      incoming: () => identified("c5", [ring("r")]),
+    },
+  ])("keeps $side preferred identifier on the uniqueness it named", ({ existing, incoming }) => {
+    const merged = mergeKeeping(existing(), incoming());
+    const ref = merged.preferredIdentifierOf("b");
+    expect(merged.getConstraint(ref!)).toMatchObject({ type: "external_uniqueness" });
+  });
+});
