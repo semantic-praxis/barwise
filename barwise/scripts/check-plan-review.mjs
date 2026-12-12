@@ -196,7 +196,26 @@ for (const spec of named) {
   const first = changing[0];
   if (!first) refuse(`the diff changes ${implemented[0]} but no commit on the branch does.`);
   const id = spec.slice(spec.lastIndexOf("/") + 1);
-  const at = `first change to its Touches: is ${short(first)} (${implemented[0]})`;
+  // The path that commit itself changed: implemented[0] is only the first
+  // in the diff's order, and on PR #1014 named a file the commit did not
+  // touch (barwise-hi3). `-m` reads a merge against each parent.
+  const touchedFirst = new Set(
+    git([
+      "diff-tree",
+      "-r",
+      "-m",
+      "--no-commit-id",
+      "--name-only",
+      "-z",
+      first,
+      "--",
+      ...implemented,
+    ])
+      .split("\u0000").filter(Boolean),
+  );
+  const at = `first change to its Touches: is ${short(first)} (${
+    implemented.find((p) => touchedFirst.has(p)) ?? implemented[0]
+  })`;
 
   const line = header(text, "Plan-reviewed");
   if (line === undefined) {

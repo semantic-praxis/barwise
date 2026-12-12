@@ -2145,6 +2145,28 @@ test("check-plan-review fails an implementation whose spec has no Plan-reviewed:
   }
 });
 
+test("check-plan-review names a Touches: path the first change itself made (barwise-hi3)", () => {
+  // The first commit changes src/b.ts only; src/a.ts, first in the diff's
+  // order, changes later. The message named a.ts on PR #1014's shape.
+  const r = planRepo();
+  try {
+    r.spec();
+    r.commit("spec");
+    writeFileSync(join(r.dir, "src", "b.ts"), "export const b = 1;\n");
+    const first = r.commit("implement b");
+    r.implement(1);
+    r.commit("implement a");
+    const out = r.run();
+    assert.equal(out.status, 1, out.stdout + out.stderr);
+    assert.match(
+      out.stderr,
+      new RegExp(`first change to its Touches: is ${first.slice(0, 8)} \\(src/b\\.ts\\)`),
+    );
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
 test("check-plan-review fails a Plan-reviewed: line naming a commit after the first implementation", () => {
   // The review happened, but of a tree that already held the code.
   const r = planRepo();
