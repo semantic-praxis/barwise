@@ -24,6 +24,7 @@ import {
   type CardinalityConstraint,
   type ConceptualDataTypeName,
   type Constraint,
+  type ConstraintInView,
   constraintRef,
   type DiagramLayout,
   type FactType,
@@ -308,7 +309,7 @@ function writeFactType(
   popGraph: PopulationGraph,
   preferred: ReadonlySet<string>,
 ): { norma: NormaFactType; internalRefs: string[]; } {
-  const roles: NormaRole[] = ft.roles.map((role) => writeRole(model, ft, role, popGraph));
+  const roles: NormaRole[] = ft.roles.map((role) => writeRole(model, ft, role, popGraph, seen));
   const factInstances = popGraph.factInstancesByFact.get(toNormaId(ft.id));
   const readingOrders: NormaReadingOrder[] = ft.readings.map((reading, i) => ({
     id: derivedNormaId(toNormaId(ft.id), `_ro${i}`),
@@ -402,18 +403,68 @@ function writeTopLevel(
   return written.id;
 }
 
+/**
+ * A role's cardinality constraints, in the order its fact type holds them.
+ * NORMA's Role carries one CardinalityRestriction, so the writer writes the
+ * first and the export reports the rest (`unwrittenRoleCardinalities`): one
+ * rule picks which is written, for both (barwise-icw).
+ */
+function roleCardinalities(ft: FactType, roleId: string): CardinalityConstraint[] {
+  return ft.internalConstraints.filter(
+    (c): c is CardinalityConstraint => c.type === "cardinality" && c.roleId === roleId,
+  );
+}
+
+/**
+ * The role cardinalities a NORMA export leaves out: every one after a
+ * role's first (an alethic beside a deontic, or a merge's duplicate), which
+ * NORMA has no seat for. The export reports each as a constraint spec, so
+ * none is dropped without a word.
+ */
+export function unwrittenRoleCardinalities(model: OrmModel): ConstraintInView[] {
+  return model.factTypes.flatMap((ft) =>
+    ft.roles.flatMap((role) =>
+      roleCardinalities(ft, role.id)
+        .slice(1)
+        .map((c) => [c, ft] as ConstraintInView)
+    )
+  );
+}
+
+/**
+ * The CardinalityRestriction for a role's first cardinality, under the
+ * constraint's own id, which goes through the same repeat rule as every
+ * other constraint id (`writeTopLevel`): a repeat is dropped whole, so the
+ * document never carries one id twice (barwise-icw).
+ */
+function writeRoleCardinality(
+  ft: FactType,
+  role: Role,
+  seen: Set<string>,
+): NonNullable<NormaRole["cardinality"]> | undefined {
+  const card = roleCardinalities(ft, role.id)[0];
+  if (!card) return undefined;
+  const id = toNormaId(constraintId(card));
+  if (seen.has(id)) return undefined;
+  seen.add(id);
+  return {
+    id,
+    ranges: [{ from: card.min, ...(card.max !== "unbounded" ? { to: card.max } : {}) }],
+    ...(card.modality === "deontic" ? { modality: "deontic" as const } : {}),
+  };
+}
+
 function writeRole(
   model: OrmModel,
   ft: FactType,
   role: Role,
   popGraph: PopulationGraph,
+  seen: Set<string>,
 ): NormaRole {
   const isMandatory = ft.internalConstraints.some(
     (c) => c.type === "mandatory" && c.roleId === role.id,
   );
-  const card = ft.internalConstraints.find(
-    (c): c is CardinalityConstraint => c.type === "cardinality" && c.roleId === role.id,
-  );
+  const cardinality = writeRoleCardinality(ft, role, seen);
   const roleInstances = popGraph.roleDeclsByRole.get(toNormaId(role.id));
   return {
     id: toNormaId(role.id),
@@ -425,15 +476,7 @@ function writeRole(
     isMandatory,
     multiplicity: "Unspecified",
     ...(roleInstances ? { roleInstances } : {}),
-    ...(card
-      ? {
-        cardinality: {
-          id: toNormaId(constraintId(card)),
-          ranges: [{ from: card.min, ...(card.max !== "unbounded" ? { to: card.max } : {}) }],
-          ...(card.modality === "deontic" ? { modality: "deontic" as const } : {}),
-        },
-      }
-      : {}),
+    ...(cardinality ? { cardinality } : {}),
   };
 }
 
