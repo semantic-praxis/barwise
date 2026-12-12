@@ -1377,11 +1377,21 @@ export class OrmModel implements ConstraintModel {
       );
     }
     // Its fact type's id and `.population`, under the suffix rule (decision 7).
-    const pop = new Population(
-      config.id === undefined
-        ? { ...config, id: this.mintedId(populationIdBase(config.factTypeId)) }
-        : config,
-    );
+    const id = config.id ?? this.mintedId(populationIdBase(config.factTypeId));
+    // Where every id is a local name, an instance id is one too, so another
+    // population's instance may not hold it (barwise-wcg.ezo). The editor's
+    // source map and the population rules find an instance by its id alone.
+    const heldElsewhere = this._idsAcrossKinds
+      ? (instanceId: string): string | undefined => {
+        for (const other of this._populations.values()) {
+          if (other.id !== id && other.getInstance(instanceId)) {
+            return `a fact instance of population "${other.id}"`;
+          }
+        }
+        return undefined;
+      }
+      : undefined;
+    const pop = new Population({ ...config, id }, heldElsewhere);
     this._populations.set(pop);
     return pop;
   }
