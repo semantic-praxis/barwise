@@ -1,16 +1,28 @@
 import {
+  assembleProject,
   type Diagnostic as OrmDiagnostic,
   type OrmModel,
   OrmYamlSerializer,
+  type ProjectFile,
+  projectFilePaths,
+  projectRules,
   ProjectSerializer,
   type RuleId,
   storeIds,
   ValidationEngine,
 } from "@barwise/core";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { TextDocument } from "vscode-languageserver-textdocument";
 import type { Connection } from "vscode-languageserver/node";
 import { Diagnostic, DiagnosticSeverity } from "vscode-languageserver/node";
 import { YamlSourceMap } from "./YamlSourceMap.js";
+
+/** Reads a file a manifest references, by absolute path; throws when it cannot. */
+export type ReadReferencedFile = (absolutePath: string) => string;
+
+const readFromDisk: ReadReferencedFile = (path) => readFileSync(path, "utf-8");
 
 const ZERO_RANGE = {
   start: { line: 0, character: 0 },
@@ -29,9 +41,11 @@ export class DiagnosticsProvider {
   private readonly serializer = new OrmYamlSerializer();
   private readonly projectSerializer = new ProjectSerializer();
   private readonly validationEngine = new ValidationEngine();
+  private readonly readFile: ReadReferencedFile;
 
-  constructor(connection: Connection) {
+  constructor(connection: Connection, readFile: ReadReferencedFile = readFromDisk) {
     this.connection = connection;
+    this.readFile = readFile;
   }
 
   /**
@@ -90,17 +104,30 @@ export class DiagnosticsProvider {
   }
 
   /**
-   * Validate a `.orm-project.yaml` manifest against the project schema and
-   * send diagnostics. This checks the manifest's own structure (its domain
-   * and mapping declarations) -- not the referenced domain models, which are
-   * separate `.orm.yaml` documents validated in their own right. A malformed
-   * manifest is reported as a single parse error at the top of the file.
+   * Validate a `.orm-project.yaml` manifest and send diagnostics: its own
+   * structure against the project schema, then the project rules the CLI's
+   * `validate` runs -- mapping contexts, product dependencies, namespaces
+   * and imports (barwise-0wa.xeh). A malformed manifest is reported as a
+   * single parse error at the top of the file.
+   *
+   * The rules read the domain and mapping files the manifest names, so
+   * those are read from disk beside the manifest, which is why a manifest
+   * that is not a file on disk gets the schema check alone. The domain
+   * models' own diagnostics are not repeated here: each is a `.orm.yaml`
+   * document validated in its own right. The rules name files, not places
+   * in this one, so their diagnostics sit at the top of the file.
    */
   validateProject(document: TextDocument): void {
     const diagnostics: Diagnostic[] = [];
+    const text = document.getText();
 
     try {
-      this.projectSerializer.deserialize(document.getText());
+      this.projectSerializer.deserialize(text);
+      if (document.uri.startsWith("file:")) {
+        diagnostics.push(
+          ...this.projectRuleDiagnostics(text, dirname(fileURLToPath(document.uri))),
+        );
+      }
     } catch (err) {
       diagnostics.push({
         severity: DiagnosticSeverity.Error,
@@ -114,6 +141,43 @@ export class DiagnosticsProvider {
       uri: document.uri,
       diagnostics,
     });
+  }
+
+  /**
+   * A file the manifest names that cannot be read or parsed is an error,
+   * as the CLI reports it; the rules then run over what did load, leniently
+   * for the reason the CLI's are (a domain with a dangling reference still
+   * counts toward the project).
+   */
+  private projectRuleDiagnostics(text: string, baseDir: string): Diagnostic[] {
+    const { domainPaths, mappingPaths } = projectFilePaths(text);
+    const read = (paths: readonly string[]) =>
+      new Map<string, ProjectFile>(paths.map((path) => {
+        try {
+          return [path, { content: this.readFile(resolve(baseDir, path)) }];
+        } catch (err) {
+          return [path, { readError: (err as Error).message }];
+        }
+      }));
+    const { project, problems } = assembleProject(
+      text,
+      { domains: read(domainPaths), mappings: read(mappingPaths) },
+      { lenient: true },
+    );
+    return [
+      ...problems.map((message) => ({
+        severity: DiagnosticSeverity.Error,
+        range: ZERO_RANGE,
+        message,
+        source: "barwise (project)",
+      })),
+      ...projectRules(project).map((d) => ({
+        severity: mapSeverity(d.severity),
+        range: ZERO_RANGE,
+        message: d.message,
+        source: diagnosticSource(d.ruleId),
+      })),
+    ];
   }
 }
 
