@@ -2212,6 +2212,63 @@ test("check-plan-review fails an unreviewed implementation on a side line merged
   }
 });
 
+test("check-plan-review does not count main's change brought in by a merge (barwise-nhk)", () => {
+  // The branch merges main after main changed a Touches: path, records the
+  // review, and merges main again, which moves the merge base past the
+  // first merge. git then lists that merge as changing the path, since the
+  // parent it matches is outside the range; it implements nothing.
+  const r = planRepo();
+  try {
+    r.spec();
+    r.commit("spec");
+    r.g("checkout", "-q", "main");
+    r.implement(9);
+    r.commit("main changes a");
+    r.g("checkout", "-q", "feature");
+    r.g("merge", "-q", "--no-edit", "main");
+    const merged = r.g("rev-parse", "HEAD");
+    r.spec({ reviewed: merged });
+    r.commit("record the review");
+    r.g("checkout", "-q", "main");
+    writeFileSync(join(r.dir, "src", "c.ts"), "export const c = 1;\n");
+    const base = r.commit("main changes something else");
+    r.g("checkout", "-q", "feature");
+    r.g("merge", "-q", "--no-edit", "main");
+    r.implement(10);
+    const first = r.commit("implement");
+    const out = r.run({ BASE_SHA: base });
+    assert.equal(out.status, 0, out.stdout + out.stderr);
+    assert.match(out.stdout, new RegExp(`first change ${first.slice(0, 8)}`));
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test("check-plan-review counts a merge that writes its own content to a Touches: path", () => {
+  // A merge that writes what neither parent held (a conflict resolution,
+  // or an edit made while merging) is the branch's own change, made here
+  // before the review.
+  const r = planRepo();
+  try {
+    r.spec();
+    r.commit("spec");
+    r.g("checkout", "-q", "-b", "side", r.base);
+    writeFileSync(join(r.dir, "src", "c.ts"), "export const c = 1;\n");
+    r.commit("side changes c");
+    r.g("checkout", "-q", "feature");
+    r.g("merge", "-q", "--no-ff", "--no-commit", "side");
+    r.implement(8);
+    const resolved = r.commit("merge side, editing a while merging");
+    r.spec({ reviewed: resolved });
+    r.commit("record the review");
+    const out = r.run();
+    assert.equal(out.status, 1, out.stdout + out.stderr);
+    assert.match(out.stderr, new RegExp(`does not precede ${resolved.slice(0, 8)}`));
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
 test("check-plan-review compares the plan where each line of implementation began", () => {
   // A side line cut after the review rewrites the plan, then implements
   // it. The main line's first change still sees the reviewed body; the
