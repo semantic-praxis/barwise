@@ -34,7 +34,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { checkBase, exitBase, SESSION_ID } from "../lib/exit-log.mjs";
-import { flagValue, ghCalls, repoFromRemote, subcommand } from "../lib/gh-command.mjs";
+import { ghCalls, repoFromRemote, subcommand } from "../lib/gh-command.mjs";
 import {
   appendReview,
   CHECKLIST,
@@ -61,8 +61,17 @@ const LITERAL_FORM = [
   "  once, nothing before `gh`, no other command, no double quotes, `$`, or redirect.",
 ].join("\n");
 
+/**
+ * Said at the end of every refusal once the body has been read: why a line
+ * that looks like the override does not count. A refusal before the last
+ * one (the repository, the head, the remote) would otherwise leave it out,
+ * and the author would fix that and meet it only on the next try.
+ */
+let trailing = [];
+
 function refuse(...reasons) {
-  console.error(`pr-open-guard: refused.\n${reasons.map((r) => `  - ${r}`).join("\n")}`);
+  const all = [...reasons, ...trailing];
+  console.error(`pr-open-guard: refused.\n${all.map((r) => `  - ${r}`).join("\n")}`);
   process.exit(2);
 }
 
@@ -168,12 +177,42 @@ function asksForHelp(rest) {
     "--template",
     "--recover",
   ]));
+  const shortValued = new Set([...valued].filter((f) => /^-[A-Za-z]$/.test(f)).map((f) => f[1]));
   for (let i = 0; i < rest.length; i++) {
-    if (valued.has(rest[i])) i++;
-    else if (rest[i] === "--help" || rest[i] === "-h") return true;
+    const w = rest[i];
+    if (valued.has(w)) i++;
+    else if (w === "--help" || w === "-h") return true;
+    else if (/^-[A-Za-z]{2,}$/.test(w)) {
+      // Clustered short flags, as gh's flag parser reads them: `-dh` asks
+      // for help, and in `-dt --help` the `t` takes the next word as its
+      // value, so gh opens a draft titled --help (barwise-0w8).
+      for (let k = 1; k < w.length; k++) {
+        if (w[k] === "h") return true;
+        if (shortValued.has(w[k])) {
+          if (k === w.length - 1) i++;
+          break;
+        }
+      }
+    }
   }
   return false;
 }
+
+/** `gh api` flags that take the next word as their value, fields aside. */
+const API_VALUED = new Set([
+  "-H",
+  "--header",
+  "-q",
+  "--jq",
+  "-t",
+  "--template",
+  "--hostname",
+  "-p",
+  "--preview",
+  "--cache",
+]);
+/** `gh api` flags that send a field or an input, and take the next word. */
+const FIELD_FLAGS = new Set(["-f", "-F", "--field", "--raw-field", "--input"]);
 
 /**
  * What the shared parser finds in the command: "opening" for a gh call
@@ -197,12 +236,24 @@ function parserSees(command) {
       const pulls = /(?:^|\/)repos\/[^/]+\/[^/]+\/pulls\/?(?:\?.*)?$/;
       if (!words.slice(1).some((w) => pulls.test(w))) continue;
       // gh sends POST once a field or an input is given; a bare path, or
-      // an explicit GET, lists. Every spelling counts: `-f k=v`, `-fk=v`,
-      // `--field=k=v`, `-XPOST`.
-      const method = flagValue(args, ["--method", "-X"])
-        ?? args.find((a) => /^-X./.test(a))?.slice(2);
-      const sends = args.some((a) => /^(-[fF]|--field|--raw-field|--input)/.test(a));
-      if (method ? !/^get$/i.test(method) : sends) return "opening";
+      // an explicit GET or HEAD, writes nothing. Every spelling counts:
+      // `-f k=v`, `-fk=v`, `--field=k=v`, `-XPOST`. Another flag's
+      // value is skipped, so `--jq -fx` is not read as a field
+      // (barwise-0w8).
+      let method;
+      let sends = false;
+      for (let i = 0; i < args.length; i++) {
+        const a = args[i];
+        if (API_VALUED.has(a)) i++;
+        else if (a === "-X" || a === "--method") method = args[++i];
+        else if (a.startsWith("--method=")) method = a.slice("--method=".length);
+        else if (/^-X./.test(a)) method = a.slice(2);
+        else if (FIELD_FLAGS.has(a)) {
+          sends = true;
+          i++;
+        } else if (/^(-[fF]|--field|--raw-field|--input)/.test(a)) sends = true;
+      }
+      if (method ? !/^(get|head)$/i.test(method) : sends) return "opening";
     }
   }
   return null;
@@ -251,8 +302,9 @@ function opening(input) {
 
 /**
  * The override in a pull request body: `{ text }` for a line that counts,
- * `{ hidden: true }` when the key starts a line only where it does not
- * count, else `{}`. A line counts when it starts with the key outside a
+ * `{ hidden }` listing why a line that looks like one does not (`fenced`:
+ * in a code block or a comment; `indented`: after leading whitespace),
+ * else `{}`. A line counts when it starts with the key outside a
  * fenced code block and outside an HTML comment, where it would be
  * accepted and never rendered. A body that documents the key inline or in
  * a code block is not an override.
@@ -303,19 +355,22 @@ function overrideIn(body) {
   };
   let fence = null;
   let comment = false;
-  let hidden = false;
-  for (const line of body.split(/\r?\n/)) {
+  const hidden = new Set();
+  // A bare CR ends a line too, in CommonMark and on GitHub (barwise-0w8).
+  for (const line of body.split(/\r\n|\r|\n/)) {
     if (fence) {
       const closes = line.match(/^ {0,3}(`{3,}|~{3,})\s*$/);
       if (closes && closes[1][0] === fence[0] && closes[1].length >= fence.length) fence = null;
-      else if (line.startsWith(OVERRIDE)) hidden = true;
+      else if (line.startsWith(OVERRIDE)) hidden.add("fenced");
       continue;
     }
     const startsInComment = comment;
     if (!comment) {
-      const opens = line.match(/^ {0,3}(`{3,}|~{3,})/);
+      // A backtick fence's info string holds no backtick, so a line that
+      // starts with an inline ```span``` opens no fence (barwise-0w8).
+      const opens = line.match(/^ {0,3}(?:(`{3,})[^`]*$|(~{3,}))/);
       if (opens) {
-        fence = opens[1];
+        fence = opens[1] ?? opens[2];
         continue;
       }
     }
@@ -328,11 +383,14 @@ function overrideIn(body) {
       at = next + (comment ? 3 : 4);
       comment = !comment;
     }
-    if (!line.startsWith(OVERRIDE)) continue;
-    if (startsInComment) hidden = true;
+    if (!line.startsWith(OVERRIDE)) {
+      if (line.trimStart().startsWith(OVERRIDE)) hidden.add("indented");
+      continue;
+    }
+    if (startsInComment) hidden.add("fenced");
     else return { text: line.slice(OVERRIDE.length).trim() };
   }
-  return hidden ? { hidden: true } : {};
+  return hidden.size > 0 ? { hidden: [...hidden] } : {};
 }
 
 /** The commit `head` points at on origin, asked now. Refuses when it cannot tell. */
@@ -426,7 +484,14 @@ if (call.bodyFile !== undefined) {
 }
 if (typeof body !== "string") refuse("the call's body is not text");
 
-const { text: override, hidden: overrideHidden } = overrideIn(body);
+const { text: override, hidden: overrideHidden = [] } = overrideIn(body);
+const HIDDEN = {
+  fenced:
+    `the body has a line starting \`${OVERRIDE}\` inside a code block or an HTML comment, where it is not rendered and does not count`,
+  indented:
+    `the body has a line where \`${OVERRIDE}\` comes after leading whitespace, and it counts only at the very start of a line`,
+};
+trailing = overrideHidden.map((why) => HIDDEN[why]);
 if (override !== undefined) {
   if (override === "") {
     refuse(
@@ -500,11 +565,6 @@ refuse(
   ...(record.unreadable > 0
     ? [
       `${record.unreadable} unreadable line(s) in the review record; a step may have been recorded there`,
-    ]
-    : []),
-  ...(overrideHidden
-    ? [
-      `the body has a line starting \`${OVERRIDE}\` inside a code block or an HTML comment, where it is not rendered and does not count`,
     ]
     : []),
   `when the owner has said to open it without review, quote the instruction in the body on a line starting \`${OVERRIDE}\`. The pr-creation skill has the rest of the readiness gate`,
