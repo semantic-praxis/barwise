@@ -142,14 +142,30 @@ test("ciSteps reads an if: written before its run: and one written after", () =>
         "      - run: npm run after",
         "        if: steps.changes.outputs.docs_only != 'true'",
         "      - run: npm run plain",
+        "      - run: npm run tolerated",
+        "        continue-on-error: true",
+        "      - run: npm run maybe",
+        "        continue-on-error: ${{ matrix.experimental }}",
         "      - run: npm ci",
         "",
       ].join("\n"),
     );
     assert.deepEqual(ciSteps(wf), [
-      { args: "run before", condition: "steps.changes.outputs.optimizer == 'true'" },
-      { args: "run after", condition: "steps.changes.outputs.docs_only != 'true'" },
-      { args: "run plain", condition: "" },
+      {
+        args: "run before",
+        condition: "steps.changes.outputs.optimizer == 'true'",
+        continueOnError: false,
+      },
+      {
+        args: "run after",
+        condition: "steps.changes.outputs.docs_only != 'true'",
+        continueOnError: false,
+      },
+      { args: "run plain", condition: "", continueOnError: false },
+      // Tolerated by CI, so advisory to ci:local (barwise-4vj). An
+      // expression may fail CI, so it stays a gate.
+      { args: "run tolerated", condition: "", continueOnError: true },
+      { args: "run maybe", condition: "", continueOnError: false },
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -320,9 +336,15 @@ test("ciStepOccurrences and ciSteps read the real ci.yml the same way", () => {
   for (const s of ciStepOccurrences(WORKFLOW)) {
     const npm = /^npm (.+)$/.exec(s.run ?? "");
     if (!npm || npm[1] === "ci" || derived.some((d) => d.args === npm[1])) continue;
-    derived.push({ args: npm[1], condition: s.condition });
+    derived.push({
+      args: npm[1],
+      condition: s.condition,
+      continueOnError: s.continueOnError === true,
+    });
   }
   assert.deepEqual(derived, ciSteps(WORKFLOW));
+  // The real workflow has tolerated steps, so the agreement is not vacuous.
+  assert.ok(derived.some((d) => d.continueOnError), "ci.yml has no continue-on-error step");
 });
 
 test("every condition on a gate in the real ci.yml is one shouldRun understands", () => {
@@ -479,6 +501,74 @@ test("ci:local names the gates it skipped even when a gate it ran failed", () =>
     assert.match(r.stderr, /1 of 1 gates failed/);
     assert.match(r.stderr, /1 skipped for this change/);
     assert.match(r.stderr, /npm run heavy/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("ci:local reports a step CI tolerates without failing on it (barwise-4vj)", () => {
+  // ci.yml runs filesize and dup with continue-on-error: true. ci:local ran
+  // every step as a gate, so a jscpd duplicate CI passed blocked a push.
+  const dir = mkdtempSync(join(tmpdir(), "barwise-cilocal-advisory-"));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+  try {
+    mkdirSync(join(dir, "barwise", "scripts", "lib"), { recursive: true });
+    mkdirSync(join(dir, ".github", "workflows"), { recursive: true });
+    for (
+      const f of ["ci-local.mjs", ...ciLocalLibs(SCRIPTS).map((f) => `lib/${f}`)]
+    ) {
+      cpSync(join(SCRIPTS, f), join(dir, "barwise", "scripts", f));
+    }
+    const workflow = (failing) =>
+      writeFileSync(
+        join(dir, ".github", "workflows", "ci.yml"),
+        [
+          "jobs:",
+          "  ci:",
+          "    steps:",
+          "      - run: npm run soft",
+          "        continue-on-error: true",
+          `      - run: npm run ${failing ? "boom" : "fine"}`,
+          "",
+        ].join("\n"),
+      );
+    workflow(false);
+    writeFileSync(
+      join(dir, "barwise", "package.json"),
+      JSON.stringify({
+        name: "fake",
+        private: true,
+        scripts: {
+          soft: 'node -e "process.exitCode = 1"',
+          boom: 'node -e "process.exitCode = 1"',
+          fine: 'node -e ""',
+        },
+      }),
+    );
+    git("init", "-q", "-b", "main");
+    git("-c", "user.email=t@t", "-c", "user.name=t", "add", "-A");
+    git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base");
+    const run = (...args) =>
+      spawnSync(process.execPath, [join(dir, "barwise", "scripts", "ci-local.mjs"), ...args], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+
+    const listed = run("--list");
+    assert.match(listed.stdout, /npm run soft {3}\(advisory: CI continues on failure\)/);
+
+    const r = run();
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /run soft\s+ADVISORY/);
+    assert.match(r.stdout, /All 1 blocking gates passed\./);
+    assert.match(r.stdout, /1 advisory step\(s\) failed[^\n]*\n {2}npm run soft {3}log: /);
+
+    // A blocking failure still fails, and names the advisory one too.
+    workflow(true);
+    const red = run();
+    assert.equal(red.status, 1, `${red.stdout}${red.stderr}`);
+    assert.match(red.stderr, /1 of 2 gates failed/);
+    assert.match(red.stderr, /1 advisory step\(s\) failed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
