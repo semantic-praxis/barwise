@@ -64,6 +64,7 @@ export { defaultExtractionArtifact } from "./prompt/systemPrompt.js";
 // Call observability
 export { withCallLog } from "./observe/callLog.js";
 export type { CallLogOptions, CallLogSink, LlmCallRecord } from "./observe/callLog.js";
+export { classifyErrorMessage, type ErrorClass } from "./observe/errorClass.js";
 export { emitExtractionRecord, summariseExtraction } from "./observe/extractionLog.js";
 export type { ExtractionLogSink, ExtractionRecord } from "./observe/extractionLog.js";
 export { emitValidationRecord, summariseValidation } from "./observe/validationLog.js";
