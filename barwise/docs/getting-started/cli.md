@@ -93,9 +93,9 @@ barwise analyze ./local-checkout --profile-only
 ```
 
 An import is a starting point, not a finished model. Run `barwise verbalize`
-on it (step 4) and you will find readings no one would say out loud: the DDL
-importer names a foreign-key fact type after the column, so `shop.sql`
-produces "SalesOrder customerNumber Customer" where you mean "Customer places
+on it (step 4) and you will find readings that say what the schema says and
+no more: the DDL importer reads a foreign key as a reference, so `shop.sql`
+produces "SalesOrder references Customer" where you mean "Customer places
 SalesOrder". Rewriting those readings, and adding the definitions the
 validator asks for, is the modeling work.
 
