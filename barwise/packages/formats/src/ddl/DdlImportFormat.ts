@@ -546,9 +546,10 @@ export class DdlImportFormat implements ImportFormat {
       // columns out: one over a single-column key, which step 2 made the
       // typed key (barwise-1078), and a declared subtype link, which is the
       // subtype fact. A foreign key naming a column the table does not
-      // declare (in another case, say) is not one either: the per-column
-      // reading never matched it, and building it would read a column that
-      // is not there.
+      // declare is not one either: the per-column reading never matched it,
+      // and building it would read a column that is not there. One that
+      // names a declared column in another case does name it, and arrives
+      // here in the column's own spelling (barwise-sl4).
       const columnNamed = (c: string) => table.columns.find((tc) => tc.name === c);
       const references = table.foreignKeys.filter((fk) =>
         !fk.columns.some((c) => taken?.has(c))
@@ -913,12 +914,43 @@ export class DdlImportFormat implements ImportFormat {
       }
     }
 
+    // Unquoted SQL names are case-insensitive, so a table constraint can
+    // spell a column in another case than its definition: `site_id INT,
+    // FOREIGN KEY (SITE_ID) ...`. Every later step matched constraint
+    // columns to definitions exactly, and dropped the foreign key, the
+    // PRIMARY KEY or the UNIQUE without a word (barwise-sl4). Each
+    // constraint column takes its definition's spelling here, once, so
+    // those steps stay exact. A name that several columns match without
+    // case (two quoted columns that differ only in case) is left as
+    // written, with a warning: which column it means depends on whether it
+    // was quoted and on the dialect, and the parser keeps neither
+    // (sql-identifier-case.spec.md, workstream 2).
+    const ambiguous = new Set<string>();
+    const spell = (name: string): string => {
+      const hits = columns.filter((c) => c.name.toLowerCase() === name.toLowerCase());
+      if (hits.length === 1) return hits[0]!.name;
+      if (hits.length > 1 && !ambiguous.has(name)) {
+        ambiguous.add(name);
+        const exact = hits.some((c) => c.name === name);
+        warnings.push(
+          `Table "${tableName}": "${name}" names columns ${
+            hits.map((c) => `"${c.name}"`).join(" and ")
+          }, which differ only in case; ${
+            exact
+              ? `it is read as "${name}", its exact spelling, though the database may read another.`
+              : "it matches none of them exactly, so it is read as no column of the table."
+          }`,
+        );
+      }
+      return name;
+    };
+
     return {
       name: tableName,
       columns: checked,
-      primaryKey,
-      uniqueConstraints,
-      foreignKeys,
+      primaryKey: primaryKey.map(spell),
+      uniqueConstraints: uniqueConstraints.map((u) => u.map(spell)),
+      foreignKeys: foreignKeys.map((f) => ({ ...f, columns: f.columns.map(spell) })),
     };
   }
 

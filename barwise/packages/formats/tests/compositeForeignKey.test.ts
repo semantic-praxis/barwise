@@ -140,8 +140,19 @@ describe("the exceptions the per-column reading kept", () => {
   it("a foreign key naming a column the table does not declare is no reference, and no crash", () => {
     const { model } = ddl.parse(`${PERIOD}
       CREATE TABLE claim (claim_id INT PRIMARY KEY, policy_id INT NOT NULL, term_number INT NOT NULL,
-        FOREIGN KEY (POLICY_ID, term_number) REFERENCES policy_period (policy_id, term_number));`);
+        FOREIGN KEY (policy_no, term_number) REFERENCES policy_period (policy_id, term_number));`);
     expect(references(model, "PolicyPeriod")).toEqual([]);
+  });
+
+  it("a foreign key spelling a declared column in another case names that column (barwise-sl4)", () => {
+    // This was the case above until barwise-sl4: SQL reads unquoted names
+    // without case, so POLICY_ID is the declared policy_id.
+    const { model } = ddl.parse(`${PERIOD}
+      CREATE TABLE claim (claim_id INT PRIMARY KEY, policy_id INT NOT NULL, term_number INT NOT NULL,
+        FOREIGN KEY (POLICY_ID, term_number) REFERENCES policy_period (policy_id, term_number));`);
+    expect(references(model, "PolicyPeriod")).toEqual([
+      { name: "Claim policy PolicyPeriod", nearUnique: true, mandatory: true, farUnique: false },
+    ]);
   });
 
   it("a multi-column foreign key to a table imported as no entity keeps its columns, with a warning", () => {
