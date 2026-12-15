@@ -218,12 +218,20 @@ describe("a composite-key table imports as the fact type it states", () => {
         course_id INT NOT NULL,
         crn INT NOT NULL,
         FOREIGN KEY (course_id, crn) REFERENCES offering (course_id, crn));`;
-    // Not round-tripped: the composite foreign key in waitlist imports as
-    // one reference per column, and each export adds another (barwise-f2n),
-    // which is the importer's step 3 and not this rule.
+    // waitlist's composite foreign key is one reference to Offering, and the
+    // round trip keeps it one (barwise-f2n).
     const { model, warnings } = ddl.parse(sql);
     expect(warnings).toEqual([]);
     expect(shape(model).objectified).toEqual(["Offering"]);
+    const offering = model.getObjectTypeByName("Offering")!;
+    const waitlist = model.getObjectTypeByName("Waitlist")!;
+    expect(
+      model.factTypes.filter((ft) =>
+        ft.roles.some((r) => r.playerId === waitlist.id)
+        && ft.roles.some((r) => r.playerId === offering.id)
+      ),
+    ).toHaveLength(1);
+    roundTrips(sql);
   });
 
   it("a referenced table's one NOT NULL column stays an attribute, not a role", () => {
