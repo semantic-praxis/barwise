@@ -959,37 +959,14 @@ function parseJoinProjections(
 // ---- Data Type Parsing ----
 
 /**
- * Known NORMA data type tag suffixes. The parser scans the DataTypes
- * section for any child element whose tag ends with "DataType" and
- * derives a kind string from the tag name.
+ * A child of the DataTypes section is a data type when its tag ends in
+ * "DataType". Every such tag is read, not a fixed list: the list this
+ * replaced lacked UniqueIdentifierDataType and the raw-data tags, which
+ * the writer emits, so a uuid or binary value type re-imported with no
+ * data type (barwise-ro8). The mapper turns a kind it does not know into
+ * "other" and UnspecifiedDataType into no data type.
  */
-const knownDataTypeTags = [
-  "FixedLengthTextDataType",
-  "VariableLengthTextDataType",
-  "LargeLengthTextDataType",
-  "AutoCounterNumericDataType",
-  "SignedIntegerNumericDataType",
-  "UnsignedIntegerNumericDataType",
-  "FloatingPointNumericDataType",
-  "DecimalNumericDataType",
-  "MoneyNumericDataType",
-  "DateTemporalDataType",
-  "DateAndTimeTemporalDataType",
-  "TimeTemporalDataType",
-  "TrueOrFalseLogicalDataType",
-  "YesOrNoLogicalDataType",
-  "RowIdOtherDataType",
-  "OleObjectRawDataDataType",
-  "PictureRawDataDataType",
-  "AutoTimestampTemporalDataType",
-  "UnsignedTinyIntegerNumericDataType",
-  "UnsignedSmallIntegerNumericDataType",
-  "SignedSmallIntegerNumericDataType",
-  "SignedLargeIntegerNumericDataType",
-  "UnsignedLargeIntegerNumericDataType",
-  "DoublePrecisionFloatingPointNumericDataType",
-  "SinglePrecisionFloatingPointNumericDataType",
-];
+const DATA_TYPE_TAG = /^[A-Z][A-Za-z]*DataType$/;
 
 /**
  * Derive a normalized kind string from a NORMA DataType tag name.
@@ -1115,11 +1092,10 @@ function parseDataTypes(
   if (!section) return [];
   const result: NormaDataType[] = [];
 
-  // Iterate over known data type tags. Each tag may appear once
-  // (not in arrayTags) as a single element or not at all.
-  for (const tag of knownDataTypeTags) {
-    const el = section[tag];
-    if (el == null) continue;
+  // Each tag may appear once (not in arrayTags) as a single element, or
+  // several times as an array.
+  for (const [tag, el] of Object.entries(section)) {
+    if (!DATA_TYPE_TAG.test(tag) || el == null) continue;
     // Could be a single object or array if multiple of same type.
     const elements = Array.isArray(el)
       ? (el as Record<string, unknown>[])

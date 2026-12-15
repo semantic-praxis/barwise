@@ -435,6 +435,57 @@ test("audit-spec-status refuses to WRITE a baseline while a spec is untracked", 
   }
 });
 
+test("audit-spec-status reads a commit made before a spec, merged after it, as older than the spec (barwise-yp2)", () => {
+  // A branch commit to a named file, committed before the spec but merged
+  // after it, is not an ancestor of the spec's commit, so reachability put
+  // it in the range and --check went red on main for work the spec was
+  // written after. A commit made after the spec still counts.
+  const SUBJECT = "barwise/packages/core/src/thing.ts";
+  const SPEC = "# Thing\n\nStatus: Draft -- no workstream implemented\n\nTouches: " + SUBJECT
+    + "\n\n## Scope\n";
+  const dir = tempRepo();
+  const at = (seconds) => ({
+    ...process.env,
+    GIT_AUTHOR_DATE: `@${seconds} +0000`,
+    GIT_COMMITTER_DATE: `@${seconds} +0000`,
+  });
+  const commit = (message, seconds, ...args) =>
+    execFileSync("git", ["commit", "-qm", message, ...args], { cwd: dir, env: at(seconds) });
+  try {
+    stage(dir, SUBJECT, "export const thing = 1;\n");
+    stage(
+      dir,
+      "barwise/spec-status-baseline.json",
+      JSON.stringify({ $comment: "test", specs: {} }, null, 2) + "\n",
+    );
+    commit("base", 1_000_000);
+    const main = execFileSync("git", ["branch", "--show-current"], { cwd: dir, encoding: "utf8" })
+      .trim();
+    execFileSync("git", ["switch", "-qc", "side"], { cwd: dir });
+    stage(dir, SUBJECT, "export const thing = 2;\n");
+    commit("side: change the subject", 1_000_100);
+    execFileSync("git", ["switch", "-q", main], { cwd: dir });
+    stage(dir, "barwise/docs/specs/thing.spec.md", SPEC);
+    commit("spec", 1_000_200);
+    execFileSync("git", ["merge", "-q", "--no-ff", "-m", "merge side", "side"], {
+      cwd: dir,
+      env: at(1_000_300),
+    });
+
+    const merged = gate("audit-spec-status.mjs", dir, "--check");
+    assert.equal(merged.status, 0, `${merged.stdout}${merged.stderr}`);
+    assert.doesNotMatch(merged.stdout, /NEW: thing\.spec\.md/);
+
+    stage(dir, SUBJECT, "export const thing = 3;\n");
+    commit("after the spec", 1_000_400);
+    const after = gate("audit-spec-status.mjs", dir, "--check");
+    assert.equal(after.status, 1, `${after.stdout}${after.stderr}`);
+    assert.match(`${after.stdout}${after.stderr}`, /NEW: thing\.spec\.md[\s\S]*1 commit\(s\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("audit-corrections detects a marker the formatter wrapped across a line break", () => {
   // The detector matched the RAW paragraph, so `turned\nout` did not match
   // /\bturned out\b/ and the record was invisible. Twelve of the seventeen
