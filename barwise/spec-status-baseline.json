@@ -30,6 +30,13 @@
       ],
       "note": "Genuinely unimplemented, and the header is right. 6ad692fa (#720, model-invariants WS1, squash-merged from the review fix c610194f that this row first named) adds describeConstraintPlace and describeRepeatedConstraintIds to core/src/model/Constraint.ts, which this spec names because its workstream 1 adds an optional note to ConstraintBase there. No note field exists. Remove this row when WS1 ships and the Status says so. Re-read 2026-10-24: 31ec97ad (join-ring-constraint WS1) adds the join_ring kind to Constraint.ts, its serde, schema branch, diff key and merge remap, and its byte-layout and type-record test rows; ConstraintBase still has no note field, so the verdict holds."
     },
+    "dbt-round-trip-fixed-point.spec.md": {
+      "status": "Draft -- no workstream implemented",
+      "commits": [
+        "8efdede6"
+      ],
+      "note": "Genuinely unimplemented, and the header is right. 8efdede6 is the merge of main into the barwise-hex branch (#1115); it touches trial-baseline.json only by combining main's rows with that branch's repoint of the C05 merge row, and changes nothing this spec plans. Remove this row when workstream 1 ships and the Status says so."
+    },
     "eval-difficulty-calibration.spec.md": {
       "status": "Draft for review (design only -- no transcript authored in this\nPR)",
       "commits": [

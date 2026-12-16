@@ -74,7 +74,7 @@ describe("an annotated DDL round trip keeps every stored preferred identifier", 
 });
 
 const C05 = resolve(ROOT, "trial/customers/C05-manufacturer/kernel.orm.yaml");
-const NQD = resolve(ROOT, "trial/findings/barwise-nqd/base.orm.yaml");
+const NQD = resolve(ROOT, "trial/findings/barwise-hex/base.orm.yaml");
 const tableLine = (text: string, table: string) =>
   readAnnotations(text, []).tables.get(table) as { identifiedBy?: readonly string[]; } | undefined;
 
