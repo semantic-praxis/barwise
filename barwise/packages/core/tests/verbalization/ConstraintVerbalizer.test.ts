@@ -719,9 +719,12 @@ describe("ConstraintVerbalizer", () => {
       model.addConstraint({ type: "external_uniqueness", roleIds: ["rb2", "rn2"] });
 
       const v = verbalizer.verbalizeAll(inBuilding.id, model);
-      const text = v.find((x) => x.text.includes("combination of"))!.text;
-      expect(text).toContain("Building");
-      expect(text).toContain("RoomNumber");
+      // The FORML sentence, from each fact type's reading that opens
+      // with Room (barwise-irx).
+      const text = v.find((x) => x.text.startsWith("For each"))!.text;
+      expect(text).toBe(
+        "For each Building and RoomNumber, at most one Room is in that Building and has that RoomNumber.",
+      );
       // The RoomNumber role lives in the other fact type; its id must not
       // leak into the reading as a fallback.
       expect(text).not.toContain("rn2");
