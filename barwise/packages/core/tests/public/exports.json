@@ -31,6 +31,7 @@
     "Role",
     "SchemaValidator",
     "SemanticConflict",
+    "SerializationError",
     "SubtypeFact",
     "ValidationEngine",
     "absorbedReferenceModes",
@@ -44,6 +45,7 @@
     "constraintConsistencyRules",
     "constraintRef",
     "containedRelations",
+    "countComments",
     "createObjectType",
     "dataTypeOf",
     "derivedId",
@@ -169,7 +171,8 @@
     "mergeAndValidate",
     "mergeModels",
     "pairingNote",
-    "renamePairing"
+    "renamePairing",
+    "sameConstraint"
   ],
   "./lineage": [
     "LINEAGE_MANIFEST_VERSION",
@@ -186,6 +189,7 @@
     "parseManifest",
     "renameInManifest",
     "resolveArtifactInManifest",
+    "resolveImpactElement",
     "serializeManifest",
     "updateManifest",
     "upgradeManifest"

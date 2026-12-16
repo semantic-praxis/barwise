@@ -59,8 +59,8 @@
     "C01/small/6/acceptance:clinical-informaticist:fhir-openapi": {
       "severity": "S5",
       "class": "acceptance-edit-distance-openapi",
-      "issue": "barwise-nul",
-      "note": "Edit distance to acceptance on an OpenAPI artifact. Checks OpenAPI cannot state (rings, deontic rules, composite and value-side uniqueness, n-ary uniqueness) are declared not_expressible on the personas (barwise-1079). What remains is the importer ignoring discriminator subtypes (barwise-nul).",
+      "issue": "barwise-1080",
+      "note": "Edit distance to acceptance on an OpenAPI artifact. Checks OpenAPI cannot state (rings, deontic rules, composite and value-side uniqueness, n-ary uniqueness) are declared not_expressible on the personas (barwise-1079). What remains is the importer ignoring discriminator subtypes (barwise-1080).",
       "detail": "1 of 9 persona checks fail: Your model still allows what it should forbid: Rules out: a EmergencyEncounter that exists but never plays \"EmergencyEncounter has TriageAcuity\" -- e.g. EmergencyEncounter#1 appears in TraumaEncounter has TraumaActivationLevel but not in EmergencyEncounter has TriageAcuit"
     },
     "C01/small/6/parity:verbalize": {
@@ -346,8 +346,8 @@
     "C05/small/5/merge:8:rename_fact_type": {
       "severity": "S3",
       "class": "merge-rename-structural-error",
-      "issue": "barwise-nqd",
-      "note": "merge exits 1 with 'Merge produced 1 structural error(s)' on a fact-type rename and does not say which error (barwise-nqd).",
+      "issue": "barwise-hex",
+      "note": "merge refuses a fact-type rename on C05 because the base file's own subset constraint names a role no fact type has (barwise-hex). The refusal is correct, and merge now names the error.",
       "detail": "exit 1: Merge produced 1 structural error(s); nothing was written."
     },
     "C05/small/6/acceptance:master-data-lead:erp-ddl": {

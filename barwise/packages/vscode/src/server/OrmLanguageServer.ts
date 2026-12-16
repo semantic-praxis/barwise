@@ -48,8 +48,8 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
 });
 
 // Validate on open and change. A `.orm-project.yaml` manifest is validated
-// for its own structure (against the project schema); a `.orm.yaml` model is
-// validated by the full ORM validation engine.
+// against the project schema and by the project rules, over the files it
+// names; a `.orm.yaml` model is validated by the full ORM validation engine.
 documents.onDidChangeContent((change) => {
   validateDocument(change.document);
 });
