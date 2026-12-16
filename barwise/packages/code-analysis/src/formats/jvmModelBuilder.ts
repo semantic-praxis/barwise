@@ -106,6 +106,56 @@ export function buildModelFromJvmContext(
     }
   }
 
+  // 3a. A declared supertype that is an entity type here makes the
+  // class its subtype (a Kotlin sealed hierarchy, `class X(...) : User(...)`).
+  // Only collectors that read supertypes fill the list, so a Java model
+  // is unchanged until its collector does too.
+  for (const type of context.types) {
+    const sub = model.getObjectTypeByName(type.name);
+    if (!sub || sub.kind !== "entity") continue;
+    for (const superName of type.supertypes ?? []) {
+      const sup = model.getObjectTypeByName(superName);
+      if (!sup || sup.kind !== "entity" || sup.id === sub.id) continue;
+      try {
+        model.addSubtypeFact({
+          subtypeId: sub.id,
+          supertypeId: sup.id,
+          providesIdentification: true,
+        });
+      } catch (err) {
+        warnings.push(
+          `${type.name} lists ${superName} as a supertype, but the subtype fact was refused: `
+            + `${
+              err instanceof Error ? err.message : String(err)
+            } (${type.filePath}:${type.startLine})`,
+        );
+      }
+    }
+  }
+
+  // 3b. A typed property whose type names an object type here becomes a
+  // binary fact type, "X has Y". A collection property (`List<Y>`) names
+  // its element type. Only typed properties count: a bare member name is
+  // not enough evidence on its own.
+  for (const type of context.types) {
+    const owner = model.getObjectTypeByName(type.name);
+    if (!owner) continue;
+    for (const prop of type.properties ?? []) {
+      const target = model.getObjectTypeByName(referencedTypeName(prop.type));
+      if (!target || target.id === owner.id) continue;
+      const factName = `${owner.name} has ${target.name}`;
+      if (model.getFactTypeByName(factName)) continue;
+      model.addFactType({
+        name: factName,
+        roles: [
+          { name: owner.name, playerId: owner.id },
+          { name: target.name, playerId: target.id },
+        ],
+        readings: [`{0} has {1}`],
+      });
+    }
+  }
+
   // 4. Type aliases with string literal unions become value types
   for (const type of context.types) {
     if (type.kind === "type_alias" && type.members && type.members.length > 0) {
@@ -202,6 +252,22 @@ export function buildModelFromJvmContext(
   }
 
   return model;
+}
+
+/**
+ * The type a property refers to: `Tenant?` is Tenant, `List<EventProperty>`
+ * is EventProperty, `Map<String, Tag>` is Tag (the last type argument),
+ * and a qualified name keeps its last segment.
+ */
+function referencedTypeName(declared: string): string {
+  let t = declared.trim().replace(/\?$/, "");
+  const args = /<([\s\S]*)>$/.exec(t);
+  if (args) {
+    const last = args[1]!.split(",").pop()!;
+    return referencedTypeName(last);
+  }
+  t = t.replace(/^(?:out|in)\s+/, "");
+  return t.split(".").pop()!.trim();
 }
 
 /**
