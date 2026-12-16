@@ -40,7 +40,8 @@ const GATE_INPUT = new RegExp(
     // docs-only; a path built at run time or read by directory is listed
     // there by hand.
     /^(?:README|GETTING_STARTED)\.md$/.source,
-    /^barwise\/docs\/(?:getting-started\/|tutorial\/|(?:CLI|MCP|ORM_PROJECT_GUIDE|IMPORT_EXPORT)\.md$)/.source,
+    /^barwise\/docs\/(?:getting-started\/|tutorial\/|(?:CLI|MCP|ORM_PROJECT_GUIDE|IMPORT_EXPORT)\.md$)/
+      .source,
     /^barwise\/examples\/README\.md$/.source,
     /^barwise\/packages\/vscode\/README\.md$/.source,
     /^barwise\/packages\/promptlab\/evals\//.source,
