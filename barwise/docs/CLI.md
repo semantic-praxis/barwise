@@ -137,6 +137,12 @@ Options:
   not in the files they write to a directory; and in `openapi` as
   `info.x-barwise-validation-errors`, so the file stays JSON)
 - `--no-examples` -- exclude population example data
+- `--dialect <name>` -- for `ddl`: the SQL dialect to write, one of
+  `ansi` (the default), `snowflake`, `bigquery`, `postgres`, `mysql`,
+  `redshift` or `databricks`. It decides which constraints are written
+  as enforced clauses, which as informational ones (`NOT ENFORCED` or a
+  comment), and which only as comments
+  ([Dialects](IMPORT_EXPORT.md#dialects)). Any other value is refused.
 - `--surrogate-keys` -- for `ddl` and `dbt`: give every table keyed
   on several columns a generated key (`<table>_key`, `VARCHAR(32)`, the
   hash `dbt_utils.generate_surrogate_key` computes), and make every
@@ -695,6 +701,13 @@ Options:
 - `--base-url <url>` -- Ollama server URL (ollama provider only)
 - `--name <name>` -- model name (defaults to filename)
 - `--no-annotate` -- skip TODO/NOTE annotations in output
+- `--samples <n>` -- extract n times (2 to 5; 1 is the plain import)
+  and report where the runs disagree as ambiguities. The model written is
+  the run that agrees most with the others. Multiplies the model cost by n.
+- `--alternatives` -- also report one alternative framing at the top
+  structural fork
+- `--trail` -- write a `<model>.trail.json` reasoning-trail file beside
+  the model; needs `--output`, and without it no trail is written
 
 Provider auto-detection checks environment variables in order:
 
