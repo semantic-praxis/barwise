@@ -108,14 +108,31 @@ interface Row {
   readonly bad: string | undefined;
 }
 
+interface Matrix {
+  readonly rows: Row[];
+  /** Table lines that are neither the header, the separator nor a row. */
+  readonly unreadable: { readonly line: number; readonly text: string; }[];
+}
+
 /** The matrix rows under `## Format matrix`: `| \`name\` | Yes | -- |`. */
-function matrix(lines: readonly string[]): Row[] | undefined {
+function matrix(lines: readonly string[]): Matrix | undefined {
   const start = lines.findIndex((l) => l === "## Format matrix");
   if (start < 0) return undefined;
   const rows: Row[] = [];
+  const unreadable: Matrix["unreadable"] = [];
   for (let i = start + 1; i < lines.length && !lines[i]!.startsWith("## "); i++) {
-    const m = /^\|\s*`([^`]+)`\s*\|([^|]*)\|([^|]*)\|\s*$/.exec(lines[i]!);
-    if (!m) continue;
+    const line = lines[i]!;
+    const m = /^\|\s*`([^`]+)`\s*\|([^|]*)\|([^|]*)\|\s*$/.exec(line);
+    if (!m) {
+      // A table line the row pattern misses (an unquoted name, a fourth
+      // column) would otherwise drop out of every check below in silence.
+      const header = /^\|\s*Format\s*\|\s*Import\s*\|\s*Export\s*\|\s*$/.test(line);
+      const separator = /^\|[\s:|-]+\|\s*$/.test(line);
+      if (line.trimStart().startsWith("|") && !header && !separator) {
+        unreadable.push({ line: i + 1, text: line.trim() });
+      }
+      continue;
+    }
     const cells = [m[2]!.trim(), m[3]!.trim()];
     // Only the two values the guide uses: anything else would read as "no".
     const bad = cells.find((c) => c !== "Yes" && c !== "--");
@@ -127,7 +144,7 @@ function matrix(lines: readonly string[]): Row[] | undefined {
       bad,
     });
   }
-  return rows;
+  return { rows, unreadable };
 }
 
 /** Every disagreement between the guide and the registry, one line each. */
@@ -136,11 +153,17 @@ function problems(markdown: string, formats: readonly Registered[]): string[] {
   const byName = new Map(formats.map((f) => [f.name, f]));
   const out: string[] = [];
 
-  const rows = matrix(lines);
-  if (rows === undefined || rows.length === 0) {
+  const table = matrix(lines);
+  if (table === undefined || table.rows.length === 0) {
     // A parse that found nothing would pass every check below vacuously.
     return ["the guide has no `## Format matrix` table the test can read"];
   }
+  for (const u of table.unreadable) {
+    out.push(
+      `matrix line ${u.line}: "${u.text}" is not a row the test can read; a row is | \`name\` | Yes or -- | Yes or -- |`,
+    );
+  }
+  const rows = table.rows;
   const seen = new Set<string>();
   for (const row of rows) {
     const f = byName.get(row.name);
@@ -391,6 +414,12 @@ describe("docs/IMPORT_EXPORT.md agrees with the format registry", () => {
         "| `sql`        | Yes    | --     |",
         "| `sql`        | Yes (dir) | --     |",
         /`sql` has the cell "Yes \(dir\)"/,
+      ],
+      [
+        "a row whose name is not in backticks",
+        "| `kotlin`     | Yes    | --     |\n",
+        "| `kotlin`     | Yes    | --     |\n| Transcript | Yes | -- |\n",
+        /"\| Transcript \| Yes \| -- \|" is not a row the test can read/,
       ],
       [
         "a heading the test does not know",

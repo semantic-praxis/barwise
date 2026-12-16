@@ -103,10 +103,10 @@
     },
     {
       "id": "merge-rename-structural-error",
-      "issue": "barwise-nqd",
+      "issue": "barwise-hex",
       "severity": "S3",
       "step": "^merge:\\d+:rename_fact_type$",
-      "note": "merge exits 1 with 'Merge produced 1 structural error(s)' on a fact-type rename and does not say which error (barwise-nqd)."
+      "note": "merge refuses a fact-type rename on C05 because the base file's own subset constraint names a role no fact type has (barwise-hex). The refusal is correct, and merge now names the error."
     },
     {
       "id": "acceptance-key-through-entity",
@@ -138,10 +138,10 @@
     },
     {
       "id": "acceptance-edit-distance-norma",
-      "issue": "barwise-nm4",
+      "issue": "barwise-76l",
       "severity": "S5",
       "step": "^acceptance:.*:(?!kernel).*-norma$",
-      "note": "barwise-nm4: the NORMA importer drops every internal uniqueness constraint that no fact references, while keeping the mandatory ones, so the imported model allows what the source forbids. Exit 0, confidence high, no warning. A consequence row; closes with that importer issue."
+      "note": "barwise-76l: the trial NORMA generator writes no external uniqueness, ring or deontic constraint, so the persona checks that need them cannot pass over legacy-norma, whatever the importer does. A harness defect, not barwise. (barwise-nm4 was the one importer check these rows held; it is fixed.)"
     },
     {
       "id": "avro-no-read-back",
@@ -151,11 +151,11 @@
     },
     {
       "id": "acceptance-edit-distance-openapi",
-      "issue": "barwise-nul",
+      "issue": "barwise-1080",
       "severity": "S5",
       "step": "^acceptance:",
       "importer": "openapi",
-      "note": "Edit distance to acceptance on an OpenAPI artifact. Checks OpenAPI cannot state (rings, deontic rules, composite and value-side uniqueness, n-ary uniqueness) are declared not_expressible on the personas (barwise-1079). What remains is the importer ignoring discriminator subtypes (barwise-nul)."
+      "note": "Edit distance to acceptance on an OpenAPI artifact. Checks OpenAPI cannot state (rings, deontic rules, composite and value-side uniqueness, n-ary uniqueness) are declared not_expressible on the personas (barwise-1079). What remains is the importer ignoring discriminator subtypes (barwise-1080)."
     },
     {
       "id": "verbalize-parity",

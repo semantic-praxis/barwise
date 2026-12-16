@@ -8,11 +8,19 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
-import { toolPath } from "./tool-path.mjs";
+import { spawnBounded, toolPath } from "./tool-path.mjs";
 
 function tempDir(t) {
   const dir = mkdtempSync(join(tmpdir(), "barwise-tool-path-"));
@@ -129,4 +137,28 @@ test("a tool that is nowhere on PATH is a thrown error, not an empty PATH", (t) 
   // No tools would be an empty string, and `${bin}:` ends in an empty PATH
   // entry, which a shell reads as the current directory.
   assert.throws(() => toolPath(t, [], dir), /needs at least one tool/);
+});
+
+test("a wrapper that calls itself fails the test that ran it, and leaves no process behind", (t) => {
+  // The failure tool-path.mjs assumes away (barwise-r2j): a wrapper that runs its tool by
+  // name again. Each level records its pid, so the test can see the whole
+  // chain was stopped, not only the first process.
+  const dir = tempDir(t);
+  const pids = join(dir, "pids");
+  exe(join(dir, "greet"), `echo $$ >> "${pids}"\nsleep 0.02\ngreet`);
+  assert.throws(
+    () => spawnBounded("/bin/sh", ["-c", "greet"], { env: { PATH: `${dir}:/bin:/usr/bin` } }, 500),
+    /sh -c greet did not finish within 500 ms/,
+  );
+  const levels = readFileSync(pids, "utf8").trim().split("\n");
+  assert.ok(levels.length > 1, "the wrapper recursed");
+  // A killed process whose parent died too waits for init to reap it, and an
+  // init that never does (a container's) leaves it a zombie: ended, but still
+  // answering signal 0. So "alive" is any state but Z, read from ps, which
+  // exits non-zero for a pid that is gone.
+  const alive = levels.filter((pid) => {
+    const r = spawnSync("ps", ["-o", "stat=", "-p", pid], { encoding: "utf8" });
+    return r.status === 0 && !r.stdout.trim().startsWith("Z");
+  });
+  assert.deepEqual(alive, [], "every level of the chain was killed");
 });

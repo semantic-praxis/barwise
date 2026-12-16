@@ -105,8 +105,12 @@ const listing = (fact: string, listedIn: readonly string[]) =>
     ? `<orm:InternalConstraints><orm:RingConstraint ref="_RC1" /></orm:InternalConstraints>`
     : "";
 
-/** A Person, parenthood (_F1) and liking (_F2), and one irreflexive ring. */
-function document(joinRule: string, listed: boolean | readonly string[]): string {
+/** A Person, parenthood (_F1) and liking (_F2), and one ring of NORMA type `type`. */
+function document(
+  joinRule: string,
+  listed: boolean | readonly string[],
+  type = "Irreflexive",
+): string {
   const listedIn = listed === true ? ["_F1"] : listed === false ? [] : listed;
   return `<?xml version="1.0" encoding="utf-8"?>
 <ormRoot:ORM2 xmlns:orm="http://schemas.neumont.edu/ORM/2006-04/ORMCore" xmlns:ormRoot="http://schemas.neumont.edu/ORM/2006-04/ORMRoot">
@@ -172,7 +176,7 @@ function document(joinRule: string, listed: boolean | readonly string[]): string
       </orm:Fact>
     </orm:Facts>
     <orm:Constraints>
-      <orm:RingConstraint id="_RC1" Name="RingConstraint1" Type="Irreflexive">
+      <orm:RingConstraint id="_RC1" Name="RingConstraint1" Type="${type}">
         <orm:RoleSequence>
           <orm:Role ref="_R1" />
           <orm:Role ref="_R2" />
@@ -205,6 +209,19 @@ describe("a NORMA ring over a join path", () => {
       it("imports a one-hop path as the plain ring of that fact type", () => {
         const found = rings(importNormaXml(document(PARENT, listed)));
         expect(found).toMatchObject([{ type: "ring", ringType: "irreflexive" }]);
+      });
+
+      it("imports a combined type over a join path as one ring per part (barwise-vc3)", () => {
+        const grand = rings(importNormaXml(document(GRANDPARENT, listed, "AcyclicTransitive")));
+        expect(grand).toMatchObject([
+          { type: "join_ring", ringType: "acyclic" },
+          { type: "join_ring", ringType: "transitive" },
+        ]);
+        const parent = rings(importNormaXml(document(PARENT, listed, "AcyclicTransitive")));
+        expect(parent).toMatchObject([
+          { type: "ring", ringType: "acyclic" },
+          { type: "ring", ringType: "transitive" },
+        ]);
       });
 
       it("imports nothing, rather than a flat ring, for a path it cannot read", () => {

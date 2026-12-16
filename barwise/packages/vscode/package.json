@@ -460,7 +460,7 @@
           "properties": {
             "transcript": {
               "type": "string",
-              "description": "The transcript text content, or a file path to a text/markdown file containing the transcript"
+              "description": "The transcript text content, or a path to a text/markdown file containing the transcript (a relative path is taken against the workspace folder)"
             },
             "modelName": {
               "type": "string",
@@ -510,7 +510,7 @@
           "orm",
           "rename"
         ],
-        "modelDescription": "Rename an object type, a fact type, or a role (name the role with factType plus role or rolePosition). Every id is kept; the element's definition and the reference mode of an entity keyed by a renamed value type follow it. Given a .orm-project.yaml source and a domain, the rename also follows into shadows in other domains and both sides of mapping files. A file source is written back (writtenTo in the result) unless check is true; comments in rewritten files are lost. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
+        "modelDescription": "Rename an object type, a fact type, or a role (name the role with factType plus role or rolePosition). The element takes the id its new name gives, and every id that embeds it follows (a fact type's roles, populations and instances); a minted id, such as a constraint's, is kept. The element's definition and the reference mode of an entity keyed by a renamed value type follow it. Given a .orm-project.yaml source and a domain, the rename also follows into shadows in other domains and both sides of mapping files. A file source is written back (writtenTo in the result) unless check is true; comments in rewritten files are lost. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -644,7 +644,7 @@
             },
             "outputPath": {
               "type": "string",
-              "description": "File path to write the exported text to (returned inline when omitted)"
+              "description": "File path to write the exported text to, recorded in the lineage manifest beside a saved model file (returned inline when omitted)"
             },
             "domain": {
               "type": "string",
@@ -829,7 +829,7 @@
           "orm",
           "impact"
         ],
-        "modelDescription": "Analyze the impact of changing a model element. Given an element ID, returns which exported artifacts depend on that element and would need regeneration. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
+        "modelDescription": "Analyze the impact of changing a model element. Given an element ID, or the name of an object type or fact type, returns which exported artifacts depend on that element and would need regeneration; a reference that names no element is refused. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -839,7 +839,7 @@
             },
             "elementId": {
               "type": "string",
-              "description": "ID of the model element to analyze (entity, fact type, constraint, etc.)"
+              "description": "ID of the model element to analyze (entity, fact type, constraint, etc.), or the name of an object type or fact type"
             }
           },
           "required": [

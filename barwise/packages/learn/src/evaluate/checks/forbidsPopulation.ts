@@ -13,10 +13,12 @@ import {
   isValueConstraint,
   type OrmModel,
   type PopulationConfig,
+  roleIdsOf,
 } from "@barwise/core";
 import { generateCounterexampleInView } from "@barwise/core/counterexample";
 import type { ConstraintKind, NameLicence } from "../../exercise/types.js";
 import type { CheckResult } from "../GymReport.js";
+import { nameInVocabulary } from "../nameResolution.js";
 import {
   correspondingFactTypes,
   entityFoldMappings,
@@ -93,6 +95,49 @@ const CANDIDATE_GUARDS: Record<ConstraintKind, readonly ((c: Constraint) => bool
 };
 
 /**
+ * The wider forms in `CANDIDATE_GUARDS`: constraints that span fact types,
+ * and so can touch a carrier through a role the reference rule says
+ * nothing about.
+ */
+const isSpanning = (c: Constraint): boolean => isDisjunctiveMandatory(c) || isExternalUniqueness(c);
+
+/**
+ * The players a spanning candidate constraint must play to carry the
+ * reference rule: the names of the reference constraint's roles' players.
+ * A candidate's names are read into them the way correspondence reads
+ * them, aliases and the licence included.
+ */
+interface RulePlayers {
+  readonly players: ReadonlySet<string>;
+  readonly licence?: NameLicence;
+}
+
+/**
+ * Does a spanning candidate constraint have a role played by each player
+ * the reference rule constrains (barwise-ra1)?
+ *
+ * Touching a carrier is not enough. A disjunctive mandatory over two
+ * Region roles touches a ternary carrier of "Vendor has VendorNumber" and
+ * rejects the region the mandatory counterexample fills in for its anchor,
+ * though it never requires a vendor to do anything; an external uniqueness
+ * over a ternary's Vendor role and an unrelated Country rejects two
+ * regions in one country, though it never says a vendor's number is
+ * unique. Each passed a check whose rule it does not state. So a disjunctive
+ * mandatory counts only when one of its roles is played by the mandatory
+ * role's player, and an external uniqueness only when it spans the
+ * uniqueness's players.
+ */
+function coversRule(c: Constraint, candidate: OrmModel, rule: RulePlayers): boolean {
+  const played = new Set<string>();
+  for (const id of roleIdsOf(c)) {
+    const role = candidate.findRole(id);
+    const ot = role && candidate.getObjectType(role.playerId);
+    if (ot) played.add(nameInVocabulary(ot, rule.players, rule.licence));
+  }
+  return [...rule.players].every((name) => played.has(name));
+}
+
+/**
  * Every constraint in the candidate that could carry the rule, for one set
  * of populations about to be injected, as the pair a view returns: with
  * the fact type it lives in, or with none for one across fact types.
@@ -121,6 +166,7 @@ function constraintsUnderTest(
   correspondents: readonly FactType[],
   configs: readonly PopulationConfig[],
   kind: ConstraintKind,
+  rule: RulePlayers,
 ): readonly ConstraintInView[] {
   const carriers = new Map<string, FactType>();
   for (const ft of correspondents) carriers.set(ft.id, ft);
@@ -136,7 +182,8 @@ function constraintsUnderTest(
   // wherever a 2.0 file nests it (orm-format-3, Open decision 9).
   const guards = CANDIDATE_GUARDS[kind];
   return candidate.constraintsTouchingAny([...carriers.keys()])
-    .filter(([c]) => guards.some((g) => g(c)));
+    .filter(([c]) => guards.some((g) => g(c)))
+    .filter(([c]) => !isSpanning(c) || coversRule(c, candidate, rule));
 }
 
 /**
@@ -277,8 +324,9 @@ export function forbidsPopulation(
   // fact type, and the rule it breaks is the mandatory one back on the
   // named fact type (barwise-894).
   const correspondents = correspondingFactTypes(refFt, reference, candidate, licence);
+  const rule = rulePlayers(constraint, refFt, reference, licence);
   for (const configs of combinations(options)) {
-    const under = constraintsUnderTest(candidate, correspondents, configs, constraintKind);
+    const under = constraintsUnderTest(candidate, correspondents, configs, constraintKind, rule);
     if (candidateRejects(candidate, configs, under)) {
       return {
         kind: "forbids_population",
@@ -298,6 +346,21 @@ export function forbidsPopulation(
     );
   }
   return fail(`Your model still allows what it should forbid: ${counterexample.text}`, hint);
+}
+
+/** The reference constraint's players, for `coversRule`. */
+function rulePlayers(
+  constraint: InternalConstraint,
+  refFt: FactType,
+  reference: OrmModel,
+  licence?: NameLicence,
+): RulePlayers {
+  const nameOf = (roleId: string): string | undefined => {
+    const role = refFt.roles.find((r) => r.id === roleId);
+    return role && reference.getObjectType(role.playerId)?.name;
+  };
+  const players = new Set(roleIdsOf(constraint).flatMap((id) => nameOf(id) ?? []));
+  return { players, licence };
 }
 
 /**
