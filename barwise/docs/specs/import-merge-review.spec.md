@@ -239,17 +239,19 @@ This can ride with workstream 4 or land alone.
 
 ## Open decisions (for review)
 
-- **The flag's name.** `--yes` (recommended) matches what it does: it
-  answers every prompt with its default, which is yes for additions and
-  modifications and no for removals. `--accept-all` reads as if it
-  applied removals too, which it does not.
-- **Exit code for the no-terminal refusal.** Recommend 2: the command
+The owner decided all four on 2026-12-16, each as recommended.
+
+- **The flag's name.** Decided: `--yes`. It answers every prompt with
+  its default, which is yes for additions and modifications and no for
+  removals. `--accept-all` read as if it applied removals too, which it
+  does not.
+- **Exit code for the no-terminal refusal.** Decided: 2. The command
   line is missing a flag this context needs, and a command line the CLI
-  rejects exits 2. The alternative is 1, the code the transcript import's
-  other refusals use today.
-- **Exit code for `q`.** Recommend 0 with "Nothing written." The user
+  rejects exits 2. The alternative was 1, the code the transcript
+  import's other refusals use today.
+- **Exit code for `q`.** Decided: 0, with "Nothing written." The user
   chose it; it is not an error. Ctrl-C keeps the shell's 130.
-- **A way to apply removals without prompting.** Recommend none. A script
+- **A way to apply removals without prompting.** Decided: none. A script
   that wants an exact replacement deletes the file and imports again;
   that keeps the one destructive path visible.
 
