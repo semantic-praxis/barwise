@@ -202,6 +202,7 @@ export {
   type MigrationResult,
   OrmYamlSerializer,
   readDocument20,
+  SerializationError,
   writeDocument,
   writeDocument40,
 } from "./serialization/OrmYamlSerializer.js";
