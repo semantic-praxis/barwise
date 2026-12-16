@@ -79,9 +79,16 @@ name: Copilot review
 # barwise/scripts/tests/gates-review.test.mjs against a stubbed `gh`, one case per
 # branch, so an edit here is tested as written.
 
+# The pull_request_target trigger is commented out while the job is paused
+# (2026-12-16, owner-directed). Since GitHub began blocking that trigger by
+# default in public repositories in December 2026, every pull request push
+# started this workflow and failed it at startup, and each failure emailed
+# the owner. Resuming means restoring these two lines, allowing
+# pull_request_target in the repository's Actions settings, and restoring
+# the request job's condition (see the PAUSED note on the job).
 on:
-  pull_request_target:
-    types: [opened, reopened, ready_for_review, synchronize]
+  # pull_request_target:
+  #   types: [opened, reopened, ready_for_review, synchronize]
   workflow_dispatch:
     inputs:
       pr:
@@ -105,7 +112,8 @@ jobs:
     # PAUSED 2026-10-19 by the owner: the Copilot review quota is exhausted
     # until November, and every pull request push drew a red `request`
     # check. Only a manual workflow_dispatch runs the job now. To resume,
-    # restore the commented condition below and delete the line after it.
+    # restore the commented condition below and delete the line after it,
+    # and restore the commented trigger in `on:` (see the note there).
     # Once resumed, drafts are skipped without a runner; ready_for_review
     # brings them back.
     # if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
