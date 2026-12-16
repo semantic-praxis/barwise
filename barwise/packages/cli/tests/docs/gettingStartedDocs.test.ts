@@ -34,6 +34,7 @@ const DOCS = [
   "barwise/docs/getting-started/mcp.md",
   "barwise/docs/CLI.md",
   "barwise/docs/MCP.md",
+  "barwise/docs/IMPORT_EXPORT.md",
   "barwise/docs/ORM_PROJECT_GUIDE.md",
   "barwise/examples/README.md",
 ];

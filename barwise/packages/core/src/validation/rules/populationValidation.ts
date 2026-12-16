@@ -18,7 +18,7 @@ import {
   checkExclusiveOrViolations,
   checkSubsetViolations,
 } from "./population/spanning.js";
-import { checkIncompleteInstances } from "./population/structural.js";
+import { checkIncompleteInstances, checkUnknownRoleKeys } from "./population/structural.js";
 import {
   checkExternalUniquenessViolations,
   checkUniquenessViolations,
@@ -139,6 +139,7 @@ export function populationValidationRules(model: OrmModel, graph: ModelGraph): D
   const universe = buildObjectUniverse(model);
 
   diagnostics.push(...checkIncompleteInstances(model, graph));
+  diagnostics.push(...checkUnknownRoleKeys(model, graph));
   diagnostics.push(...checkUniquenessViolations(model));
   diagnostics.push(...checkValueConstraintViolations(model));
   diagnostics.push(...checkValueTypeDomainViolations(model));
