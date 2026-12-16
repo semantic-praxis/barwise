@@ -115,6 +115,12 @@
       "caught_by": "execution",
       "note": "The compound condition surfaced from enumerating the if: forms in ci.yml before writing the parser; the cwd-scoped ls-files --others defect was caught by the end-to-end ci:local --list test failing (34 run where 12 were expected). Both were found by running something."
     },
+    "cli-usage-exit-code::6a71a47dcdf8": {
+      "spec": "cli-usage-exit-code.spec.md",
+      "excerpt": "- implemented as planned, in one pull request. run with the override in place and the tests unchanged, the cli suite failed eight tests, all named in the invent",
+      "caught_by": "not-a-correction",
+      "note": "Confirms the plan: the eight tests the override broke were the ones the Inventory named. Nothing in the draft was wrong."
+    },
     "closed-sets-as-unions::640fb4210c1b": {
       "spec": "closed-sets-as-unions.spec.md",
       "excerpt": "making the drift testable needed one refactor the workstream did not anticipate: classifychange returned the literal \"caution\" both for a deliberate caution and",
