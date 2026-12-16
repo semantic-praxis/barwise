@@ -14,6 +14,7 @@ import {
   claimsExport,
   exportModels,
   exportsForModel,
+  recordExport,
 } from "../../src/lineage/attribution.js";
 import { analyzeImpact } from "../../src/lineage/impact.js";
 import { hashModel, updateManifest } from "../../src/lineage/manifest.js";
@@ -250,6 +251,37 @@ describe("impact over a shared manifest", () => {
       "billing.orm.yaml",
       undefined,
     ]);
+  });
+});
+
+describe("recording an export, as every surface does (barwise-ace)", () => {
+  const scope = shared("sales.orm.yaml");
+  const entry = exp("orders.sql", ["ord"]);
+
+  it("starts a manifest when there is none, claiming and taking nothing", () => {
+    const recorded = recordExport(undefined, entry, scope, sales());
+    expect(recorded.manifest.exports).toEqual([{ ...entry, sourceModel: "sales.orm.yaml" }]);
+    expect(recorded.claimed).toEqual([]);
+    expect(recorded.taken).toBeUndefined();
+  });
+
+  it("claims an older export it owns, but not the one it replaces", () => {
+    const m = manifest([exp("orders.sql", ["ord"]), exp("customers.sql", ["cust"])]);
+    const recorded = recordExport(m, entry, scope, sales());
+    expect(recorded.claimed.map((e) => e.artifact)).toEqual(["customers.sql"]);
+    expect(recorded.manifest.exports.map((e) => [e.artifact, e.sourceModel])).toEqual([
+      ["orders.sql", "sales.orm.yaml"],
+      ["customers.sql", "sales.orm.yaml"],
+    ]);
+  });
+
+  it("takes another model's export at the same path, and only another model's", () => {
+    const theirs = manifest([exp("orders.sql", ["inv"], { sourceModel: "billing.orm.yaml" })]);
+    expect(recordExport(theirs, entry, scope, sales()).taken?.sourceModel).toBe("billing.orm.yaml");
+    const ours = manifest([exp("orders.sql", ["ord"], { sourceModel: "sales.orm.yaml" })]);
+    expect(recordExport(ours, entry, scope, sales()).taken).toBeUndefined();
+    const nobodys = manifest([exp("orders.sql", ["inv"])]);
+    expect(recordExport(nobodys, entry, scope, sales()).taken).toBeUndefined();
   });
 });
 
