@@ -1018,5 +1018,82 @@ describe("Phase 2 constraint verbalization", () => {
       expect(exclusion.text).toContain("For each object");
       expect(exclusion.text).toContain("share no [tuple]");
     });
+
+    describe("a path that reaches one object type at two nodes (barwise-yz8)", () => {
+      function buildKnowsDrives(): { model: OrmModel; ft: FactType; } {
+        const model = new OrmModel({ name: "Test" });
+        const person = model.addObjectType({
+          id: "ot-person",
+          name: "Person",
+          kind: "entity",
+          referenceMode: "person_id",
+        });
+        const car = model.addObjectType({ name: "Car", kind: "entity", referenceMode: "vin" });
+        const ft = model.addFactType({
+          name: "Person knows Person",
+          roles: [
+            { name: "knows", playerId: person.id, id: "k0" },
+            { name: "is known by", playerId: person.id, id: "k1" },
+          ],
+          readings: ["{0} knows {1}"],
+        });
+        model.addFactType({
+          name: "Person drives Car",
+          roles: [
+            { name: "drives", playerId: person.id, id: "d0" },
+            { name: "is driven by", playerId: car.id, id: "d1" },
+          ],
+          readings: ["{0} drives {1}"],
+        });
+        return { model, ft };
+      }
+      const hop = (entry: string, exit: string) => ({
+        path: { root: "ot-person", steps: [{ entry, exit }] },
+        projection: [0, 1],
+      });
+
+      it("says which way a hop over a ring fact type runs, so a converse is not a tautology", () => {
+        const { model, ft } = buildKnowsDrives();
+        const v = verbalizer.verbalize(
+          { type: "join_subset", subset: hop("k0", "k1"), superset: hop("k1", "k0") },
+          ft,
+          model,
+        );
+        expect(v.text).toBe(
+          'For each Person, the [Person1, Person2] from "Person1 knows Person2" is among '
+            + 'those from "Person2 knows Person1".',
+        );
+      });
+
+      it("numbers the nodes of a longer path that returns to its root's type", () => {
+        const { model, ft } = buildKnowsDrives();
+        const sharesACar = {
+          path: {
+            root: "ot-person",
+            steps: [{ entry: "d0", exit: "d1" }, { entry: "d1", exit: "d0" }],
+          },
+          projection: [0, 2],
+        };
+        const v = verbalizer.verbalize(
+          { type: "join_exclusion", operands: [sharesACar, hop("k0", "k1")] },
+          ft,
+          model,
+        );
+        expect(v.text).toBe(
+          'For each Person, "Person1 drives Car; then Person2 drives Car" and '
+            + '"Person1 knows Person2" share no [Person1, Person2].',
+        );
+      });
+
+      it("leaves the join ring sentence's chain unnumbered, since it numbers the ends itself", () => {
+        const { model, ft } = buildKnowsDrives();
+        const v = verbalizer.verbalize(
+          { type: "join_ring", operand: hop("k0", "k1"), ringType: "irreflexive" },
+          ft,
+          model,
+        );
+        expect(v.text).toBe('No Person is related to that same Person by "Person knows Person".');
+      });
+    });
   });
 });
