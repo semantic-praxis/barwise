@@ -103,14 +103,19 @@ const LOCAL_STRAY_BASELINE = {
   // an external uniqueness counterexample minted from a domain naming one
   // value, which then satisfied its own constraint -- and those
   // generators now emit none there, which removes their strays too.
-  occurrences: 110,
+  // 75 from 110 when a value type that admits no value became a model
+  // error, `constraint/value-type-admits-nothing` (barwise-1017). Its
+  // strays are the model's, reported once by that rule, so
+  // `modelExplainedRuleIds` stops counting them; the sample is unchanged,
+  // and all 35 were the two value-type rules.
+  occurrences: 75,
   reasons: {
-    // barwise-1017: the MODEL is contradictory at that role. A value
-    // type declaring `integer` and enumerating {v3, v1, v2} admits
-    // nothing, so no minted value avoids these two. Nothing reports the
-    // contradiction itself, which is the missing validation rule.
-    "population/value-type-data-type-violation": "contradictory value type",
-    "population/value-type-domain-violation": "contradictory value type",
+    // barwise-cfv: the minter offers no value the player's data type and
+    // domain BOTH admit, where one exists -- a boolean over a range
+    // holding 1 gets an enumerated "v1". What is left once contradictory
+    // value types are excluded (barwise-1017).
+    "population/value-type-data-type-violation": "no candidate clears both layers",
+    "population/value-type-domain-violation": "no candidate clears both layers",
     // barwise-1014: `arbOrmModel` builds join exclusions whose two
     // operands are the same path with the same projection, which any
     // populated tuple violates.
