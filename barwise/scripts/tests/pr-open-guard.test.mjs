@@ -24,11 +24,12 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { envWithoutRepoLocation, envWithoutUserGitConfig } from "../lib/git-env.mjs";
 import { CHECKLIST as CHECKLIST_REL } from "../lib/review-record.mjs";
@@ -47,6 +48,10 @@ const OTHER = join(T, "other");
 const CHECKLIST = join(WORK, CHECKLIST_REL);
 const ENV = { ...envWithoutRepoLocation(envWithoutUserGitConfig()), TMPDIR: TMP };
 const BASE = join(TMP, `barwise-exit-${process.getuid?.() ?? "user"}`);
+// The bare repository, both clones and the record go with the run. No test
+// here can see its own file's cleanup; a run leaves no pr-open-guard-*
+// directory in the system tmpdir, checked by hand (barwise-0w8).
+after(() => rmSync(T, { recursive: true, force: true }));
 
 function git(cwd, ...args) {
   return execFileSync("git", args, { cwd, encoding: "utf8", env: ENV }).trim();
@@ -435,6 +440,10 @@ test("a call that opens nothing passes whatever the session state is", () => {
       bash(undefined, "gh api -XGET repos/o/r/pulls -f state=open"),
       bash(undefined, "gh api 'repos/o/r/pulls?state=open&per_page=5'"),
       bash(undefined, "gh api --method=get repos/o/r/pulls --field=state=open"),
+      // HEAD writes nothing, and another flag's value is not a field (barwise-0w8).
+      bash(undefined, "gh api -X HEAD repos/o/r/pulls"),
+      bash(undefined, "gh api repos/o/r/pulls --jq '-f'"),
+      bash(undefined, "gh pr create --repo o/r -dh"),
       bash(undefined, "gh pr create --fill --help"),
       bash(undefined, "gh pr create --repo o/r --head feat --label x -h"),
       bash(undefined, "gh api graphql -f query='{ viewer { login } }'"),
@@ -495,7 +504,24 @@ test(`a body that only shows the key is not an override ${TAG}`, () => {
     // Said when the key starts a line that does not count, and only then.
     const atLineStart = /^Opened-without-review:/m.test(body);
     assert.equal(/inside a code block or an HTML comment/.test(r.stderr), atLineStart, body);
+    // And when it follows leading whitespace, which is said too (barwise-0w8).
+    const indented = /^[ \t]+Opened-without-review:/m.test(body);
+    assert.equal(/comes after leading whitespace/.test(r.stderr), indented, body);
   }
+  // Said on a refusal that comes before the last one, too.
+  refused(mcp(session(), { owner: "x", body: "```\nOpened-without-review: go\n```" }), [
+    /names the repository `x\/r`/,
+    /inside a code block or an HTML comment/,
+  ]);
+  // A line that starts with an inline span of three backticks opens no fence:
+  // a backtick fence's info string holds no backtick.
+  const inline = session();
+  allowed(mcp(inline, { body: "```x``` is a span.\nOpened-without-review: go\n" }));
+  assert.equal(recorded(inline)[0].text, "go");
+  // A bare CR ends a line, as it does where GitHub renders the body.
+  const cr = session();
+  allowed(mcp(cr, { body: "Why.\rOpened-without-review: go\r" }));
+  assert.equal(recorded(cr)[0].text, "go");
   // A comment opener in an inline code span is text, not a comment.
   const spans = session();
   allowed(
@@ -570,6 +596,8 @@ test(`a gh pr create that is almost the literal form is refused with the reason 
       /`--dry-run` is not part of the literal form/,
     ],
     ["gh pr create --repo o/r --head feat extra", /`extra` is not part of the literal form/],
+    // gh reads -dt --help as a draft titled --help, not a call for help.
+    ["gh pr create --repo o/r --head feat -dt --help", /`-dt` is not part of the literal form/],
     ["gh pr create --repo o/r --head feat --title", /--title has no value/],
     ["gh pr create --repo o/r --head feat --body-file body.md", /must be an absolute path/],
     ["gh pr create --repo o/r --head feat --body-file -", /must be an absolute path/],
@@ -597,6 +625,7 @@ test(`every other gh opening the shared parser sees is refused, reviewed or not 
       `sh -c "${LITERAL("feat", "")}"`,
       `echo $(${LITERAL("feat", "")})`,
       'gh pr create --repo o/r --head feat --title "T" --body "B"',
+      "gh pr create --repo o/r --head feat -dt --help | cat",
       'gh pr create --repo o/r --head "$BRANCH"',
       "gh pr create --repo o/r --head feat --body \"$(cat <<'EOF'\nbody\nEOF\n)\"",
       "gh -R o/r pr create --head feat",

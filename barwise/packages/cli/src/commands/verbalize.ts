@@ -12,13 +12,12 @@ import {
   counterexamplesTouching,
   generateCounterexamples,
 } from "@barwise/core/counterexample";
-import { Verbalizer } from "@barwise/core/verbalization";
+import { layoutVerbalizations, Verbalizer } from "@barwise/core/verbalization";
 import type { Command } from "commander";
 import { resolveDomainModels } from "../workspace/domainModels.js";
 import {
   counterexampleRow,
   formatCounterexamples,
-  formatVerbalizations,
   formatVerbalizationsJson,
   verbalizationRow,
 } from "../workspace/format.js";
@@ -122,7 +121,7 @@ function verbalizeWhole(verbalizer: Verbalizer, model: OrmModel, opts: Verbalize
 
 function textBody(verbalizer: Verbalizer, model: OrmModel, opts: VerbalizeOptions): string {
   const { verbalizations, counterexamples } = compute(verbalizer, model, opts);
-  let out = formatVerbalizations(verbalizations);
+  let out = layoutVerbalizations(verbalizations);
   if (counterexamples.length > 0) {
     out += "\n\n" + formatCounterexamples(counterexamples);
   }

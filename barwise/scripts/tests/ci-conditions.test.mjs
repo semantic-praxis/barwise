@@ -21,7 +21,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -38,8 +38,14 @@ test("classify: an empty change is not docs-only, as the shell's [ -n ] guard ha
 });
 
 test("classify: Markdown and .beads/ only is docs-only; one source file is not", () => {
-  assert.equal(classify(["README.md", ".beads/issues.jsonl"]).docsOnly, true);
-  assert.equal(classify(["README.md", "barwise/packages/core/src/x.ts"]).docsOnly, false);
+  assert.equal(
+    classify(["barwise/docs/NORMA_VS_ORM_YAML.md", ".beads/issues.jsonl"]).docsOnly,
+    true,
+  );
+  assert.equal(
+    classify(["barwise/docs/NORMA_VS_ORM_YAML.md", "barwise/packages/core/src/x.ts"]).docsOnly,
+    false,
+  );
   // A .md suffix is required, not a .md substring.
   assert.equal(classify(["notes.md.bak"]).docsOnly, false);
 });
@@ -50,6 +56,61 @@ test("classify: an ADR is Markdown but not docs-only, so check:adr-tests runs wh
   assert.equal(classify(["barwise/docs/specs/x.spec.md"]).docsOnly, true);
   // The index of ADRs is not one, as isAdr has it.
   assert.equal(classify(["barwise/docs/adr/README.md"]).docsOnly, true);
+});
+
+test("classify: Markdown a test reads is not docs-only, so the test runs (barwise-esc)", () => {
+  // Every tracked Markdown path a package test quotes, from the repo root or
+  // from barwise/: the docs tests resolve their guides that way. A quoted
+  // name that is no tracked file (a temp file, a fixture name) is not one.
+  const root = resolve(SCRIPTS, "..", "..");
+  const git = (...args) =>
+    execFileSync("git", ["ls-files", "-z", ...args], { cwd: root, encoding: "utf8" })
+      .split("\0").filter(Boolean);
+  const tracked = new Set(git("*.md"));
+  const read = new Set();
+  for (const file of git("barwise/packages/*/tests/**").filter((f) => /\.[mc]?[jt]sx?$/.test(f))) {
+    for (
+      const [, path] of readFileSync(join(root, file), "utf8").matchAll(/["']([^"'\s$]+\.md)["']/g)
+    ) {
+      for (const candidate of [path, `barwise/${path}`]) {
+        if (tracked.has(candidate)) read.add(candidate);
+      }
+    }
+  }
+  // The scan itself is checked: the docs tests' guides must be among what it found.
+  for (
+    const p of [
+      "README.md",
+      "GETTING_STARTED.md",
+      "barwise/docs/CLI.md",
+      "barwise/docs/tutorial/order-fulfillment.md",
+    ]
+  ) {
+    assert.ok(read.has(p), `the scan did not find ${p}`);
+  }
+  for (const p of read) assert.equal(classify([p]).docsOnly, false, p);
+  // Markdown read by directory, or by a path built at run time, which the
+  // scan cannot see: the promptlab evals and llm fixtures, and what the
+  // script tests copy into their fixture repositories.
+  for (
+    const p of [
+      "barwise/packages/promptlab/evals/clinic-appointments.transcript.md",
+      "barwise/packages/llm/tests/fixtures/transcripts/order-management.md",
+      "CLAUDE.md",
+      "REVIEW.md",
+      "barwise/docs/ARCHITECTURE.md",
+      "barwise/packages/core/CLAUDE.md",
+      "barwise/packages/vscode/CLAUDE.md",
+    ]
+  ) {
+    assert.ok(tracked.has(p), `${p} is not a tracked file`);
+    assert.equal(classify([p]).docsOnly, false, p);
+  }
+  // Prose no test reads stays docs-only.
+  for (const p of ["barwise/docs/NORMA_VS_ORM_YAML.md", "barwise/optimizer/CLAUDE.md"]) {
+    assert.ok(tracked.has(p), `${p} is not a tracked file`);
+    assert.equal(classify([p]).docsOnly, true, p);
+  }
 });
 
 test("classify: the vendored Ossie schema README is not docs-only, so the pin test runs", () => {
@@ -142,14 +203,30 @@ test("ciSteps reads an if: written before its run: and one written after", () =>
         "      - run: npm run after",
         "        if: steps.changes.outputs.docs_only != 'true'",
         "      - run: npm run plain",
+        "      - run: npm run tolerated",
+        "        continue-on-error: true",
+        "      - run: npm run maybe",
+        "        continue-on-error: ${{ matrix.experimental }}",
         "      - run: npm ci",
         "",
       ].join("\n"),
     );
     assert.deepEqual(ciSteps(wf), [
-      { args: "run before", condition: "steps.changes.outputs.optimizer == 'true'" },
-      { args: "run after", condition: "steps.changes.outputs.docs_only != 'true'" },
-      { args: "run plain", condition: "" },
+      {
+        args: "run before",
+        condition: "steps.changes.outputs.optimizer == 'true'",
+        continueOnError: false,
+      },
+      {
+        args: "run after",
+        condition: "steps.changes.outputs.docs_only != 'true'",
+        continueOnError: false,
+      },
+      { args: "run plain", condition: "", continueOnError: false },
+      // Tolerated by CI, so advisory to ci:local (barwise-4vj). An
+      // expression may fail CI, so it stays a gate.
+      { args: "run tolerated", condition: "", continueOnError: true },
+      { args: "run maybe", condition: "", continueOnError: false },
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -320,9 +397,15 @@ test("ciStepOccurrences and ciSteps read the real ci.yml the same way", () => {
   for (const s of ciStepOccurrences(WORKFLOW)) {
     const npm = /^npm (.+)$/.exec(s.run ?? "");
     if (!npm || npm[1] === "ci" || derived.some((d) => d.args === npm[1])) continue;
-    derived.push({ args: npm[1], condition: s.condition });
+    derived.push({
+      args: npm[1],
+      condition: s.condition,
+      continueOnError: s.continueOnError === true,
+    });
   }
   assert.deepEqual(derived, ciSteps(WORKFLOW));
+  // The real workflow has tolerated steps, so the agreement is not vacuous.
+  assert.ok(derived.some((d) => d.continueOnError), "ci.yml has no continue-on-error step");
 });
 
 test("every condition on a gate in the real ci.yml is one shouldRun understands", () => {
@@ -479,6 +562,74 @@ test("ci:local names the gates it skipped even when a gate it ran failed", () =>
     assert.match(r.stderr, /1 of 1 gates failed/);
     assert.match(r.stderr, /1 skipped for this change/);
     assert.match(r.stderr, /npm run heavy/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("ci:local reports a step CI tolerates without failing on it (barwise-4vj)", () => {
+  // ci.yml runs filesize and dup with continue-on-error: true. ci:local ran
+  // every step as a gate, so a jscpd duplicate CI passed blocked a push.
+  const dir = mkdtempSync(join(tmpdir(), "barwise-cilocal-advisory-"));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+  try {
+    mkdirSync(join(dir, "barwise", "scripts", "lib"), { recursive: true });
+    mkdirSync(join(dir, ".github", "workflows"), { recursive: true });
+    for (
+      const f of ["ci-local.mjs", ...ciLocalLibs(SCRIPTS).map((f) => `lib/${f}`)]
+    ) {
+      cpSync(join(SCRIPTS, f), join(dir, "barwise", "scripts", f));
+    }
+    const workflow = (failing) =>
+      writeFileSync(
+        join(dir, ".github", "workflows", "ci.yml"),
+        [
+          "jobs:",
+          "  ci:",
+          "    steps:",
+          "      - run: npm run soft",
+          "        continue-on-error: true",
+          `      - run: npm run ${failing ? "boom" : "fine"}`,
+          "",
+        ].join("\n"),
+      );
+    workflow(false);
+    writeFileSync(
+      join(dir, "barwise", "package.json"),
+      JSON.stringify({
+        name: "fake",
+        private: true,
+        scripts: {
+          soft: 'node -e "process.exitCode = 1"',
+          boom: 'node -e "process.exitCode = 1"',
+          fine: 'node -e ""',
+        },
+      }),
+    );
+    git("init", "-q", "-b", "main");
+    git("-c", "user.email=t@t", "-c", "user.name=t", "add", "-A");
+    git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base");
+    const run = (...args) =>
+      spawnSync(process.execPath, [join(dir, "barwise", "scripts", "ci-local.mjs"), ...args], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+
+    const listed = run("--list");
+    assert.match(listed.stdout, /npm run soft {3}\(advisory: CI continues on failure\)/);
+
+    const r = run();
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /run soft\s+ADVISORY/);
+    assert.match(r.stdout, /All 1 blocking gates passed\./);
+    assert.match(r.stdout, /1 advisory step\(s\) failed[^\n]*\n {2}npm run soft {3}log: /);
+
+    // A blocking failure still fails, and names the advisory one too.
+    workflow(true);
+    const red = run();
+    assert.equal(red.status, 1, `${red.stdout}${red.stderr}`);
+    assert.match(red.stderr, /1 of 2 gates failed/);
+    assert.match(red.stderr, /1 advisory step\(s\) failed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
