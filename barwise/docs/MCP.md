@@ -345,7 +345,8 @@ Deprecated in favour of `export_model`; with `format: "ddl"` it returns
 what `export_model` returns for `format: "ddl"` with no annotations and no
 examples: the DDL, bounded to a file with a preview when it is large, and
 a second content block naming each constraint DDL could not express, when
-there is one (`docs/specs/schema-ddl-routing.spec.md`).
+there is one (`docs/specs/schema-ddl-routing.spec.md`). `format: "json"`
+has no replacement yet.
 
 **Returns** with `format: "ddl"`:
 
@@ -570,7 +571,10 @@ A base already in the current format carries neither field.
 ### rename_element
 
 Rename an object type, a fact type or a role, in a model or across a
-project. Every id is kept. The element's definition, when the term is its
+project. The element takes the id its new name gives, and every id that
+embeds it follows (a fact type's roles, populations and instances, and,
+through a project, each shadow's id in the other domains); a minted id,
+such as a constraint's, is kept. The element's definition, when the term is its
 alone, and the reference mode of each entity keyed by a renamed value type
 follow the rename; free text is left as written. Given a project, the
 rename also follows an owned object type into its shadows in other domains,

@@ -65,7 +65,7 @@ checks:
       case, CASENBR is ambiguous across offices and the statewide
       extracts double count.
   - kind: requires_verbalization
-    sentence: "The combination of CaseNumber and Office is unique across fact types."
+    sentence: "For each CaseNumber and Office, at most one Case has that CaseNumber and is served by that Office."
     hint: "OFFCD plus CASENBR: the case number is reused across offices."
     diagnosis: >-
       If the model says the case number alone is unique it has believed
