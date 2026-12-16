@@ -77,7 +77,7 @@ export const COMMAND_INSTRUCTIONS: Record<string, string> = {
   lineage:
     "The user wants to check whether exported artifacts are up to date. Use the barwise_lineage_status tool with the model source.",
   impact:
-    "The user wants to analyze the impact of changing a model element. Use the barwise_impact_analysis tool with the source and element ID.",
+    "The user wants to analyze the impact of changing a model element. Use the barwise_impact_analysis tool with the source and the element's ID or name.",
 };
 
 // ---------------------------------------------------------------------------

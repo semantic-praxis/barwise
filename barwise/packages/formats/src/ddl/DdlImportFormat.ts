@@ -54,6 +54,7 @@ import {
 } from "./barwiseAnnotation.js";
 import { bareName, headNoun, sameUpToNumber } from "./nameMatching.js";
 import {
+  alterTableStatements,
   blankComments,
   findCreateTables,
   IDENT,
@@ -546,9 +547,10 @@ export class DdlImportFormat implements ImportFormat {
       // columns out: one over a single-column key, which step 2 made the
       // typed key (barwise-1078), and a declared subtype link, which is the
       // subtype fact. A foreign key naming a column the table does not
-      // declare (in another case, say) is not one either: the per-column
-      // reading never matched it, and building it would read a column that
-      // is not there.
+      // declare is not one either: the per-column reading never matched it,
+      // and building it would read a column that is not there. One that
+      // names a declared column in another case does name it, and arrives
+      // here in the column's own spelling (barwise-sl4).
       const columnNamed = (c: string) => table.columns.find((tc) => tc.name === c);
       const references = table.foreignKeys.filter((fk) =>
         !fk.columns.some((c) => taken?.has(c))
@@ -585,6 +587,7 @@ export class DdlImportFormat implements ImportFormat {
               model,
               entityType,
               entityMap.get(tableKey(fk.referencedTable))!,
+              fk,
               fk.columns.map((c) => readColumn(columnNamed(c)!)),
               table,
               annotations,
@@ -817,7 +820,34 @@ export class DdlImportFormat implements ImportFormat {
         `CREATE TABLE ${name} has no column list (a PARTITION OF, LIKE or AS SELECT table); not imported.`,
       );
     }
+    // A foreign key added once both tables exist: how barwise writes a
+    // reference in a cycle (barwise-cwg), and how many tools write every one.
+    // A statement is read whole or not at all: one whose actions are not
+    // all added foreign keys (`ADD COLUMN`, a second kind of change) stays
+    // in the "not imported" count below, rather than being counted as read
+    // with part of it dropped.
+    let read = 0;
+    for (const { table, actions } of alterTableStatements(input)) {
+      const clauses = this.splitTableParts(actions).map((a) => a.trim());
+      const fks = clauses.map((a) => ADD_FOREIGN_KEY.exec(a)?.[1]);
+      if (fks.some((fk) => fk === undefined)) continue;
+      read++;
+      const name = lastPart(table);
+      const i = tables.findIndex((t) => tableKey(t.name) === tableKey(name));
+      if (i === -1) {
+        warnings.push(
+          `ALTER TABLE ${name} adds a foreign key to a table the file does not create; not imported.`,
+        );
+        continue;
+      }
+      const t = tables[i]!;
+      const parsed = fks.map((fk) => this.parseForeignKey(fk!)!);
+      tables[i] = { ...t, foreignKeys: [...t.foreignKeys, ...parsed] };
+    }
     const others = otherStatements(input);
+    const alters = (others.get("ALTER TABLE") ?? 0) - read;
+    if (alters > 0) others.set("ALTER TABLE", alters);
+    else others.delete("ALTER TABLE");
     if (others.size > 0) {
       const list = [...others].map(([kind, n]) => `${kind} (${n})`).join(", ");
       warnings.push(`Statements not imported: ${list}.`);
@@ -913,12 +943,43 @@ export class DdlImportFormat implements ImportFormat {
       }
     }
 
+    // Unquoted SQL names are case-insensitive, so a table constraint can
+    // spell a column in another case than its definition: `site_id INT,
+    // FOREIGN KEY (SITE_ID) ...`. Every later step matched constraint
+    // columns to definitions exactly, and dropped the foreign key, the
+    // PRIMARY KEY or the UNIQUE without a word (barwise-sl4). Each
+    // constraint column takes its definition's spelling here, once, so
+    // those steps stay exact. A name that several columns match without
+    // case (two quoted columns that differ only in case) is left as
+    // written, with a warning: which column it means depends on whether it
+    // was quoted and on the dialect, and the parser keeps neither
+    // (sql-identifier-case.spec.md, workstream 2).
+    const ambiguous = new Set<string>();
+    const spell = (name: string): string => {
+      const hits = columns.filter((c) => c.name.toLowerCase() === name.toLowerCase());
+      if (hits.length === 1) return hits[0]!.name;
+      if (hits.length > 1 && !ambiguous.has(name)) {
+        ambiguous.add(name);
+        const exact = hits.some((c) => c.name === name);
+        warnings.push(
+          `Table "${tableName}": "${name}" names columns ${
+            hits.map((c) => `"${c.name}"`).join(" and ")
+          }, which differ only in case; ${
+            exact
+              ? `it is read as "${name}", its exact spelling, though the database may read another.`
+              : "it matches none of them exactly, so it is read as no column of the table."
+          }`,
+        );
+      }
+      return name;
+    };
+
     return {
       name: tableName,
       columns: checked,
-      primaryKey,
-      uniqueConstraints,
-      foreignKeys,
+      primaryKey: primaryKey.map(spell),
+      uniqueConstraints: uniqueConstraints.map((u) => u.map(spell)),
+      foreignKeys: foreignKeys.map((f) => ({ ...f, columns: f.columns.map(spell) })),
     };
   }
 
@@ -1297,6 +1358,7 @@ export class DdlImportFormat implements ImportFormat {
     model: OrmModel,
     entityType: { readonly id: string; readonly name: string; },
     referencedEntityId: string,
+    fk: ParsedForeignKey,
     fkColumns: readonly ParsedColumn[],
     table: ParsedTable,
     annotations: ReadAnnotations,
@@ -1345,23 +1407,23 @@ export class DdlImportFormat implements ImportFormat {
       return { factType: added.factType, farRoleId: added.otherRoleId, ...roleColumns };
     }
 
-    // Infer a reading pattern from the column name
-    const verb = this.inferVerbFromColumnName(column.name, referencedEntity.name);
-
-    const factTypeName = `${entityType.name} ${verb} ${referencedEntity.name}`;
-
+    const wording = referenceWording(fk, column.name);
     try {
-      // The referenced entity's role first, so the row's is role 1.
+      // The row's role first, so the name, the first reading and the role
+      // order all say the row references the target (barwise-ozl).
       const added = addBinary(
         model,
         {
-          name: factTypeName,
+          name: wording.forward.replace("{0}", entityType.name).replace(
+            "{1}",
+            referencedEntity.name,
+          ),
           roles: [
-            { name: verb, playerId: referencedEntity.id },
-            { name: `is ${verb} by`, playerId: entityType.id },
+            { name: wording.rowRole, playerId: entityType.id },
+            { name: wording.farRole, playerId: referencedEntity.id },
           ],
-          readings: [`{0} ${verb} {1}`],
-          rowRole: 1,
+          readings: [wording.forward, wording.inverse],
+          rowRole: 0,
         },
         referenceConstraints,
       );
@@ -1687,33 +1749,6 @@ export class DdlImportFormat implements ImportFormat {
     );
     return undefined;
   }
-
-  /**
-   * Infer a verb phrase from a foreign key column name.
-   */
-  private inferVerbFromColumnName(
-    columnName: string,
-    referencedEntityName: string,
-  ): string {
-    // Remove common suffixes like "_id"
-    const base = columnName.replace(/_id$/i, "").replace(/_fk$/i, "");
-
-    // Try to extract a verb if the pattern is verb_entity
-    // e.g., "assigned_doctor_id" -> "assigned to"
-    const match = /^(\w+)_/.exec(base);
-    if (match) {
-      const verb = match[1]!;
-      // Common verb patterns
-      if (/^(assigned|created|updated|owned|managed)$/i.test(verb)) {
-        return `${verb} to`;
-      }
-    }
-
-    // Default: use the base as a relationship name
-    return base === referencedEntityName.toLowerCase()
-      ? "references"
-      : toCamelCase(base);
-  }
 }
 
 /**
@@ -1749,6 +1784,17 @@ const COLUMN_NAME = new RegExp(`^(${IDENT})\\s+`);
 const COLUMN_LIST = `((?:"[^"]*"|[^)"])*)`;
 const FOREIGN_KEY = new RegExp(
   `FOREIGN\\s+KEY\\s*\\(${COLUMN_LIST}\\)\\s*REFERENCES\\s+(${QUALIFIED})\\s*\\(${COLUMN_LIST}\\)`,
+  "i",
+);
+
+/**
+ * One action of an `ALTER TABLE`: `ADD [CONSTRAINT name] FOREIGN KEY (...)
+ * REFERENCES r (...)`, then any trailing words (`NOT ENFORCED`,
+ * `ON DELETE CASCADE`, `DEFERRABLE`), capturing the clause
+ * `parseForeignKey` reads.
+ */
+const ADD_FOREIGN_KEY = new RegExp(
+  `^ADD\\s+(?:CONSTRAINT\\s+${IDENT}\\s+)?(${FOREIGN_KEY.source})(?:\\s+\\w+)*$`,
   "i",
 );
 
@@ -2201,19 +2247,78 @@ function toPascalCase(str: string): string {
 }
 
 /**
- * Convert snake_case to camelCase.
+ * How an unannotated foreign key reads, the row's role first
+ * (barwise-ozl). Before, the column's name became the verb and the
+ * referenced entity's role came first, so `sales_order.customer_number`
+ * imported as "SalesOrder customerNumber Customer" and verbalized as
+ * "Customer customerNumber SalesOrder", with one reading and the inverse
+ * role named "is references by".
+ *
+ * Three shapes, each with a forward and an inverse reading:
+ * - a column named after what it references (`customer_id` to
+ *   `customer`, or the referenced key's own name): "{0} references {1}" and
+ *   "{1} is referenced by {0}";
+ * - a column whose words end in a preposition (`assigned_to_user_id`):
+ *   "{0} is assigned to {1}" and "{1} has {0} assigned to it";
+ * - any other column (`billing_customer_id`): "{0} references {1} as
+ *   billing customer" and "{1} is billing customer of {0}".
+ *
+ * The far role is named for the column's own words, the target's name
+ * stripped from their end: the relational mapper names a second foreign
+ * key to one table after that role, so `billing_customer_id` exports
+ * as `billing_customer_id` and not as a verb.
  */
-function toCamelCase(str: string): string {
-  const parts = str.split("_");
-  if (parts.length === 0) return str;
+function referenceWording(
+  fk: ParsedForeignKey,
+  columnName: string,
+): { forward: string; inverse: string; rowRole: string; farRole: string; } {
+  const lower = (names: readonly string[]) => names.map((n) => n.toLowerCase());
+  const base = columnName.replace(/_(id|fk)$/i, "").toLowerCase();
+  const words = base.split("_").filter((w) => w !== "");
+  const targetWords = fk.referencedTable.toLowerCase().split("_").filter((w) => w !== "");
+  // The target's name as a column would spell it, plural or not.
+  const targets = [targetWords, singular(targetWords)].map((t) => t.join(" "));
+  const keyNamed = sameColumns(lower(fk.columns), lower(fk.referencedColumns))
+    || targets.includes(words.join(" "));
+  if (keyNamed || words.length === 0) {
+    return {
+      forward: "{0} references {1}",
+      inverse: "{1} is referenced by {0}",
+      rowRole: "references",
+      farRole: "is referenced by",
+    };
+  }
+  const phrase = words.join(" ");
+  const suffix = targets.find((t) => phrase.endsWith(` ${t}`));
+  const own = suffix ? phrase.slice(0, -suffix.length - 1) : phrase;
+  if (PREPOSITIONS.has(own.split(" ").at(-1)!)) {
+    return {
+      forward: `{0} is ${own} {1}`,
+      inverse: `{1} has {0} ${own} it`,
+      rowRole: `is ${own}`,
+      farRole: own,
+    };
+  }
+  return {
+    forward: `{0} references {1} as ${phrase}`,
+    inverse: `{1} is ${phrase} of {0}`,
+    rowRole: "references",
+    farRole: own,
+  };
+}
 
-  return (
-    parts[0]!.toLowerCase()
-    + parts
-      .slice(1)
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-      .join("")
-  );
+/** Words a foreign key column can end in that make it a verb phrase: `assigned_to`, `created_by`. */
+const PREPOSITIONS = new Set(["by", "to", "for", "from", "with", "of", "in", "on", "at", "into"]);
+
+/** A table's name made singular in its last word: `order_lines` to `order line`'s words. */
+function singular(words: readonly string[]): string[] {
+  const last = words.at(-1) ?? "";
+  const one = /ies$/.test(last)
+    ? `${last.slice(0, -3)}y`
+    : /ses$/.test(last)
+    ? last.slice(0, -2)
+    : last.replace(/s$/, "");
+  return [...words.slice(0, -1), one];
 }
 
 /**
