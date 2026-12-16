@@ -3,7 +3,9 @@ import {
   type ExternalConstraint,
   repeatedRoleIds,
 } from "../../model/Constraint.js";
+import { dataTypeOf, valueConstraintOf } from "../../model/ObjectType.js";
 import type { OrmModel } from "../../model/OrmModel.js";
+import { valueTypeAdmitsNothing } from "../../model/valueDomain.js";
 import { assertNever } from "../../util/assertNever.js";
 import type { Diagnostic } from "../Diagnostic.js";
 import { report, reportAs, RULE_ID } from "../ruleId.js";
@@ -194,6 +196,8 @@ export function constraintConsistencyRules(model: OrmModel): Diagnostic[] {
   }
 
   diagnostics.push(...repeatedRoles(model));
+  diagnostics.push(...valueTypeDomainConsistency(model));
+
   return diagnostics;
 }
 
@@ -225,6 +229,24 @@ function repeatedRoles(model: OrmModel): Diagnostic[] {
 function kindOf(c: Constraint): string {
   const words = c.type.replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * A value type whose value constraint and data type admit no value in
+ * common (barwise-1017): `integer` over {v1, v2}, or over 1.2..1.8.
+ * The constraint is the value type's own, so this is the same kind of
+ * contradiction as a cardinality whose maximum is below its minimum, and
+ * reported at the same severity: no population can satisfy it. Which
+ * combinations are decidable, and why the rest stay silent, is
+ * `valueTypeAdmitsNothing`'s to say.
+ */
+function valueTypeDomainConsistency(model: OrmModel): Diagnostic[] {
+  return model.objectTypes.flatMap((ot) => {
+    const domain = valueConstraintOf(ot);
+    const dataType = dataTypeOf(ot);
+    if (!domain || !dataType || !valueTypeAdmitsNothing(domain, dataType.name)) return [];
+    return [report(RULE_ID.valueTypeAdmitsNothing, "default", ot.id, ot.name, dataType.name)];
+  });
 }
 
 /**

@@ -806,6 +806,9 @@ changed.
   written from the model, as `migrate` and MCP `merge_models` write-back
   already lose them (barwise-ok6). The CLI help and `docs/CLI.md` say so;
   rewriting the parsed YAML in place to keep them is barwise-ok6's.
+  (2026-12-11: barwise-ok6 made `migrate` refuse a file before 4.0 that
+  holds comments unless `--drop-comments` is given; the loss in a rename
+  and in a merge write-back is barwise-9d4.)
 - Each list pin moves in the same PR (`commandRouting.test.ts`,
   `serverSpawn.test.ts`, `toolRegistration.test.ts`), with a
   capability-matrix row (CLI, MCP and VS Code yes; "deliberate: modifies
