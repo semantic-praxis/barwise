@@ -261,9 +261,9 @@ into a multi-file project:
    types it shares with other domains, and the warnings to review.
 3. **split_model** with `outDir` -- write the manifest, domain files,
    and mappings.
-4. **validate_model** on the manifest -- validate each domain. The
-   cross-domain project rules (mapping references, duplicate contexts)
-   run only in `barwise validate <manifest>` today (barwise-0wa).
+4. **validate_model** on the manifest -- validate each domain and the
+   cross-domain project rules (mapping references, duplicate contexts,
+   product dependencies), as `barwise validate <manifest>` does.
 
 `validate_model`, `verbalize_model`, `describe_domain`, `query_model`,
 `export_model`, and `review_model` accept a `.orm-project.yaml` and a
@@ -281,11 +281,12 @@ See [ORM_PROJECT_GUIDE.md](ORM_PROJECT_GUIDE.md) for the full workflow.
 
 Validate an ORM 2 model and return structured diagnostics.
 
-| Parameter | Type   | Required | Description                                              |
-| --------- | ------ | -------- | -------------------------------------------------------- |
-| `source`  | string | yes      | File path to an `.orm.yaml` file, or inline YAML content |
+| Parameter | Type   | Required | Description                                                                         |
+| --------- | ------ | -------- | ----------------------------------------------------------------------------------- |
+| `source`  | string | yes      | File path to an `.orm.yaml` file or an `.orm-project.yaml` manifest, or inline YAML |
+| `domain`  | string | no       | For a project source: validate only this domain, without the project rules          |
 
-**Returns** JSON:
+**Returns** JSON, for one model or one chosen domain:
 
 ```json
 {
@@ -306,6 +307,12 @@ Validate an ORM 2 model and return structured diagnostics.
 Each diagnostic includes a `severity` ("error" or "warning"), a
 `ruleId` identifying the validation rule, and a human-readable
 `message`.
+
+For a whole project, the answer is `{ "domains": [...], "project": {...},
+"valid": ... }`: one block like the above per domain, labelled with its
+`domain`, and one for the project's cross-domain rules (a mapping to a
+context that is not a domain, a product over a missing domain). `valid`
+is true only when every block is.
 
 ---
 
