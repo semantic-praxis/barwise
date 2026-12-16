@@ -54,6 +54,13 @@ export interface MigrationResult {
   /** The `orm_version` the file stated; a file without one fails to load. */
   readonly from: string;
   readonly notes: readonly MigrationNote[];
+  /**
+   * Where each constraint a 2.0 file gave no id sits in the document, by
+   * the id the load derived for it: the model's `priorIds` maps the 4.0
+   * id to that one. Empty for a 3.0 or 4.0 file, whose unstored ids
+   * `storeIds` places.
+   */
+  readonly derivedAt: ReadonlyMap<string, readonly (string | number)[]>;
 }
 
 /**
@@ -89,9 +96,26 @@ export class OrmYamlSerializer {
    *
    * The output includes the orm_version header and conforms to
    * the orm-model.schema.json schema.
+   *
+   * A model whose document the 4.0 decoders refuse is refused here, with a
+   * `SerializationError` naming every problem, rather than written as a
+   * file barwise cannot open (barwise-942). The model's own constructors
+   * admit some values the file format does not -- a frequency `min` of 0
+   * is the one that was found -- and the validator reports them on the
+   * model in memory, so they stay constructible; what they must not do is
+   * reach disk. Decoding the document the writer just built is one check
+   * for every such value, where a guard in each constructor would be one
+   * per field, and it costs under a millisecond on the largest example
+   * model, about a third of the write.
+   *
+   * @param options.allowUnreadable - Write the text even so. For a caller
+   *   whose text is never read back as a file: `hashModel` hashes the
+   *   model a staleness check is given, which need not be one a file
+   *   could hold.
    */
-  serialize(model: OrmModel): string {
+  serialize(model: OrmModel, options?: { allowUnreadable?: boolean; }): string {
     const doc = this.toDocument(model);
+    if (!options?.allowUnreadable) refuseUnreadable(doc);
     return stringify(doc, { lineWidth: 0 });
   }
 
@@ -168,22 +192,28 @@ export class OrmYamlSerializer {
     // read, which is what it describes.
     if (version === LEGACY_ORM_VERSION) {
       this.check(this.validator.validateLegacyModel(doc));
-      const { model, placed, flags } = readLegacy(doc as OrmYamlDocument, options);
+      const { model, placed, flags, derivedAt } = readLegacy(doc as OrmYamlDocument, options);
       const notes = migrationNotes(model, placed, flags);
-      return { model: into40(model), from: from!, notes };
+      return { model: into40(model), from: from!, notes, derivedAt };
     }
     if (version === PREVIOUS_ORM_VERSION) {
       return {
         model: into40(fromDecoded(decodeOrRefuse(doc), options)),
         from: from!,
         notes: [],
+        derivedAt: new Map(),
       };
     }
     // Every other document is read as 4.0, by the Effect decoders alone
     // (effect-adoption 1r, R4): every problem the file has, each named by
     // its element and field, in one pass. A document with no orm_version
     // comes here too, and is told it is missing.
-    return { model: readDocument40(doc, options), from: from!, notes: [] };
+    return {
+      model: readDocument40(doc, options),
+      from: from!,
+      notes: [],
+      derivedAt: new Map(),
+    };
   }
 
   private check(result: SchemaValidationResult): void {
@@ -235,6 +265,38 @@ export class OrmYamlSerializer {
 
   private toDocument(model: OrmModel): OrmYamlDocument40 {
     return writeDocument40(model);
+  }
+}
+
+/**
+ * Error thrown when a model cannot be serialized because the file it would
+ * write is one the reader refuses (barwise-942).
+ */
+export class SerializationError extends Error {
+  constructor(
+    message: string,
+    readonly validationResult: SchemaValidationResult,
+  ) {
+    super(message);
+    this.name = "SerializationError";
+  }
+}
+
+/**
+ * Throw a `SerializationError` for a 4.0 document `deserialize` would
+ * refuse. The problems are the reader's own, in its words.
+ */
+function refuseUnreadable(doc: OrmYamlDocument40): void {
+  try {
+    decodeOrRefuse(doc, runDocument40Decode, "4.0");
+  } catch (err) {
+    if (!(err instanceof DeserializationError)) throw err;
+    throw new SerializationError(
+      `This model cannot be saved, because the file would not load back. ${
+        err.validationResult!.errors.map((e) => e.message.replace(/\r?\n/g, "\\n")).join(" ")
+      }`,
+      err.validationResult!,
+    );
   }
 }
 

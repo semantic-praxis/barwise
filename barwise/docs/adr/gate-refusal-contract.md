@@ -150,10 +150,13 @@ corrections made during grounding are in the spec above.
   now probes a temporary mirror of the cruise root, and a test polls the
   tree while the gate runs (barwise-w43). The write axis now watches
   every node gate for such a write.
-- Other open gaps: the trial gate reports PASS over results older than
-  its inputs (barwise-e0q); `ci:local` passes on a Node `.nvmrc` does
-  not pin (barwise-1045); nothing reports unwired git hooks
-  (barwise-1016).
+- The trial gate printed PASS over results older than its inputs: the
+  runner refused a stale tier and left the previous rows, which the gate
+  then read. Each row now records the generated tier and bundles it was
+  graded against, and the gate refuses rows that no longer match, through
+  the runner's own staleness checks (barwise-e0q).
+- Other open gaps: `ci:local` passes on a Node `.nvmrc` does not pin
+  (barwise-1045); nothing reports unwired git hooks (barwise-1016).
 - Exceptions, each decided where it is stated: third-party tools keep
   their own exit codes, and only a wrapper around them can refuse (spec,
   Scope, "Out of scope"); `python-uv-guard.mjs` uses exit 1 for "could

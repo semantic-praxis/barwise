@@ -74,7 +74,7 @@ describe("an annotated DDL round trip keeps every stored preferred identifier", 
 });
 
 const C05 = resolve(ROOT, "trial/customers/C05-manufacturer/kernel.orm.yaml");
-const NQD = resolve(ROOT, "trial/findings/barwise-nqd/base.orm.yaml");
+const HEX = resolve(ROOT, "trial/findings/barwise-hex/base.orm.yaml");
 const tableLine = (text: string, table: string) =>
   readAnnotations(text, []).tables.get(table) as { identifiedBy?: readonly string[]; } | undefined;
 
@@ -84,7 +84,7 @@ describe("the table line names an identifier the key does not state", () => {
   });
 
   it("names a subtype's own identifier when its key is the identifying supertype link", () => {
-    const text = ddl(load(NQD)!);
+    const text = ddl(load(HEX)!);
     expect(tableLine(text, "purchase_order_item")?.identifiedBy).toEqual([
       "purchase_order_item_id",
     ]);

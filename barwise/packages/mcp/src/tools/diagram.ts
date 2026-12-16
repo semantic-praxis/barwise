@@ -16,9 +16,7 @@ export function registerDiagramTool(server: McpServer): void {
     "generate_diagram",
     {
       title: "Generate ORM Diagram",
-      description:
-        "DEPRECATED: Use export_model with format='svg' instead. This tool will be removed in a future version. "
-        + "Generate an SVG diagram from an ORM 2 model. "
+      description: "Generate an SVG diagram from an ORM 2 model. "
         + "Large diagrams are written to a file and the tool returns the file path; "
         + "do not expect raw SVG markup to be returned inline.",
       inputSchema: {

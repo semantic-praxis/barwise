@@ -17,13 +17,21 @@
  * run's actual output, never a synthesis.
  */
 import type { OrmModel } from "@barwise/core";
-import { diffModels, type NamedElementType } from "@barwise/core/diff";
+import { type ConstraintDelta, diffModels, type NamedElementType } from "@barwise/core/diff";
 import { UNRELATED_IDS_DIFF } from "./diffOptions.js";
 import type { Ambiguity } from "./ExtractionTypes.js";
 
+/**
+ * The kinds of element the report covers: the two named ones, and a
+ * constraint across fact types, which has no name and is named by its
+ * kind and the fact types it spans (barwise-avb).
+ */
+export type SampledElementType = NamedElementType | ConstraintDelta["elementType"];
+
 /** One element the samples do not agree on. */
 export interface SampleDisagreement {
-  readonly elementType: NamedElementType;
+  readonly elementType: SampledElementType;
+  /** For a constraint, its kind and span, as "exclusion over A, B". */
   readonly name: string;
   /**
    * "presence": the element is missing from some samples.
@@ -49,6 +57,15 @@ export interface SampleAgreement {
   readonly ambiguities: readonly Ambiguity[];
 }
 
+/**
+ * A constraint name (kind and span): how many samples state one, and how
+ * many of those state it in a form the medoid does not.
+ */
+interface ConstraintTally {
+  present: number;
+  differing: number;
+}
+
 interface ElementTally {
   readonly elementType: NamedElementType;
   readonly name: string;
@@ -58,6 +75,16 @@ interface ElementTally {
 /** The two element namespaces cannot collide: the type prefixes differ. */
 function keyOf(elementType: string, name: string): string {
   return `${elementType} ${name}`;
+}
+
+/**
+ * A constraint across fact types, named as a person reads it: its kind
+ * and the fact types it spans, or the subtype relationships it names when
+ * it spans none. The diff already names both; this only joins them.
+ */
+function constraintName(d: ConstraintDelta): string {
+  const span = d.factTypes.length > 0 ? d.factTypes : d.roles;
+  return `${d.constraintType} over ${span.join(", ")}`;
 }
 
 /** Deltas that represent an actual difference between two models. */
@@ -111,11 +138,36 @@ export function computeSampleAgreement(models: readonly OrmModel[]): SampleAgree
   // naming ones.
   const shapeDisagree = new Map<string, ElementTally>();
   const naming = new Map<string, SampleDisagreement>();
+  // Constraints across fact types have no name, so the report names one
+  // by its kind and span, and that name is its identity here: samples that
+  // state an exclusion over the same fact types differently disagree on
+  // its shape, not on whether it exists. The diff pairs constraints by
+  // content alone under UNRELATED_IDS_DIFF, so it never reports one as
+  // modified; a different form reads as one removed and one added, and is
+  // folded back into a shape difference by name. Each sample counts once
+  // per name, the medoid among them.
+  const constraints = new Map<string, ConstraintTally>();
+  const constraintTally = (name: string): ConstraintTally => {
+    const entry = constraints.get(name) ?? { present: 0, differing: 0 };
+    constraints.set(name, entry);
+    return entry;
+  };
+  const inMedoid = new Set<string>();
   for (let i = 0; i < models.length; i++) {
     if (i === medoidIndex) continue;
     const diff = diffModels(medoid, models[i]!, UNRELATED_IDS_DIFF);
+    const has = new Set<string>();
+    const differs = new Set<string>();
     for (const d of diff.deltas) {
-      // Object types and fact types only. The exclusion used to name
+      if (d.elementType === "constraint") {
+        const name = constraintName(d);
+        if (d.kind !== "added") inMedoid.add(name);
+        if (d.kind !== "removed") has.add(name);
+        if (d.kind !== "unchanged") differs.add(name);
+        continue;
+      }
+      // Object types and fact types only (constraints are counted
+      // above). The exclusion used to name
       // `definition` alone, which silently admitted every kind the diff
       // later learned to emit; naming what this DOES measure is what
       // made the compiler catch the widening when subtype facts and
@@ -131,6 +183,11 @@ export function computeSampleAgreement(models: readonly OrmModel[]): SampleAgree
         ?? { elementType: d.elementType, name: d.name, count: 0 };
       entry.count += 1;
       shapeDisagree.set(key, entry);
+    }
+    for (const name of has) {
+      const entry = constraintTally(name);
+      entry.present += 1;
+      if (differs.has(name)) entry.differing += 1;
     }
     for (const s of diff.synonymCandidates) {
       const key = keyOf(s.elementType, `${s.removedName} ${s.addedName}`);
@@ -177,9 +234,33 @@ export function computeSampleAgreement(models: readonly OrmModel[]): SampleAgree
       agreeing: presence.get(keyOf(d.elementType, d.name))?.count ?? 0,
     });
   }
+  for (const name of inMedoid) constraintTally(name).present += 1;
+  let stableConstraints = 0;
+  for (const [name, entry] of constraints) {
+    if (entry.present < total) {
+      disagreements.push({
+        elementType: "constraint",
+        name,
+        kind: "presence",
+        agreeing: entry.present,
+        total,
+      });
+    } else if (entry.differing > 0) {
+      disagreements.push({
+        elementType: "constraint",
+        name,
+        kind: "shape",
+        agreeing: total - entry.differing,
+        total,
+      });
+    } else {
+      stableConstraints += 1;
+    }
+  }
 
   const stable = [...presence.values()].filter((e) => e.count === total).length
-    - disagreements.filter((d) => d.kind === "shape").length;
+    - disagreements.filter((d) => d.kind === "shape" && d.elementType !== "constraint").length
+    + stableConstraints;
 
   return {
     medoidIndex,
@@ -189,13 +270,20 @@ export function computeSampleAgreement(models: readonly OrmModel[]): SampleAgree
   };
 }
 
+/** How each kind reads in the ambiguity text; a missing kind is a compile error. */
+const ELEMENT_LABEL: Record<SampledElementType, string> = {
+  object_type: "object type",
+  fact_type: "fact type",
+  constraint: "constraint",
+};
+
 /**
  * A disagreement in the pipeline's own vocabulary: the transcript did
  * not settle this, or the samples would not have split on it. Source
  * references stay empty -- the evidence is the run set, not a line.
  */
 function renderAmbiguity(d: SampleDisagreement): Ambiguity {
-  const label = d.elementType === "object_type" ? "object type" : "fact type";
+  const label = ELEMENT_LABEL[d.elementType];
   let description: string;
   switch (d.kind) {
     case "presence":
@@ -204,7 +292,9 @@ function renderAmbiguity(d: SampleDisagreement): Ambiguity {
       break;
     case "shape":
       description = `Sampled ${d.total} extractions: ${d.total - d.agreeing} of ${d.total} `
-        + `model the ${label} "${d.name}" differently (constraints, roles, or readings).`;
+        + `model the ${label} "${d.name}" differently${
+          d.elementType === "constraint" ? "" : " (constraints, roles, or readings)"
+        }.`;
       break;
     case "naming":
       description = `Sampled ${d.total} extractions: the ${label} "${d.name}" `

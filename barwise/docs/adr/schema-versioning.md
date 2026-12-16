@@ -196,9 +196,12 @@ which a check can hold (`docs/specs/adr-batch9-enforcers.spec.md`).
   `barwise migrate` drops YAML comments because it writes from the model
   (barwise-ok6), and a 2.0 merge fragment's `is_preferred` flags are
   dropped by the lenient load (barwise-n9n.f06). Any surface edit that
-  writes an older file has the same comment loss. Since 2026-12-11
-  `barwise merge` and `merge_models` refuse such a fragment instead of
-  merging it without its flags, as `barwise migrate` refuses it.
+  writes an older file has the same comment loss.
+  (2026-12-11: `migrate` now refuses a file before 4.0 that holds
+  comments unless `--drop-comments` is given, barwise-ok6; a rename and
+  a merge write-back still lose them, barwise-9d4. Since the same day
+  `barwise merge` and `merge_models` refuse a 2.0 fragment whose flags
+  they cannot place, as `barwise migrate` refuses it.)
 - `.orm-project.yaml` and `.map.yaml` follow decisions 1 to 3 with their
   own `format_version`, each kind on its own version
   (`CURRENT_PROJECT_FORMAT_VERSION`, `CURRENT_MAPPING_FORMAT_VERSION`, both

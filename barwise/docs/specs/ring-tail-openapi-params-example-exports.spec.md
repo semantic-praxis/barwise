@@ -3,7 +3,7 @@
 Status: Implemented
 
 Created: 2026-10-28
-Last-updated: 2026-10-28
+Last-updated: 2026-12-11
 Tracking: barwise-7tx, barwise-9g3, barwise-om4
 Plan-reviewed: 5ab23120 (code-review, pr-review)
 Touches: barwise/packages/core/src/verbalization/constraints/sentence.ts,
@@ -181,6 +181,10 @@ two regenerations for every exporter change, kept in step by hand.
 - Red checks: the new ring tests fail on the slicing renderer, and the
   renamed-field annotation test fails on the exporter without the
   column map.
+- 2026-12-11: barwise-gzk, named above as out of scope, is fixed. A
+  negated ring clause no longer puts "does not" between the subject and
+  the rest; it opens with "it is impossible that" and keeps the reading
+  as written.
 
 ## Risks and testing
 
