@@ -6,6 +6,7 @@
  */
 
 import { Command, CommanderError } from "commander";
+import { endOnClosedOutputPipes } from "./closedPipe.js";
 import { installApiKeyRefusal } from "./commands/apiKeyFlag.js";
 
 interface CommandEntry {
@@ -167,4 +168,23 @@ export async function createProgram(version = "0.0.0-dev", only?: string): Promi
   for (const c of tree(program)) c.exitOverride(usage);
 
   return program;
+}
+
+/**
+ * What both entry points run: the tsc bin (index.ts) and the release
+ * bundle (bundle-entry.ts). One function, so a step added to start-up
+ * reaches both and cannot reach one alone.
+ */
+export async function main(version: string): Promise<void> {
+  endOnClosedOutputPipes();
+  // createProgram makes commander throw instead of exiting, so a rejected
+  // command line ends here with its own code: 2, or 0 for --help and
+  // --version (docs/specs/cli-usage-exit-code.spec.md). Anything else is
+  // rethrown and ends the process as it always did.
+  try {
+    await (await createProgram(version, commandNameIn(process.argv.slice(2)))).parseAsync();
+  } catch (err) {
+    if (!(err instanceof CommanderError)) throw err;
+    process.exitCode = err.exitCode;
+  }
 }
