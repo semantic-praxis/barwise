@@ -902,38 +902,34 @@ describe("DraftModelParser", () => {
       expect(result.constraintProvenance[0]?.skipReason).toContain("exactly one role");
     });
 
-    it("detects duplicate value_constraint on same role", () => {
+    it("skips a second value_constraint on the same role: a duplicate, or a conflict when its values differ", () => {
+      // barwise-1l2: the second used to be dropped as "identical" whatever its
+      // values. Core's identity reads the values, and so does this now.
       const resp = makeModelWithFactType();
+      const vc = (description: string, values: string[]) => ({
+        type: "value_constraint" as const,
+        fact_type: "Customer places Order",
+        roles: ["Order"],
+        description,
+        confidence: "high" as const,
+        values,
+        source_references: [],
+      });
       const result = parseDraftModel(
         {
           ...resp,
           inferred_constraints: [
-            {
-              type: "value_constraint",
-              fact_type: "Customer places Order",
-              roles: ["Order"],
-              description: "First VC",
-              confidence: "high",
-              values: ["pending", "shipped"],
-              source_references: [],
-            },
-            {
-              type: "value_constraint",
-              fact_type: "Customer places Order",
-              roles: ["Order"],
-              description: "Duplicate VC",
-              confidence: "medium",
-              values: ["pending", "shipped", "delivered"],
-              source_references: [],
-            },
+            vc("First VC", ["pending", "shipped"]),
+            vc("Same values, listed the other way", ["shipped", "pending"]),
+            vc("Other values", ["pending", "shipped", "delivered"]),
           ],
         },
         "Test",
       );
 
-      expect(result.constraintProvenance[0]?.applied).toBe(true);
-      expect(result.constraintProvenance[1]?.applied).toBe(false);
+      expect(result.constraintProvenance.map((p) => p.applied)).toEqual([true, false, false]);
       expect(result.constraintProvenance[1]?.skipReason).toContain("Duplicate");
+      expect(result.constraintProvenance[2]?.skipReason).toContain("Conflicting");
     });
 
     it("skips fact type with empty name", () => {
@@ -1748,40 +1744,35 @@ describe("DraftModelParser", () => {
         expect(result.constraintProvenance[0]?.skipReason).toContain("exactly one role");
       });
 
-      it("detects duplicate frequency on same role", () => {
+      it("skips a second frequency on the same role: a duplicate, or a conflict when its bounds differ", () => {
+        // barwise-1l2: the second used to be dropped as a duplicate whatever
+        // its bounds. Core's identity reads them, and so does this now.
         const resp = makeTwoFactTypeModel();
+        const freq = (description: string, min: number, max: number) => ({
+          type: "frequency" as const,
+          fact_type: "Person drives Car",
+          roles: ["Person"],
+          description,
+          confidence: "high" as const,
+          min,
+          max,
+          source_references: [],
+        });
         const result = parseDraftModel(
           {
             ...resp,
             inferred_constraints: [
-              {
-                type: "frequency",
-                fact_type: "Person drives Car",
-                roles: ["Person"],
-                description: "First frequency",
-                confidence: "high",
-                min: 1,
-                max: 3,
-                source_references: [],
-              },
-              {
-                type: "frequency",
-                fact_type: "Person drives Car",
-                roles: ["Person"],
-                description: "Duplicate frequency",
-                confidence: "medium",
-                min: 2,
-                max: 5,
-                source_references: [],
-              },
+              freq("First frequency", 1, 3),
+              freq("Same bounds", 1, 3),
+              freq("Other bounds", 2, 5),
             ],
           },
           "Test",
         );
 
-        expect(result.constraintProvenance[0]?.applied).toBe(true);
-        expect(result.constraintProvenance[1]?.applied).toBe(false);
+        expect(result.constraintProvenance.map((p) => p.applied)).toEqual([true, false, false]);
         expect(result.constraintProvenance[1]?.skipReason).toContain("Duplicate");
+        expect(result.constraintProvenance[2]?.skipReason).toContain("Conflicting");
       });
     });
 
@@ -1940,14 +1931,39 @@ describe("DraftModelParser", () => {
                 ring_type: "irreflexive",
                 source_references: [],
               },
+              {
+                type: "ring",
+                fact_type: "Person manages Person",
+                roles: ["is managed by", "manages"],
+                description: "The same ring over the roles listed the other way",
+                confidence: "medium",
+                ring_type: "irreflexive",
+                source_references: [],
+              },
+              {
+                type: "ring",
+                fact_type: "Person manages Person",
+                roles: ["manages", "is managed by"],
+                description: "Another ring type over the same roles",
+                confidence: "medium",
+                ring_type: "acyclic",
+                source_references: [],
+              },
             ],
           },
           "Test",
         );
 
-        expect(result.constraintProvenance[0]?.applied).toBe(true);
-        expect(result.constraintProvenance[1]?.applied).toBe(false);
+        // Every ring type holds of a relation exactly when it holds of the
+        // converse, so the swapped one is the same rule (barwise-1l2).
+        expect(result.constraintProvenance.map((p) => p.applied)).toEqual([
+          true,
+          false,
+          false,
+          true,
+        ]);
         expect(result.constraintProvenance[1]?.skipReason).toContain("Duplicate");
+        expect(result.constraintProvenance[2]?.skipReason).toContain("Duplicate");
       });
     });
 
