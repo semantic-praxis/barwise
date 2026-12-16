@@ -88,7 +88,8 @@ Generate a relational schema from the ORM model. Deprecated: use `export
 --format ddl`. Its DDL is exactly what `barwise export --format ddl
 --no-annotate --no-examples` prints, and the constraints DDL could not
 express are reported on stderr the same way; `--output` writes the file and
-no lineage manifest.
+no lineage manifest. `--format json` (the relational mapping as JSON) has no
+replacement yet, so it prints no deprecation notice.
 
 ```sh
 barwise schema university.orm.yaml
@@ -541,7 +542,10 @@ barwise import model flights.ontology.yaml --format ossie
 
 Options:
 
-- `--format <ddl|openapi|norma|ossie>` -- source format (required).
+- `--format <ddl|openapi|sql|norma|ossie>` -- source format (required).
+  The directory formats are their own subcommands (`import dbt`,
+  `import typescript`, `import java`, `import kotlin`), and naming one
+  here says so.
   `ossie` reads an Apache Ossie ontology document at version
   `0.2.0.dev0` and refuses any other version; each construct it cannot
   carry is a warning (`docs/specs/ossie-ontology-format.spec.md`), and so
@@ -816,7 +820,12 @@ fresh. `show` prints each export's model, and the model that exported last.
 
 Options:
 
-- `--element <id>` -- (`impact` only) element ID to analyze (required)
+- `--element <element>` -- (`impact` only) the element to analyze, by id
+  or by the name of an object type or fact type (required). An id wins
+  over a name; a name more than one element has, or a reference no
+  element has, is refused with exit 1 rather than reported as having no
+  impact. An id that only an export recorded (an element since deleted)
+  is still read.
 - `--format <text|json>` -- output format (default: text)
 
 With no manifest present, `status` and `show` say so and point at

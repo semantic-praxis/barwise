@@ -100,8 +100,7 @@ Consequences below).
   registered formats (barwise-i22).
 - Rows record reach, not behaviour (barwise-1fr). Known divergences
   under `none` rows: only `barwise export` records lineage
-  (barwise-ace), and VS Code's transcript tool reads a file path as
-  transcript text (barwise-0wa.pte).
+  (barwise-ace).
 - User docs carry only a name map, not a second matrix. A
   `gettingStartedDocs.test.ts` in cli, mcp and vscode checks each name
   they cite against that surface; it checks names, not reach.
