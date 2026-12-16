@@ -61,7 +61,7 @@ checks:
       The scheduling feed rejects a section whose room has no number;
       the model must say the number is required, not optional.
   - kind: "requires_verbalization"
-    sentence: "The combination of Building and RoomNumber is unique across fact types."
+    sentence: "For each Building and RoomNumber, at most one Room is in that Building and has that RoomNumber."
     diagnosis: >-
       Room 101 exists in every building; the unique index is on building
       plus number and a model that drops the building half will fail the

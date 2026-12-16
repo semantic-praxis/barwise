@@ -9,7 +9,7 @@ import {
   counterexamplesTouching,
   generateCounterexamples,
 } from "@barwise/core/counterexample";
-import { isStatement, Verbalizer } from "@barwise/core/verbalization";
+import { isStatement, layoutVerbalizations, Verbalizer } from "@barwise/core/verbalization";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { resolveModels, type SourceInput, sourcePath } from "../workspace/resolve.js";
@@ -145,7 +145,7 @@ function verbalizeText(
     const ft = model.getFactTypeByName(factType);
     if (!ft) return `No fact type found matching "${factType}".`;
     const verbalizations = verbalizer.verbalizeFactType(ft.id, model);
-    let text = verbalizations.map((v) => v.text).join("\n");
+    let text = layoutVerbalizations(verbalizations);
     if (counterexamples) {
       text += renderCounterexamples(
         counterexamplesTouching(ft.id, generateCounterexamples(model)),
@@ -159,7 +159,7 @@ function verbalizeText(
     : verbalizer.verbalizeModel(model);
   if (mode === "summary") return buildSummary(verbalizations);
 
-  let text = verbalizations.map((v) => v.text).join("\n");
+  let text = layoutVerbalizations(verbalizations);
   if (counterexamples) {
     text += renderCounterexamples(generateCounterexamples(model));
   }
