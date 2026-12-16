@@ -700,24 +700,22 @@ function toConstraint(
     case "join_subset":
     case "join_equality":
     case "join_exclusion": {
-      // A join operand is a declared path, so it needs a real hop: two
-      // distinct roles of one fact type, rooted at the entry role's
-      // player. Both operands take the same hop, which is the only shape
-      // guaranteed to project comparable tuples on an arbitrary model --
-      // the constraint is degenerate in meaning and well-formed in
-      // structure, which is what these laws exercise.
-      const hop = firstHop(skeletons);
-      if (!hop) return null;
-      const operand = { path: { root: hop.root, steps: [hop.step] }, projection: [0, 1] };
+      // Two operands that project comparable tuples by different paths.
+      // One path taken twice made a join exclusion that any populated
+      // tuple violates, and a join subset or equality that nothing can
+      // (barwise-1014).
+      const operands = twoComparableOperands(skeletons);
+      if (!operands) return null;
       if (raw.kind === "join_subset") {
+        const [subset, superset] = operands;
         return {
           ownerIndex,
-          constraint: { type: "join_subset", id, subset: operand, superset: operand, ...modality },
+          constraint: { type: "join_subset", id, subset, superset, ...modality },
         };
       }
       return {
         ownerIndex,
-        constraint: { type: raw.kind, id, operands: [operand, operand], ...modality },
+        constraint: { type: raw.kind, id, operands: [...operands], ...modality },
       };
     }
     case "join_ring": {
@@ -791,14 +789,43 @@ function reflexivePair(skeleton: FactTypeSkeleton): [string, string] | null {
   return null;
 }
 
-/** The first legal one-step hop in the model: entry, exit, and its root. */
-function firstHop(
+type JoinOperandDraw = {
+  readonly path: { readonly root: string; readonly steps: { entry: string; exit: string; }[]; };
+  readonly projection: number[];
+};
+
+/**
+ * Two one-step operands rooted at one type that project the same column
+ * types by different paths, so a join constraint over them can hold and
+ * can fail: the first two fact types whose first two roles share their
+ * players (A r B and A s B), or else one fact type with two roles of one
+ * player read both ways (A r A as [0, 1] and as [1, 0]). Null when the
+ * model has neither, and the draw builds no join constraint.
+ */
+function twoComparableOperands(
   skeletons: readonly FactTypeSkeleton[],
-): { root: string; step: { entry: string; exit: string; }; } | null {
+): readonly [JoinOperandDraw, JoinOperandDraw] | null {
+  const binaries = skeletons.filter((s) => s.roles.length >= 2);
+  const operand = (s: FactTypeSkeleton, projection: number[]): JoinOperandDraw => ({
+    path: {
+      root: s.roles[0]!.playerId,
+      steps: [{ entry: s.roles[0]!.id!, exit: s.roles[1]!.id! }],
+    },
+    projection,
+  });
+  for (const [i, a] of binaries.entries()) {
+    const b = binaries.slice(i + 1).find((other) =>
+      other.roles[0]!.playerId === a.roles[0]!.playerId
+      && other.roles[1]!.playerId === a.roles[1]!.playerId
+    );
+    if (b) return [operand(a, [0, 1]), operand(b, [0, 1])];
+  }
   for (const skeleton of skeletons) {
-    if (skeleton.roles.length < 2) continue;
-    const [entry, exit] = [skeleton.roles[0]!, skeleton.roles[1]!];
-    return { root: entry.playerId, step: { entry: entry.id!, exit: exit.id! } };
+    const pair = reflexivePair(skeleton);
+    if (!pair) continue;
+    const root = skeleton.roles.find((r) => r.id === pair[0])!.playerId;
+    const path = { root, steps: [{ entry: pair[0], exit: pair[1] }] };
+    return [{ path, projection: [0, 1] }, { path, projection: [1, 0] }];
   }
   return null;
 }

@@ -199,7 +199,9 @@ which a check can hold (`docs/specs/adr-batch9-enforcers.spec.md`).
   writes an older file has the same comment loss.
   (2026-12-11: `migrate` now refuses a file before 4.0 that holds
   comments unless `--drop-comments` is given, barwise-ok6; a rename and
-  a merge write-back still lose them, barwise-9d4.)
+  a merge write-back still lose them, barwise-9d4. Since the same day
+  `barwise merge` and `merge_models` refuse a 2.0 fragment whose flags
+  they cannot place, as `barwise migrate` refuses it.)
 - `.orm-project.yaml` and `.map.yaml` follow decisions 1 to 3 with their
   own `format_version`, each kind on its own version
   (`CURRENT_PROJECT_FORMAT_VERSION`, `CURRENT_MAPPING_FORMAT_VERSION`, both

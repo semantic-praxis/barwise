@@ -1,4 +1,8 @@
-import type { ExternalConstraint } from "../../model/Constraint.js";
+import {
+  type Constraint,
+  type ExternalConstraint,
+  repeatedRoleIds,
+} from "../../model/Constraint.js";
 import { dataTypeOf, valueConstraintOf } from "../../model/ObjectType.js";
 import type { OrmModel } from "../../model/OrmModel.js";
 import { valueTypeAdmitsNothing } from "../../model/valueDomain.js";
@@ -31,8 +35,10 @@ export function constraintConsistencyRules(model: OrmModel): Diagnostic[] {
             }
           }
 
+          // Distinct roles: one named twice is reported as a duplicate,
+          // not as spanning (barwise-ik3).
           if (
-            constraint.roleIds.length === ft.arity
+            new Set(constraint.roleIds).size === ft.arity
             && ft.arity > 1
             && constraint.roleIds.every((rid) => ft.hasRole(rid))
           ) {
@@ -189,9 +195,40 @@ export function constraintConsistencyRules(model: OrmModel): Diagnostic[] {
     diagnostics.push(...externalConsistency(model, constraint));
   }
 
+  diagnostics.push(...repeatedRoles(model));
   diagnostics.push(...valueTypeDomainConsistency(model));
 
   return diagnostics;
+}
+
+/**
+ * A list of roles naming one role twice, which the schema does not stop
+ * (no `uniqueItems`): its reading names that role's player twice, and a
+ * ring or value comparison over one role compares a role with itself
+ * (barwise-ik3). Reported once for each role repeated, located as the
+ * other constraint rules locate an internal and an external constraint.
+ */
+function repeatedRoles(model: OrmModel): Diagnostic[] {
+  return model.everyConstraint().flatMap(([c, ft]) =>
+    repeatedRoleIds(c).map((roleId) =>
+      ft === undefined
+        ? report(
+          RULE_ID.duplicateRoleInConstraint,
+          "acrossFactTypes",
+          constraintElementId(c),
+          kindOf(c),
+          constraintSpan(model, c),
+          roleId,
+        )
+        : report(RULE_ID.duplicateRoleInConstraint, "default", ft.id, kindOf(c), ft.name, roleId)
+    )
+  );
+}
+
+/** "Internal uniqueness", "Value comparison": the type as a message opens with it. */
+function kindOf(c: Constraint): string {
+  const words = c.type.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /**

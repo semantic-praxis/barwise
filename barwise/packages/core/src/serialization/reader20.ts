@@ -66,6 +66,27 @@ export type MigrationNote =
  * migrate`, and the editing tools that write a file they read as an
  * older format back as the current one (barwise-pwn).
  */
+/**
+ * Why a merge's incoming model, read with these notes, cannot be merged,
+ * or undefined when it can. A 2.0 fragment leaves its players to the base,
+ * so the reader cannot tell whom its `is_preferred` flags identify and
+ * drops them; merging the rest would lose them with nothing said. `barwise
+ * merge` and `merge_models` both refuse in these words (barwise-n9n.f06).
+ *
+ * The whole file is judged, as `barwise migrate` judges it: one missing
+ * element anywhere is enough, since which flags it decides is what the
+ * reader cannot tell.
+ */
+export function unmergeableReason(notes: readonly MigrationNote[]): string | undefined {
+  const n = notes.find((note) => note.kind === "flags-unplaceable");
+  if (n?.kind !== "flags-unplaceable") return undefined;
+  return `it is a 2.0 fragment that names elements it does not define (${
+    n.missing.map((id) => `"${id}"`).join(", ")
+  }) and carries is_preferred flags, which cannot be placed without them. `
+    + `Remove the flags and state those identifiers on the merged model, or combine the `
+    + `fragment with the base by hand and run barwise migrate on the result`;
+}
+
 export function describeMigrationNote(n: MigrationNote): string {
   switch (n.kind) {
     case "flag-dropped":
