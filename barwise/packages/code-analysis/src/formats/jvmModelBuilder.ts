@@ -8,6 +8,14 @@
 
 import { OrmModel } from "@barwise/core";
 import type { AnnotationConstraintContext, CodeContext } from "../types.js";
+import {
+  hasIdentifierMember,
+  identifierMember,
+  leftOutNames,
+  skippedByName,
+  skippedWarning,
+  snakeIdName,
+} from "./nonEntityNames.js";
 
 /**
  * Build an ORM model from a JVM CodeContext.
@@ -59,20 +67,41 @@ export function buildModelFromJvmContext(
     model.addObjectType({
       name: className,
       kind: "entity",
-      referenceMode: inferReferenceMode(className, typeDef?.members, context.annotations),
+      referenceMode: inferReferenceMode(
+        className,
+        typeDef?.members,
+        context.annotations,
+        typeDef?.filePath,
+      ),
     });
   }
 
-  // 3. Interfaces and classes (non-entity, non-utility) become entity types
+  // 3. Interfaces and classes without @Entity become entity types, unless the
+  // name marks them as non-entities; each skip is named below
+  // (docs/specs/code-import-non-entity-names.spec.md).
+  const skipped: string[] = [];
   for (const type of context.types) {
     if (type.kind === "interface" || type.kind === "class") {
-      if (isUtilityType(type.name)) continue;
       if (model.getObjectTypeByName(type.name)) continue;
+
+      const identified = hasIdentifierMember(type.name, type.members)
+        || context.annotations.some((a) =>
+          a.annotation === "Id" && a.className === type.name && a.filePath === type.filePath
+        );
+      if (skippedByName(type.name, "jvm", identified)) {
+        skipped.push(type.name);
+        continue;
+      }
 
       model.addObjectType({
         name: type.name,
         kind: "entity",
-        referenceMode: inferReferenceMode(type.name, type.members, context.annotations),
+        referenceMode: inferReferenceMode(
+          type.name,
+          type.members,
+          context.annotations,
+          type.filePath,
+        ),
       });
     }
   }
@@ -160,6 +189,14 @@ export function buildModelFromJvmContext(
     }
   }
 
+  // Built last: a skipped name the code also declares as an enum or a type
+  // alias may have arrived since as a value type, and is not left out.
+  const skipWarning = skippedWarning(
+    leftOutNames(skipped, context.types, (n) => model.getObjectTypeByName(n) !== undefined),
+    "jvm",
+  );
+  if (skipWarning) warnings.push(skipWarning);
+
   if (context.types.length === 0 && context.annotations.length === 0) {
     warnings.push("No types or annotations found in scope");
   }
@@ -177,78 +214,25 @@ function inferReferenceMode(
   typeName: string,
   members: readonly string[] | undefined,
   annotations: readonly AnnotationConstraintContext[],
+  filePath: string | undefined,
 ): string {
-  // Check for @Id annotation on a field in this class
+  // Check for @Id annotation on a field in this class. The file is matched
+  // too when it is known, as in the non-entity rescue, so a same-named
+  // class elsewhere cannot lend its @Id field.
   const idAnnotation = annotations.find(
-    (a) => a.annotation === "Id" && a.className === typeName,
+    (a) =>
+      a.annotation === "Id" && a.className === typeName
+      && (filePath === undefined || a.filePath === filePath),
   );
   if (idAnnotation) {
     return idAnnotation.targetName;
   }
 
-  // Check member names
-  if (members) {
-    if (members.includes("id")) return "id";
-
-    const camelId = typeName.charAt(0).toLowerCase() + typeName.slice(1) + "Id";
-    if (members.includes(camelId)) return camelId;
-  }
-
-  return `${toSnakeCase(typeName)}_id`;
-}
-
-const UTILITY_TYPES = new Set([
-  "Props",
-  "State",
-  "Config",
-  "Options",
-  "Params",
-  "Args",
-  "Result",
-  "Response",
-  "Request",
-  "Error",
-  "Event",
-  "Handler",
-  "Callback",
-  "Listener",
-  "Logger",
-  "Context",
-  "Middleware",
-  "Controller",
-  "Service",
-  "Repository",
-  "Dto",
-  "DTO",
-  "Mapper",
-  "Builder",
-  "Factory",
-  "Exception",
-  "Application",
-]);
-
-function isUtilityType(name: string): boolean {
-  return UTILITY_TYPES.has(name)
-    || name.endsWith("Props")
-    || name.endsWith("Config")
-    || name.endsWith("Controller")
-    || name.endsWith("Service")
-    || name.endsWith("Repository")
-    || name.endsWith("Dto")
-    || name.endsWith("DTO")
-    || name.endsWith("Mapper")
-    || name.endsWith("Exception");
+  return identifierMember(typeName, members) ?? snakeIdName(typeName);
 }
 
 function toPascalCase(name: string): string {
   return name
     .replace(/[-_](\w)/g, (_, c: string) => c.toUpperCase())
     .replace(/^(\w)/, (_, c: string) => c.toUpperCase());
-}
-
-function toSnakeCase(name: string): string {
-  return name
-    .replace(/([A-Z])/g, "_$1")
-    .toLowerCase()
-    .replace(/^_/, "");
 }

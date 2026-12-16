@@ -130,6 +130,7 @@
     "suffixed",
     "surrogateKeyFormats",
     "surrogateKeysRefusal",
+    "unmergeableReason",
     "validateReadingTemplate",
     "valueConstraintOf",
     "viewMembership",
