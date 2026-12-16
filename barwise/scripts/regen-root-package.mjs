@@ -36,7 +36,7 @@ const ROOT = resolve(REPO_ROOT, "package.json");
 
 /**
  * npm runs these itself, on install and publish. A forwarded `prepare`
- * means `npm install` at the repo root silently runs husky setup for a
+ * means `npm install` at the repo root silently runs the git-hook and merge-driver setup for a
  * package that is not installable -- the root is a signpost, not a
  * project, and must not behave like one.
  */
