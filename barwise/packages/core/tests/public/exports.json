@@ -169,7 +169,8 @@
     "mergeAndValidate",
     "mergeModels",
     "pairingNote",
-    "renamePairing"
+    "renamePairing",
+    "sameConstraint"
   ],
   "./lineage": [
     "LINEAGE_MANIFEST_VERSION",
