@@ -232,7 +232,7 @@ Out of scope:
   - barwise-i22 is about palette pickers (below).
   - barwise-vqc is about which id generator the bundles install.
   - barwise-ntw is documentation; each workstream updates `docs/CLI.md` and `docs/MCP.md` for what it changes, which narrows that issue without closing it.
-- New options on deprecated tools (`generate_schema`, `generate_diagram`). barwise-0wa.ymj decides their future, and their option gaps take baseline rows naming it.
+- New options on deprecated tools (`generate_schema`, `generate_diagram`). barwise-0wa.ymj decides their future, and their option gaps take baseline rows naming it. 2026-12-11: barwise-0wa.ymj withdrew `generate_diagram`'s deprecation, since no exporter writes SVG; `generate_schema` stays deprecated for its DDL.
 - The audit's section 5, capabilities MCP or VS Code has and the CLI lacks. The owner's direction is one-way.
 - VS Code palette parity. The VS Code column counts a language-model tool as reach (`docs/adr/surface-capability-parity.md`, decision 3), so the palette is a separate question, lineage for its Export... commands included (barwise-ace). The palette changes here are the per-delta review for the dbt and code imports and the transcript picker's default.
 - Who may write `prompt eval`'s history. Only a suite named with `--suite` has one, beside its manifest; the packaged suite is compiled in and has none (barwise-fke). No tool this spec adds reads or writes that history.
