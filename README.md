@@ -203,7 +203,7 @@ The main path needs no API key and no language model: start from a model or an e
 
 3. **Read the rules back.** `barwise verbalize shop.orm.yaml --counterexamples` prints every rule as a sentence a business expert can confirm or reject ("Each SalesOrder is placed by at least one Customer"), followed by small example sets of facts the rules forbid. This is the review that matters. A model can pass validation and still state the wrong rule; the sentences are how you catch that.
 
-4. **Draw it.** `barwise diagram shop.orm.yaml --output shop.svg` writes the ORM diagram. It prints a deprecation notice that points at an `svg` export format which does not exist yet; `diagram` is still the way to draw a model from the CLI (barwise-zir).
+4. **Draw it.** `barwise diagram shop.orm.yaml --output shop.svg` writes the ORM diagram.
 
 5. **Generate artifacts.** `barwise export shop.orm.yaml --format ddl --dialect snowflake` writes the tables. Other formats include `dbt`, `openapi` and `avro`.
 
