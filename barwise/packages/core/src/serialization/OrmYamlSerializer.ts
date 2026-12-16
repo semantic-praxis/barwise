@@ -49,6 +49,13 @@ export interface MigrationResult {
   /** The `orm_version` the file stated; a file without one fails to load. */
   readonly from: string;
   readonly notes: readonly MigrationNote[];
+  /**
+   * Where each constraint a 2.0 file gave no id sits in the document, by
+   * the id the load derived for it: the model's `priorIds` maps the 4.0
+   * id to that one. Empty for a 3.0 or 4.0 file, whose unstored ids
+   * `storeIds` places.
+   */
+  readonly derivedAt: ReadonlyMap<string, readonly (string | number)[]>;
 }
 
 /**
@@ -163,22 +170,28 @@ export class OrmYamlSerializer {
     // read, which is what it describes.
     if (version === LEGACY_ORM_VERSION) {
       this.check(this.validator.validateLegacyModel(doc));
-      const { model, placed, flags } = readLegacy(doc as OrmYamlDocument, options);
+      const { model, placed, flags, derivedAt } = readLegacy(doc as OrmYamlDocument, options);
       const notes = migrationNotes(model, placed, flags);
-      return { model: into40(model), from: from!, notes };
+      return { model: into40(model), from: from!, notes, derivedAt };
     }
     if (version === PREVIOUS_ORM_VERSION) {
       return {
         model: into40(fromDecoded(decodeOrRefuse(doc), options)),
         from: from!,
         notes: [],
+        derivedAt: new Map(),
       };
     }
     // Every other document is read as 4.0, by the Effect decoders alone
     // (effect-adoption 1r, R4): every problem the file has, each named by
     // its element and field, in one pass. A document with no orm_version
     // comes here too, and is told it is missing.
-    return { model: readDocument40(doc, options), from: from!, notes: [] };
+    return {
+      model: readDocument40(doc, options),
+      from: from!,
+      notes: [],
+      derivedAt: new Map(),
+    };
   }
 
   private check(result: SchemaValidationResult): void {

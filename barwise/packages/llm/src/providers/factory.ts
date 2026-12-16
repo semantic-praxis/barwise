@@ -7,10 +7,13 @@
 
 import type { LlmClient } from "../LlmClient.js";
 import { AnthropicLlmClient } from "./anthropic.js";
+import { detectProvider, type ProviderName } from "./detection.js";
 import { OllamaLlmClient } from "./ollama.js";
 import { OpenAILlmClient } from "./openai.js";
 
-export type ProviderName = "anthropic" | "openai" | "ollama";
+export type { ProviderName } from "./detection.js";
+
+export { detectProvider } from "./detection.js";
 
 // Record-typed so the runtime list cannot lag the union; every surface
 // that names the providers (CLI help, MCP enums) derives from this
@@ -94,15 +97,4 @@ export function createLlmClient(options?: ProviderOptions): LlmClient {
           : {}),
       });
   }
-}
-
-/**
- * Detect the LLM provider from environment variables.
- *
- * Priority: ANTHROPIC_API_KEY > OPENAI_API_KEY > ollama (fallback).
- */
-export function detectProvider(): ProviderName {
-  if (process.env.ANTHROPIC_API_KEY) return "anthropic";
-  if (process.env.OPENAI_API_KEY) return "openai";
-  return "ollama";
 }
