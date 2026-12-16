@@ -33,7 +33,7 @@ describe("a table constraint naming a column in another case", () => {
       CREATE TABLE network_device (
         device_id INT PRIMARY KEY, site_id INT,
         FOREIGN KEY (SITE_ID) REFERENCES region (region_id));`);
-    expect(facts(model)).toContain("Region-NetworkDevice");
+    expect(facts(model)).toContain("NetworkDevice-Region");
     expect(model.objectTypes.map((o) => o.name)).not.toContain("SiteId");
     expect(warnings).toEqual([]);
   });
@@ -46,7 +46,7 @@ describe("a table constraint naming a column in another case", () => {
         FOREIGN KEY (SITE_ID) REFERENCES region (region_id));`,
       { inferReferences: true },
     );
-    expect(facts(model)).toContain("Region-NetworkDevice");
+    expect(facts(model)).toContain("NetworkDevice-Region");
     expect(model.objectTypes.map((o) => o.name)).not.toContain("SiteId");
   });
 
@@ -97,7 +97,7 @@ describe("a table constraint naming a column in another case", () => {
       CREATE TABLE device (
         device_id INT PRIMARY KEY, "site_ref" INT, "SITE_REF" INT,
         FOREIGN KEY ("SITE_REF") REFERENCES region (region_id));`);
-    expect(facts(model)).toEqual(expect.arrayContaining(["Device-SiteRef", "Region-Device"]));
+    expect(facts(model)).toEqual(expect.arrayContaining(["Device-SiteRef", "Device-Region"]));
     expect(warnings).toEqual([
       `Table "device": "SITE_REF" names columns "site_ref" and "SITE_REF", which differ only `
       + `in case; it is read as "SITE_REF", its exact spelling, though the database may read `
@@ -110,7 +110,7 @@ describe("a table constraint naming a column in another case", () => {
       CREATE TABLE device (
         device_id INT, "site_ref" INT, "SITE_REF" INT, PRIMARY KEY (device_id),
         UNIQUE (Site_Ref), FOREIGN KEY (Site_Ref) REFERENCES region (region_id));`);
-    expect(facts(model)).not.toContain("Region-Device");
+    expect(facts(model)).not.toContain("Device-Region");
     // One warning for the name, though the UNIQUE and the FOREIGN KEY both
     // name it.
     expect(warnings.filter((w) => /differ only in case/.test(w))).toEqual([
