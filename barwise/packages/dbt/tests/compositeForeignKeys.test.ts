@@ -374,8 +374,8 @@ ${columns}`;
     ]);
     expect(allFacts(viaTests.model)).toEqual(allFacts(viaConstraint.model));
     expect(factsOf(viaTests.model, "PeriodDetail").map((f) => f.players)).toContainEqual([
-      "PolicyPeriod",
       "PeriodDetail",
+      "PolicyPeriod",
     ]);
   });
 
@@ -494,7 +494,7 @@ ${columns}`;
       );
     expect(factsOf(model, "Claim").map((f) => f.players)).toEqual([
       ["Claim", "ClaimId"],
-      ["PolicyPeriod", "Claim"],
+      ["Claim", "PolicyPeriod"],
     ]);
   });
 
