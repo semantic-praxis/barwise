@@ -482,7 +482,7 @@
           "orm",
           "merge"
         ],
-        "modelDescription": "Merge an incoming ORM model into a base model. Accepts all additions and modifications, rejects removals. Returns the merged model as YAML with validation results. If base is a file path, the merged result is written back to disk. If no base is provided, automatically uses the .orm.yaml file open in the editor.",
+        "modelDescription": "Merge an incoming ORM model into a base model. Accepts all additions and modifications, rejects removals. Returns the merged model as YAML with validation results. If base is a file path, the merged result is written back to disk. If no base is provided, automatically uses the .orm.yaml file open in the editor. A base in an older format is written in the current one, and migratedFrom and migrationNotes say what reading it changed; tell the user about any note.",
         "inputSchema": {
           "type": "object",
           "properties": {

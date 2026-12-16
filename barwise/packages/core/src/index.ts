@@ -197,6 +197,7 @@ export {
   MappingSerializer,
 } from "./serialization/MappingSerializer.js";
 export {
+  describeMigrationNote,
   DeserializationError,
   type MigrationNote,
   type MigrationResult,
