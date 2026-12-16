@@ -27,6 +27,7 @@ import { renderValuePredicate } from "../sql/valuePredicate.js";
 import { ConstraintVerbalizer } from "../verbalization/index.js";
 import { DIALECT_PROFILES, type DialectCapabilityProfile } from "./dialectCapabilities.js";
 import type { RelationalSchema, RoutedUnique, Table } from "./RelationalSchema.js";
+import { valueRoleOf } from "./valueRole.js";
 
 /** A constraint clause to inject into a rendered CREATE TABLE. */
 export interface RoutedClause {
@@ -276,6 +277,15 @@ function routeAll(
       ) {
         unique(resolved.flatMap((r) => r.columns), table, inView);
       }
+      return;
+    }
+    // A choice between roles stored as nullable columns of one row is a
+    // predicate over that row, so it is a CHECK like a value comparison
+    // (ddl-role-choice-check.spec.md). Any other shape keeps the spill
+    // below, with the reason and the table it always had.
+    const choice = roleChoiceColumns(c, model, schema);
+    if (choice !== undefined) {
+      route("check", `CHECK (${choicePredicate(c.type, choice.columns)})`, choice.table, inView);
       return;
     }
     spill(inView, "not expressible in SQL DDL", nearestTable(inView));
@@ -640,6 +650,59 @@ function inPlayerTable(found: { table: Table; }, roleId: string, ft: FactType): 
 }
 
 /**
+ * The one table, and the one column per role, on which a role choice
+ * (exclusive-or, inclusive-or or exclusion) can be stated as a CHECK, or
+ * undefined when the shape does not allow one (ddl-role-choice-check.spec.md).
+ * Each role must be in a fact type of arity 2 or more and carried by
+ * exactly one column of its own player's table, the test the mandatory
+ * rule uses, and those tables must be one. A unary role is a flag whose
+ * value, not whether it is null, says the role is played; a composite key
+ * can be partly null; and a repeated role would count its column twice and
+ * reject rows the rule allows. Each of those is refused, not guessed at.
+ */
+function roleChoiceColumns(
+  c: Constraint,
+  model: OrmModel,
+  schema: RelationalSchema,
+): { table: string; columns: string[]; } | undefined {
+  if (c.type !== "exclusive_or" && c.type !== "disjunctive_mandatory" && c.type !== "exclusion") {
+    return undefined;
+  }
+  const roleIds = c.roleIds;
+  if (roleIds === undefined || roleIds.length < 2 || new Set(roleIds).size !== roleIds.length) {
+    return undefined;
+  }
+  let table: string | undefined;
+  const columns: string[] = [];
+  for (const roleId of roleIds) {
+    const located = findRole(roleId, undefined, model);
+    if (!located || located.factType.arity < 2) return undefined;
+    const found = findColumns(roleId, schema);
+    if (!found || found.columns.length !== 1 || !inPlayerTable(found, roleId, located.factType)) {
+      return undefined;
+    }
+    if (table !== undefined && table !== found.table.name) return undefined;
+    table = found.table.name;
+    columns.push(found.columns[0]!);
+  }
+  return table === undefined ? undefined : { table, columns };
+}
+
+/**
+ * The CHECK predicate for a role choice. One count form serves every
+ * number of roles: the hand-written pairwise form for "exactly one" grows
+ * as n squared and has no "at most one" over three
+ * (ddl-role-choice-check.spec.md, Alternatives considered).
+ */
+function choicePredicate(kind: Constraint["type"], columns: readonly string[]): string {
+  if (kind === "disjunctive_mandatory") {
+    return columns.map((col) => `${col} IS NOT NULL`).join(" OR ");
+  }
+  const count = columns.map((col) => `CASE WHEN ${col} IS NULL THEN 0 ELSE 1 END`).join(" + ");
+  return `${count} ${kind === "exclusion" ? "<=" : "="} 1`;
+}
+
+/**
  * Why the relational mapping does not enforce a mandatory role, and the
  * table to note it at, or undefined when it does: a NOT NULL column for
  * the role in its own player's table (mandatory-role-routing.spec.md,
@@ -695,15 +758,6 @@ function valueColumnForUniqueness(
   const partnerPlayer = partner ? model.getObjectType(partner.playerId) : undefined;
   if (player?.kind !== "value" || partnerPlayer?.kind !== "entity") return undefined;
   return partner ? findColumn(partner.id, schema) : undefined;
-}
-
-/** The role id of the value side of an entity-value binary, if any. */
-function valueRoleOf(ft: FactType, model: OrmModel): string | undefined {
-  if (ft.arity !== 2) return undefined;
-  const valueRole = ft.roles.find(
-    (r) => model.getObjectType(r.playerId)?.kind === "value",
-  );
-  return valueRole?.id;
 }
 
 /** The table nearest to a fact type, for placing spillway comments. */

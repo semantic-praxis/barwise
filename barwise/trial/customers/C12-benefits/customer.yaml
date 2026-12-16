@@ -102,7 +102,7 @@ personas:
           DDL has no deontic modality: a constraint is enforced or it is not, so
           an obligation that a row may break cannot be written. (barwise-1077)
       - artifact_kind: ddl
-        check: { sentence: "It is obligatory that The combination of Recipient and Program is unique across fact types." }
+        check: { sentence: "It is obligatory that for each Recipient and Program, at most one Sanction is imposed on that Recipient and applies to that Program." }
         reason: >-
           DDL has no deontic modality: a constraint is enforced or it is not, so
           an obligation that a row may break cannot be written. (barwise-1077)

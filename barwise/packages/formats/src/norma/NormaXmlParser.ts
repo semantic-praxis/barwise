@@ -28,7 +28,6 @@ import type {
   NormaPathedRolePurpose,
   NormaReading,
   NormaReadingOrder,
-  NormaRingType,
   NormaRole,
   NormaRoleInstanceDecl,
   NormaShape,
@@ -39,6 +38,7 @@ import type {
   NormaValueType,
   NormaValueTypeInstance,
 } from "./NormaXmlTypes.js";
+import { ringTypesFromNorma } from "./ringTypes.js";
 
 /**
  * Error thrown when the XML cannot be parsed or does not have the
@@ -102,7 +102,7 @@ export function parseNormaXml(xml: string): NormaDocument {
   const entityTypes = parseEntityTypes(objects);
   const valueTypes = parseValueTypes(objects);
   const objectifiedTypes = parseObjectifiedTypes(objects);
-  const factTypes = parseFactTypes(facts);
+  const factTypes = parseFactTypes(facts, internalConstraintOrder(xml));
   const subtypeFacts = parseSubtypeFacts(facts);
   const parsedConstraints = parseConstraints(constraints);
   const dataTypes = parseDataTypes(dataTypesSection);
@@ -395,15 +395,13 @@ function parseValueRanges(
 
 function parseFactTypes(
   facts: Record<string, unknown> | undefined,
+  constraintOrder: readonly (readonly NormaId[])[],
 ): NormaFactType[] {
   if (!facts) return [];
   // Only parse <Fact>, skip <SubtypeFact> and <ImpliedFact>.
-  return asArray(facts["Fact"]).map((ft) => {
+  return asArray(facts["Fact"]).map((ft, i) => {
     const factRoles = child(ft, "FactRoles") as Record<string, unknown> | undefined;
     const readingOrders = child(ft, "ReadingOrders") as Record<string, unknown> | undefined;
-    const internalConstraints = child(ft, "InternalConstraints") as
-      | Record<string, unknown>
-      | undefined;
     const defs = parseDefinitionText(ft);
 
     return {
@@ -411,7 +409,7 @@ function parseFactTypes(
       name: attr(ft, "_Name") ?? "",
       roles: parseRoles(factRoles),
       readingOrders: parseReadingOrders(readingOrders),
-      internalConstraintRefs: parseInternalConstraintRefs(internalConstraints),
+      internalConstraintRefs: constraintOrder[i] ?? [],
       definition: defs,
       note: parseNotesText(ft),
       derivationRule: parseDerivationRule(ft),
@@ -626,29 +624,59 @@ function firstRoleSequence(
   return seqs.length > 0 ? seqs[0] : undefined;
 }
 
-function parseInternalConstraintRefs(
-  ic: Record<string, unknown> | undefined,
-): NormaId[] {
-  if (!ic) return [];
-  const refs: NormaId[] = [];
-  for (
-    const tag of [
-      "UniquenessConstraint",
-      "MandatoryConstraint",
-      "FrequencyConstraint",
-      "RingConstraint",
-      "ValueConstraint",
-      "SubsetConstraint",
-      "ExclusionConstraint",
-      "EqualityConstraint",
-    ]
-  ) {
-    for (const el of asArray(ic[tag])) {
-      const ref = attr(el, "ref");
-      if (ref) refs.push(asNormaId(ref));
-    }
-  }
-  return refs;
+/** The constraint kinds a fact's InternalConstraints may reference. */
+const INTERNAL_CONSTRAINT_TAGS: ReadonlySet<string> = new Set([
+  "UniquenessConstraint",
+  "MandatoryConstraint",
+  "FrequencyConstraint",
+  "RingConstraint",
+  "ValueConstraint",
+  "SubsetConstraint",
+  "ExclusionConstraint",
+  "EqualityConstraint",
+]);
+
+/** A node of fast-xml-parser's `preserveOrder` output. */
+type OrderedNode = Record<string, unknown>;
+
+/** The children of each node in `nodes` whose tag is `tag`, in order. */
+function orderedChildren(nodes: readonly OrderedNode[], tag: string): OrderedNode[][] {
+  return nodes.flatMap((n) => (Array.isArray(n[tag]) ? [n[tag] as OrderedNode[]] : []));
+}
+
+/**
+ * Each <Fact>'s InternalConstraints refs in document order, one list per
+ * fact in the order the facts appear under the first <Facts>.
+ *
+ * The main parse groups an element's children by tag, so it reads every
+ * UniquenessConstraint ref before any MandatoryConstraint ref. Phase 1
+ * maps a fact's constraints in ref order, so that grouping reordered a
+ * fact type's constraints on the first import and changed a barwise
+ * model's NORMA export after one round trip (barwise-3px). This second,
+ * order-preserving parse reads the same text for the one place order
+ * matters; it walks the same path the main parse does, so its i-th list
+ * belongs to the main parse's i-th fact.
+ */
+function internalConstraintOrder(xml: string): NormaId[][] {
+  const parser = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: "@_",
+    removeNSPrefix: true,
+    preserveOrder: true,
+  });
+  const doc = parser.parse(xml) as OrderedNode[];
+  const model = orderedChildren(orderedChildren(doc, "ORM2")[0] ?? [], "ORMModel")[0] ?? [];
+  const facts = orderedChildren(model, "Facts")[0] ?? [];
+  return facts
+    .filter((n) => Array.isArray(n["Fact"]))
+    .map((fact) => {
+      const ic = orderedChildren(fact["Fact"] as OrderedNode[], "InternalConstraints")[0] ?? [];
+      return ic.flatMap((n) => {
+        const tag = Object.keys(n).find((k) => k !== ":@");
+        const ref = String((n[":@"] as Record<string, unknown> | undefined)?.["@_ref"] ?? "");
+        return tag && INTERNAL_CONSTRAINT_TAGS.has(tag) && ref !== "" ? [asNormaId(ref)] : [];
+      });
+    });
 }
 
 // ---- Subtype Fact Parsing ----
@@ -849,7 +877,7 @@ function parseConstraints(
       id: asNormaId(attr(rc, "id") ?? ""),
       name: attr(rc, "Name") ?? "",
       ...(attr(rc, "Modality") === "Deontic" ? { modality: "deontic" as const } : {}),
-      ringType: normalizeRingType(ringTypeStr),
+      ringTypes: ringTypesFromNorma(ringTypeStr),
       roleRefs: roleSeq ? parseRoleSequenceRefs(roleSeq) : [],
       ...(joinPath ? { joinPath } : {}),
       ...(unreadableJoin ? { unreadableJoin: true as const } : {}),
@@ -959,37 +987,14 @@ function parseJoinProjections(
 // ---- Data Type Parsing ----
 
 /**
- * Known NORMA data type tag suffixes. The parser scans the DataTypes
- * section for any child element whose tag ends with "DataType" and
- * derives a kind string from the tag name.
+ * A child of the DataTypes section is a data type when its tag ends in
+ * "DataType". Every such tag is read, not a fixed list: the list this
+ * replaced lacked UniqueIdentifierDataType and the raw-data tags, which
+ * the writer emits, so a uuid or binary value type re-imported with no
+ * data type (barwise-ro8). The mapper turns a kind it does not know into
+ * "other" and UnspecifiedDataType into no data type.
  */
-const knownDataTypeTags = [
-  "FixedLengthTextDataType",
-  "VariableLengthTextDataType",
-  "LargeLengthTextDataType",
-  "AutoCounterNumericDataType",
-  "SignedIntegerNumericDataType",
-  "UnsignedIntegerNumericDataType",
-  "FloatingPointNumericDataType",
-  "DecimalNumericDataType",
-  "MoneyNumericDataType",
-  "DateTemporalDataType",
-  "DateAndTimeTemporalDataType",
-  "TimeTemporalDataType",
-  "TrueOrFalseLogicalDataType",
-  "YesOrNoLogicalDataType",
-  "RowIdOtherDataType",
-  "OleObjectRawDataDataType",
-  "PictureRawDataDataType",
-  "AutoTimestampTemporalDataType",
-  "UnsignedTinyIntegerNumericDataType",
-  "UnsignedSmallIntegerNumericDataType",
-  "SignedSmallIntegerNumericDataType",
-  "SignedLargeIntegerNumericDataType",
-  "UnsignedLargeIntegerNumericDataType",
-  "DoublePrecisionFloatingPointNumericDataType",
-  "SinglePrecisionFloatingPointNumericDataType",
-];
+const DATA_TYPE_TAG = /^[A-Z][A-Za-z]*DataType$/;
 
 /**
  * Derive a normalized kind string from a NORMA DataType tag name.
@@ -1115,11 +1120,10 @@ function parseDataTypes(
   if (!section) return [];
   const result: NormaDataType[] = [];
 
-  // Iterate over known data type tags. Each tag may appear once
-  // (not in arrayTags) as a single element or not at all.
-  for (const tag of knownDataTypeTags) {
-    const el = section[tag];
-    if (el == null) continue;
+  // Each tag may appear once (not in arrayTags) as a single element, or
+  // several times as an array.
+  for (const [tag, el] of Object.entries(section)) {
+    if (!DATA_TYPE_TAG.test(tag) || el == null) continue;
     // Could be a single object or array if multiple of same type.
     const elements = Array.isArray(el)
       ? (el as Record<string, unknown>[])
@@ -1133,30 +1137,4 @@ function parseDataTypes(
   }
 
   return result;
-}
-
-function normalizeRingType(raw: string): NormaRingType {
-  const lower = raw.toLowerCase().replace(/[_\s]/g, "");
-  const map: Record<string, NormaRingType> = {
-    irreflexive: "irreflexive",
-    asymmetric: "asymmetric",
-    antisymmetric: "antisymmetric",
-    intransitive: "intransitive",
-    acyclic: "acyclic",
-    symmetric: "symmetric",
-    transitive: "transitive",
-    purelyreflexive: "purely_reflexive",
-  };
-  const ringType = map[lower];
-  if (ringType === undefined) {
-    // Reject rather than coerce: silently rewriting an unrecognized
-    // ring type to "irreflexive" changed the model's semantics with
-    // nothing reporting it (barwise-869). The import format wraps
-    // this into a NormaImportError.
-    throw new Error(
-      `Unrecognized ring constraint type "${raw}" in NORMA document`
-        + ` (expected one of: ${Object.keys(map).join(", ")}).`,
-    );
-  }
-  return ringType;
 }

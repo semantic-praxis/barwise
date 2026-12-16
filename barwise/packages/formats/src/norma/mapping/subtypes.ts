@@ -79,7 +79,10 @@ export function mapObjectifiedTypes(ctx: NormaMappingContext): void {
  * The constraints over subtypes NORMA states over supertype meta-roles
  * (orm-format-3 WS4b), one for each: an ExclusionConstraint whose role
  * sequences are all meta-roles is an exclusion, and a non-simple, non-implied
- * MandatoryConstraint over them a disjunctive mandatory. An exclusion and a
+ * MandatoryConstraint over them a disjunctive mandatory. A simple mandatory
+ * on one supertype meta-role says each supertype instance is that subtype,
+ * a disjunctive mandatory over one subtype fact, as the writer states one
+ * (barwise-yx8). An exclusion and a
  * mandatory over the same subtypes, with one modality, are one exclusive-or,
  * as NORMA draws a partition. Each keeps NORMA's modality, and is built
  * under the allocator's id until the replay names it.
@@ -92,8 +95,8 @@ function subtypeConstraints(
   ctx: NormaMappingContext,
   bySupertypeRole: ReadonlyMap<string, string>,
 ): ExternalConstraint[] {
-  const over = (roles: readonly string[]) =>
-    roles.length >= 2 && roles.every((r) => bySupertypeRole.has(r))
+  const over = (roles: readonly string[], fewest = 2) =>
+    roles.length >= fewest && roles.every((r) => bySupertypeRole.has(r))
       ? roles.map((r) => bySupertypeRole.get(r)!)
       : undefined;
   const modalityOf = (nc: NormaConstraint) =>
@@ -107,8 +110,10 @@ function subtypeConstraints(
     if (nc.type === "exclusion") {
       const ids = over(nc.roleSequences.flat());
       if (ids) exclusions.push({ nc, ids });
-    } else if (nc.type === "mandatory" && !nc.isSimple && !nc.isImplied) {
-      const ids = over(nc.roleRefs);
+    } else if (nc.type === "mandatory" && !nc.isImplied) {
+      const ids = nc.isSimple
+        ? (nc.roleRefs.length === 1 ? over(nc.roleRefs, 1) : undefined)
+        : over(nc.roleRefs);
       if (ids) mandatories.push({ nc, ids });
     }
   }

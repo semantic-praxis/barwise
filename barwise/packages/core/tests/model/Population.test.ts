@@ -222,3 +222,69 @@ describe("a fact instance id (barwise-wcg.4kp)", () => {
     expect(pop.instances.map((i) => i.id)).toEqual(["F.population.2", "F.population.1"]);
   });
 });
+
+describe("a fact instance id across populations (barwise-wcg.ezo)", () => {
+  /** A model whose ids are local names, with one fact type F of one role. */
+  function model40(): OrmModel {
+    const m = new OrmModel({ name: "M", idsAcrossKinds: true });
+    m.addObjectType({ id: "P", name: "P", kind: "entity", referenceMode: "nr" });
+    m.addFactType({
+      id: "F",
+      name: "P exists",
+      roles: [{ id: "F.r", name: "exists", playerId: "P" }],
+      readings: ["{0} exists"],
+    });
+    return m;
+  }
+  const held = { id: "F.population.1", roleValues: { "F.r": "1" } };
+
+  it("is refused when a second population states it", () => {
+    const m = model40();
+    m.addPopulation({ id: "F.population", factTypeId: "F", instances: [held] });
+    expect(() => m.addPopulation({ id: "F.population_2", factTypeId: "F", instances: [held] }))
+      .toThrow(
+        /Id "F\.population\.1" is held by a fact instance of population "F\.population", so/,
+      );
+    expect(m.populations.map((p) => p.id)).toEqual(["F.population"]);
+  });
+
+  it("is refused when a second population adds it later", () => {
+    const m = model40();
+    m.addPopulation({ id: "F.population", factTypeId: "F", instances: [held] });
+    const other = m.addPopulation({ id: "F.population_2", factTypeId: "F" });
+    expect(() => other.addInstance(held)).toThrow(DuplicateIdError);
+    expect(other.instances).toHaveLength(0);
+  });
+
+  it("is not minted onto an id another population states", () => {
+    const m = model40();
+    m.addPopulation({ id: "F.population_2", factTypeId: "F", instances: [held] });
+    const pop = m.addPopulation({
+      id: "F.population",
+      factTypeId: "F",
+      instances: [{ roleValues: {} }],
+    });
+    expect(pop.instances.map((i) => i.id)).toEqual(["F.population.2"]);
+    expect(pop.addInstance({ roleValues: {} }).id).toBe("F.population.3");
+  });
+
+  it("is free once the population holding it is removed", () => {
+    const m = model40();
+    m.addPopulation({ id: "F.population", factTypeId: "F", instances: [held] });
+    m.removePopulation("F.population");
+    expect(m.addPopulation({ id: "F.population_2", factTypeId: "F", instances: [held] }).instances)
+      .toHaveLength(1);
+  });
+
+  it("may repeat across populations in a model whose ids are not local names (2.0, 3.x)", () => {
+    const m = makeModel();
+    const ft = m.factTypes[0]!.id;
+    m.addPopulation({ id: "p1", factTypeId: ft, instances: [{ id: "i1", roleValues: {} }] });
+    const second = m.addPopulation({
+      id: "p2",
+      factTypeId: ft,
+      instances: [{ id: "i1", roleValues: {} }],
+    });
+    expect(second.instances.map((i) => i.id)).toEqual(["i1"]);
+  });
+});

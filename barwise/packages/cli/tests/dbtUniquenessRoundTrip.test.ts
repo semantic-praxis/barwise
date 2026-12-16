@@ -45,8 +45,8 @@ const MODELS = [
   "trial/customers/C10-university/kernel.orm.yaml",
   "trial/customers/C11-analytics/kernel.orm.yaml",
   "trial/customers/C12-benefits/kernel.orm.yaml",
-  "trial/findings/barwise-nqd/base.orm.yaml",
-  "trial/findings/barwise-nqd/incoming.orm.yaml",
+  "trial/findings/barwise-hex/base.orm.yaml",
+  "trial/findings/barwise-hex/incoming.orm.yaml",
   "trial/findings/barwise-rkm/after.orm.yaml",
   "trial/findings/barwise-rkm/before.orm.yaml",
 ];
