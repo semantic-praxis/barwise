@@ -20,6 +20,7 @@
 
 import type { CompletionRequest, CompletionResponse, LlmClient } from "../LlmClient.js";
 import { hashPrompt } from "../prompt/promptHash.js";
+import { classifyError } from "./errorClass.js";
 
 export interface LlmCallRecord {
   /** Caller-supplied, because this package reads no clock. */
@@ -145,26 +146,4 @@ export function withCallLog(
       }
     },
   };
-}
-
-/**
- * Reduce an error to a coarse class.
- *
- * Deliberately not the message. This mirrors the retry classifier in
- * `@barwise/promptlab` without importing it -- that package depends on
- * this one, and a shared vocabulary is not worth inverting the graph
- * for.
- */
-function classifyError(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err);
-  if (/\brate limit|\btoo many requests|\boverloaded\b|\bquota\b/i.test(message)) {
-    return "rate_limit";
-  }
-  if (/\bapi key\b|\bauthentication\b|\bunauthorized\b|\bpermission\b/i.test(message)) {
-    return "auth";
-  }
-  if (/\btimeout\b|\btimed out\b|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND/i.test(message)) {
-    return "network";
-  }
-  return "other";
 }

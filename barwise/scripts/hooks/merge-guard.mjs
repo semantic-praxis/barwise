@@ -22,13 +22,18 @@
  *
  * Exit codes are Claude Code's hook contract: 2 blocks and hands stderr to
  * the agent. Unlike python-uv-guard, an unreadable API also blocks: the
- * merge needs the same API, so blocking loses nothing.
+ * merge needs the same API, so blocking loses nothing. So does one that does
+ * not answer within GH_MS: left to run, the read would be killed by the
+ * harness's own hook timeout instead, and what a timed-out PreToolUse hook
+ * does there has not been measured; if it does not block, the merge would go
+ * ahead unchecked (barwise-me4).
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { apiFields, flagValue, ghCalls, repoFromRemote, subcommand } from "../lib/gh-command.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;
+const GH_MS = 15_000;
 const OWNER_DIRECTED = /^Owner-directed:/m;
 const VERDICT_LINE =
   /^\*{0,2}Review verdict on head ([0-9a-f]{40})\*{0,2}: \*{0,2}(.+?)\*{0,2}\.$/i;
@@ -38,8 +43,16 @@ function block(...reasons) {
   process.exit(2);
 }
 
-function run(cmd, args) {
-  const r = spawnSync(cmd, args, { encoding: "utf8" });
+/** gh's output, or null when it failed; blocks, naming `what`, when it does not answer. */
+function run(cmd, args, what) {
+  const r = spawnSync(cmd, args, { encoding: "utf8", timeout: GH_MS });
+  if (r.error?.code === "ETIMEDOUT") {
+    block(
+      `\`${cmd} ${args.slice(0, 2).join(" ")}\` did not answer within ${
+        GH_MS / 1000
+      } seconds, so ${what}`,
+    );
+  }
   return r.error || r.status !== 0 ? null : r.stdout;
 }
 
@@ -63,7 +76,7 @@ function prOfGhMerge(args, positional) {
     "url",
     "-q",
     ".url",
-  ]);
+  ], "which pull request this merges is unknown");
   const v = fromUrl(out ?? "");
   return v ? { owner: v[1], repo: v[2], number: Number(v[3]) } : null;
 }
@@ -147,7 +160,7 @@ function verdictsFor(pr, sha) {
     "--paginate",
     "--jq",
     '.[] | (.body // "" | split("\\n") | .[0]) | @json',
-  ]);
+  ], `the review comments of ${pr.owner}/${pr.repo}#${pr.number} cannot be confirmed`);
   if (out === null) return null;
   try {
     return out.split("\n").filter(Boolean)

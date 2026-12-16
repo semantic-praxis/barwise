@@ -21,7 +21,7 @@ import {
 import { nameIdBase, populationIdBase, roleIdBase, suffixed } from "./idRules.js";
 import { checkedIri, NAMESPACE_PATTERN } from "./iri.js";
 import { mint, type Mintable } from "./mint.js";
-import { isNfc, LOCAL_NAME_PATTERN, localName } from "./name.js";
+import { isNfc, LOCAL_NAME_PATTERN, localName, requireName } from "./name.js";
 import {
   objectificationRef,
   ObjectifiedFactType,
@@ -226,6 +226,22 @@ export class OrmModel implements ConstraintModel {
 
   get name(): string {
     return this._name;
+  }
+
+  /**
+   * Refuse `JSON.stringify(model)`. The element stores are Maps, which
+   * JSON writes as `{}`, so a stringified model is a correctly named model
+   * with no elements and nothing fails: the MCP `orm-model://` resource
+   * served exactly that until barwise-8n5. The document is
+   * `writeDocument(model)`, or `OrmYamlSerializer.serialize` for the file
+   * (barwise-9ut).
+   */
+  toJSON(): never {
+    throw new TypeError(
+      `OrmModel "${this._name}" cannot be stringified: its elements are in Maps, which JSON `
+        + "writes as {}. Use writeDocument(model) for the document, or "
+        + "OrmYamlSerializer.serialize(model) for the file.",
+    );
   }
 
   /**
@@ -493,11 +509,11 @@ export class OrmModel implements ConstraintModel {
       "object type",
       (e) => `object type ${quoted(e.name)}`,
     );
-    const existing = this.getObjectTypeByName(config.name);
-    if (existing) {
-      throw new Error(
-        `Object type "${config.name}" already exists in model "${this._name}".`,
-      );
+    // Compared as stored: the name is kept trimmed, so " Car " beside "Car"
+    // is the same name and would otherwise give two object types named Car.
+    const name = requireName(config.name);
+    if (this.getObjectTypeByName(name)) {
+      throw new Error(`Object type "${name}" already exists in model "${this._name}".`);
     }
     const ot = createObjectType(
       config.id === undefined ? { ...config, id: this.mintedId(nameIdBase(config.name)) } : config,
@@ -587,10 +603,17 @@ export class OrmModel implements ConstraintModel {
     return [...this._preferredIdentifiers];
   }
 
-  /** Clear every reference to a constraint that is gone. */
+  /**
+   * Clear every reference to a constraint that is gone. Called after the
+   * removal released its ids, so an id another constraint still holds (a
+   * repeat, which `structural/duplicate-constraint-id` reports) keeps the
+   * identifier that names it (barwise-wcg.39l).
+   */
   private dropPreferredIdentifiersTo(constraintIds: ReadonlySet<string>): void {
     for (const [entityId, constraintId] of this._preferredIdentifiers) {
-      if (constraintIds.has(constraintId)) this._preferredIdentifiers.delete(entityId);
+      if (!constraintIds.has(constraintId)) continue;
+      if (this._ids.kindsHolding(constraintId).includes("constraint")) continue;
+      this._preferredIdentifiers.delete(entityId);
     }
   }
 
@@ -639,11 +662,13 @@ export class OrmModel implements ConstraintModel {
 
   /**
    * Remove a constraint across fact types by identity, as merge and the
-   * fact type removal below need.
+   * fact type removal below need. One the model does not hold (a stale
+   * copy) removes nothing, so it clears no preferred identifier either.
    */
   removeConstraint(constraint: ExternalConstraint): void {
     const i = this._constraints.indexOf(constraint);
-    if (i >= 0) this.dropConstraintAt(i);
+    if (i < 0) return;
+    this.dropConstraintAt(i);
     if (constraint.id !== undefined) this.dropPreferredIdentifiersTo(new Set([constraint.id]));
   }
 
@@ -862,11 +887,10 @@ export class OrmModel implements ConstraintModel {
     options?: AddFactTypeOptions,
   ): FactType {
     this.refuseHeldId(this._factTypes, config, "fact type", (e) => `fact type ${quoted(e.name)}`);
-    const existing = this.getFactTypeByName(config.name);
-    if (existing) {
-      throw new Error(
-        `Fact type "${config.name}" already exists in model "${this._name}".`,
-      );
+    // Compared as stored, as addObjectType does.
+    const name = requireName(config.name);
+    if (this.getFactTypeByName(name)) {
+      throw new Error(`Fact type "${name}" already exists in model "${this._name}".`);
     }
 
     // Validate that all role players exist.
@@ -956,7 +980,7 @@ export class OrmModel implements ConstraintModel {
       const over = options?.constraintsOver?.(ft.roles.map((r) => r.id)) ?? [];
       for (const c of over) ft.addConstraint(c);
     } catch (err) {
-      this.removeFactType(ft.id);
+      this.unstoreFactType(ft);
       throw err;
     } finally {
       this._addingFactType = false;
@@ -1015,9 +1039,7 @@ export class OrmModel implements ConstraintModel {
       }
     }
 
-    this._factTypes.delete(id);
-    for (const [held, kind] of idsWithin(ft)) this._ids.release(held, kind);
-    ft.leaveModel(this._admission);
+    this.unstoreFactType(ft);
     // An entity identified by one of its constraints is no longer: the
     // reference goes with the constraint, so a saved model does not name a
     // constraint that does not exist.
@@ -1037,6 +1059,21 @@ export class OrmModel implements ConstraintModel {
     };
     for (const c of this._constraints.filter(within)) this.removeConstraint(c);
     this.pruneDiagramReferences(id);
+  }
+
+  /**
+   * Take a fact type out of the store and the id index and part it from
+   * the model's admission: exactly what `addFactType` put in. A refused
+   * add rolls back with this alone. It went through `removeFactType`,
+   * whose cleanup also drops preferred identifiers, constraints across fact
+   * types and diagram entries that name the fact type's ids, so in a
+   * lenient model a refused add deleted dangling references that were
+   * there before it (barwise-wcg.nfv).
+   */
+  private unstoreFactType(ft: FactType): void {
+    this._factTypes.delete(ft.id);
+    for (const [held, kind] of idsWithin(ft)) this._ids.release(held, kind);
+    ft.leaveModel(this._admission);
   }
 
   // ---- Subtype Facts ----
@@ -1377,11 +1414,21 @@ export class OrmModel implements ConstraintModel {
       );
     }
     // Its fact type's id and `.population`, under the suffix rule (decision 7).
-    const pop = new Population(
-      config.id === undefined
-        ? { ...config, id: this.mintedId(populationIdBase(config.factTypeId)) }
-        : config,
-    );
+    const id = config.id ?? this.mintedId(populationIdBase(config.factTypeId));
+    // Where every id is a local name, an instance id is one too, so another
+    // population's instance may not hold it (barwise-wcg.ezo). The editor's
+    // source map and the population rules find an instance by its id alone.
+    const heldElsewhere = this._idsAcrossKinds
+      ? (instanceId: string): string | undefined => {
+        for (const other of this._populations.values()) {
+          if (other.id !== id && other.getInstance(instanceId)) {
+            return `a fact instance of population "${other.id}"`;
+          }
+        }
+        return undefined;
+      }
+      : undefined;
+    const pop = new Population({ ...config, id }, heldElsewhere);
     this._populations.set(pop);
     return pop;
   }

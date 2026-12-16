@@ -1001,4 +1001,83 @@ describe("DiagramSession", () => {
     expect(names).not.toContain("Vehicle");
     expect(names).not.toContain("Car");
   });
+  describe("a constraint across fact types under ghosts (barwise-ejs)", () => {
+    /** The ids of the constraint nodes the presentation draws. */
+    const constraintNodes = (p: { graph: { nodes: readonly { kind: string; id: string; }[]; }; }) =>
+      p.graph.nodes.filter((n) => n.kind === "constraint").map((n) => n.id);
+
+    it("dims a constraint that only ghost fact types bring in", async () => {
+      const model = new ModelBuilder("Ghosts")
+        .withEntityType("A", { referenceMode: "id" })
+        .withEntityType("B", { referenceMode: "id" })
+        .withBinaryFactType("B likes A", {
+          role1: { player: "B", name: "likes" },
+          role2: { player: "A", name: "is liked by" },
+        })
+        .withBinaryFactType("B hates A", {
+          role1: { player: "B", name: "hates" },
+          role2: { player: "A", name: "is hated by" },
+        })
+        .build();
+      model.addConstraint({
+        type: "exclusion",
+        roleIds: [
+          model.getFactTypeByName("B likes A")!.roles[0]!.id,
+          model.getFactTypeByName("B hates A")!.roles[0]!.id,
+        ],
+      });
+      model.addDiagramLayout({
+        name: "JustA",
+        positions: {},
+        orientations: {},
+        elements: ids(model, "A"),
+      });
+      const session = new DiagramSession(model);
+      session.apply({ type: "loadView", viewName: "JustA" });
+      expect(constraintNodes(await session.present())).toEqual([]);
+
+      session.apply({ type: "showNeighbors", nodeId: otId(model, "A") });
+      const p = await session.present();
+      const drawn = constraintNodes(p);
+      expect(drawn).toHaveLength(1);
+      expect(p.ghostNodeIds).toContain(drawn[0]);
+    });
+
+    it("keeps a constraint solid when one of its fact types is in view", async () => {
+      const model = new ModelBuilder("Ghosts")
+        .withEntityType("A", { referenceMode: "id" })
+        .withEntityType("B", { referenceMode: "id" })
+        .withEntityType("C", { referenceMode: "id" })
+        .withBinaryFactType("A knows C", {
+          role1: { player: "A", name: "knows" },
+          role2: { player: "C", name: "is known by" },
+        })
+        .withBinaryFactType("A knows B", {
+          role1: { player: "A", name: "knows" },
+          role2: { player: "B", name: "is known by" },
+        })
+        .build();
+      model.addConstraint({
+        type: "exclusion",
+        roleIds: [
+          model.getFactTypeByName("A knows C")!.roles[0]!.id,
+          model.getFactTypeByName("A knows B")!.roles[0]!.id,
+        ],
+      });
+      model.addDiagramLayout({
+        name: "AC",
+        positions: {},
+        orientations: {},
+        elements: ids(model, "A", "C"),
+      });
+      const session = new DiagramSession(model);
+      session.apply({ type: "loadView", viewName: "AC" });
+      session.apply({ type: "showNeighbors", nodeId: otId(model, "A") });
+      const p = await session.present();
+      const drawn = constraintNodes(p);
+      expect(drawn).toHaveLength(1);
+      expect(p.ghostNodeIds).toContain(ftId(model, "A knows B"));
+      expect(p.ghostNodeIds).not.toContain(drawn[0]);
+    });
+  });
 });

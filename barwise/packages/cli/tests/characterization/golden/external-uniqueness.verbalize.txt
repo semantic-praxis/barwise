@@ -5,7 +5,7 @@ Room has RoomNumber
 RoomNumber numbers Room
   Each Room has at most one RoomNumber.
 Constraints across fact types
-  The combination of Building and RoomNumber is unique across fact types.
+  For each Building and RoomNumber, at most one Room is in that Building and has that RoomNumber.
 == Open questions ==
 [room] No model description. Add a definition to the entity type.
 [room.room_id] Data type was not declared; exported as TEXT. Add a data type to the value type.
