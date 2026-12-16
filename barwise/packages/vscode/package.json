@@ -644,7 +644,7 @@
             },
             "outputPath": {
               "type": "string",
-              "description": "File path to write the exported text to (returned inline when omitted)"
+              "description": "File path to write the exported text to, recorded in the lineage manifest beside a saved model file (returned inline when omitted)"
             },
             "domain": {
               "type": "string",
