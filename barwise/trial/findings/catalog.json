@@ -41,12 +41,12 @@
       "note": "barwise-oph reached from the sprint-1 round trip: NORMA has no place for the population sample flag, so the re-imported populations count as real, their instances enter the object universe, and every mandatory role they do not play reports a violation. The model that was exported validates clean."
     },
     {
-      "id": "openapi-export-comment-header",
-      "issue": "barwise-sxh",
+      "id": "openapi-import-roundtrip",
+      "issue": "barwise-j8c",
       "severity": "S1",
-      "step": "^roundtrip-(diff|reimport):",
+      "step": "^roundtrip-diff:",
       "importer": "openapi",
-      "note": "The default OpenAPI export writes a /* comment */ header when the model has diagnostics (which it always has after barwise-lh9), so the .json is not JSON and the importer returns an empty model with exit 0 (barwise-sxh)."
+      "note": "An imported OpenAPI model exported as OpenAPI and imported again is not the same model: reference modes come back renamed (patientId to patient_id), entities gain preferred identifiers, and reference fact types come back named by their property (barwise-j8c). Until barwise-sxh these rows read as an empty re-import; the imported models carry no validation errors, so that header was no longer what failed them."
     },
     {
       "id": "openapi-roundtrip-loss",

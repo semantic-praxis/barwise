@@ -132,6 +132,10 @@ Options:
   multi-file formats like `dbt`; defaults to stdout
 - `--no-annotate` -- exclude TODO/NOTE annotations
 - `--strict` -- fail on validation errors
+  (without it, the export goes ahead and records them: as a comment
+  block in `ddl` output and in the `dbt` and `avro` text on stdout, but
+  not in the files they write to a directory; and in `openapi` as
+  `info.x-barwise-validation-errors`, so the file stays JSON)
 - `--no-examples` -- exclude population example data
 - `--dialect <name>` -- for `ddl`: the SQL dialect to write, one of
   `ansi` (the default), `snowflake`, `bigquery`, `postgres`, `mysql`,
