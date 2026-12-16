@@ -8,7 +8,8 @@
  * prompt test outside it would pay the import. Files that load every
  * command load it too without naming it, so this check cannot see them:
  * cli.test.ts, commandRouting.test.ts and
- * docs/gettingStartedDocs.test.ts. barwise-xlw holds the general fix.
+ * docs/gettingStartedDocs.test.ts. Why the import is slow, and why no
+ * general fix was taken, is measured at `warmPromptCommand` (barwise-xlw).
  * The check is textual, and asks only for the one form the helper is
  * called in.
  */
