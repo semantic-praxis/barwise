@@ -112,4 +112,44 @@ describe("a constraint over subtypes through NORMA", () => {
     expect(roles.length).toBe(2);
     expect(roles.every((r) => metaRoles.has(r))).toBe(true);
   });
+
+  it.each(["alethic", "deontic"] as const)(
+    "keeps an %s disjunctive mandatory over one subtype, as a simple mandatory on its meta-role",
+    (modality) => {
+      // "Each Person is an Employee" (barwise-yx8): NORMA reads a mandatory
+      // over one role as a simple one, so the writer writes it simple.
+      const model = new OrmModel({ name: "People" });
+      const person = model.addObjectType({ name: "Person", kind: "entity", referenceMode: "id" });
+      const employee = model.addObjectType({
+        name: "Employee",
+        kind: "entity",
+        referenceMode: "id",
+      });
+      const sf = model.addSubtypeFact({ subtypeId: employee.id, supertypeId: person.id });
+      model.addConstraint({
+        type: "disjunctive_mandatory",
+        ...(modality === "deontic" ? { modality } : {}),
+        subtypeFactIds: [sf.id],
+      });
+      const doc = writeOrmToNorma(model);
+      expect(doc.constraints.filter((c) => c.type === "mandatory")).toEqual([
+        expect.objectContaining({
+          isSimple: true,
+          roleRefs: [doc.subtypeFacts[0]!.supertypeRoleId],
+        }),
+      ]);
+      const back = roundTrip(model);
+      expect(partitions(back)).toEqual([{ type: "disjunctive_mandatory", subtypes: ["Employee"] }]);
+      expect(back.constraints.map((c) => c.modality ?? "alethic")).toEqual([modality]);
+    },
+  );
+
+  it("still writes nothing for an exclusion over one subtype", () => {
+    const model = new OrmModel({ name: "People" });
+    const person = model.addObjectType({ name: "Person", kind: "entity", referenceMode: "id" });
+    const employee = model.addObjectType({ name: "Employee", kind: "entity", referenceMode: "id" });
+    const sf = model.addSubtypeFact({ subtypeId: employee.id, supertypeId: person.id });
+    model.addConstraint({ type: "exclusion", subtypeFactIds: [sf.id] });
+    expect(writeOrmToNorma(model).constraints.filter((c) => c.type === "exclusion")).toEqual([]);
+  });
 });

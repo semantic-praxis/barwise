@@ -22,7 +22,7 @@
 
 import type { Column, RelationalSchema, Table } from "@barwise/core/mapping";
 import { toPascalCase } from "../naming.js";
-import { avroFieldNames } from "./avroNames.js";
+import { avroFieldNames, avroRecordNames } from "./avroNames.js";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -81,8 +81,9 @@ export function renderAvro(
   schema: RelationalSchema,
   options: AvroRenderOptions = {},
 ): AvroSchemaSet {
+  const records = avroRecordNames(schema);
   const schemas: AvroSchema[] = schema.tables.map((table) =>
-    renderTableSchema(table, options.namespace)
+    renderTableSchema(table, records.get(table.name)!, options.namespace)
   );
   return { schemas };
 }
@@ -100,6 +101,7 @@ export function avroSchemaToJson(schema: AvroSchema): string {
 
 function renderTableSchema(
   table: Table,
+  name: string,
   namespace?: string,
 ): AvroSchema {
   const names = avroFieldNames(table);
@@ -109,8 +111,9 @@ function renderTableSchema(
 
   const schema: AvroSchema = {
     type: "record",
-    name: toPascalCase(table.name),
+    name,
     ...(namespace ? { namespace } : {}),
+    ...(name !== toPascalCase(table.name) ? { doc: `The table "${table.name}".` } : {}),
     fields,
   };
 

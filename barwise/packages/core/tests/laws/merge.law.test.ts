@@ -21,11 +21,15 @@ const LAW_TIMEOUT_MS = 120_000;
 
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { ConstraintDelta, FactTypeDelta, ModelDelta } from "../../src/diff/deltas.js";
+import type { FactTypeDelta, ModelDelta } from "../../src/diff/deltas.js";
 import { diffModels } from "../../src/diff/ModelDiff.js";
-import { MERGE_DIFF_OPTIONS, mergeAndValidate, mergeModels } from "../../src/diff/ModelMerge.js";
+import {
+  getStructuralErrors,
+  MERGE_DIFF_OPTIONS,
+  mergeAndValidate,
+  mergeModels,
+} from "../../src/diff/ModelMerge.js";
 import { hashModel } from "../../src/lineage/manifest.js";
-import type { Constraint, ExternalConstraint } from "../../src/model/Constraint.js";
 import { graphOf } from "../../src/model/graph.js";
 import { populationIdBase } from "../../src/model/idRules.js";
 import type { OrmModel } from "../../src/model/OrmModel.js";
@@ -129,57 +133,13 @@ describe("law: merging nothing changes nothing", () => {
  * divergence appearing later fails the second clause, which is the
  * point of naming this one.
  *
- * Where the pair's ids differ, the second clause carries one more
- * exception, and it is the diff's, not the merge's: `operandKey` keys a join path by the
- * ids it is written with, where every other kind reads its roles through
- * the pairing, so a join constraint the merge translated into the base's
- * ids reads as modified against the incoming model's (barwise-bni). The
- * exception is held to what that defect explains: read each path id as
- * what it names in its own model, and the two sides must be the same
- * constraint. A path left in the incoming model's ids names nothing in the
- * merged one, and a path sent to the wrong element names another, so
- * neither passes as the diff's misreading.
+ * Where the pair's ids differ, the second clause used to carry one more
+ * exception, the diff's: a join path was keyed by the ids it was written
+ * with, so a join constraint the merge translated into the base's ids read
+ * as modified against the incoming model's. The diff now reads a join
+ * path through the pairing, as every other kind (barwise-bni), and the
+ * clause holds without it.
  */
-
-/**
- * A constraint with each id its join paths hold read as what it names in
- * `model`: a root as its object type's name, a step's role as its fact
- * type's name and the role's position. An id that names nothing is kept,
- * marked, so it equals no resolved one. Keys are sorted, because a
- * constraint the merge rebuilt lists its fields in another order.
- */
-function withPathsByName(model: OrmModel, constraint: Constraint): unknown {
-  const role = (id: string): string => {
-    const factType = model.factTypes.find((ft) => ft.getRoleById(id) !== undefined);
-    return factType === undefined
-      ? `unresolved ${id}`
-      : `${factType.name} role ${factType.roles.findIndex((r) => r.id === id)}`;
-  };
-  return JSON.parse(
-    JSON.stringify(constraint, (key, value) =>
-      key === "root"
-        ? model.getObjectType(value)?.name ?? `unresolved ${value}`
-        : key === "entry" || key === "exit"
-        ? role(value)
-        : value !== null && typeof value === "object" && !Array.isArray(value)
-        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
-        : value),
-  );
-}
-
-/** A join constraint the diff left unpaired, which barwise-bni may explain. */
-function isUnpairedJoin(delta: ModelDelta): delta is ConstraintDelta {
-  return delta.elementType === "constraint" && (delta.kind === "added" || delta.kind === "removed")
-    && (delta.existing ?? delta.incoming)?.type.startsWith("join_") === true;
-}
-
-/** A join constraint the diff reports as modified, which barwise-bni may explain. */
-function isModifiedJoin(
-  delta: ModelDelta,
-): delta is ConstraintDelta & { existing: ExternalConstraint; incoming: ExternalConstraint; } {
-  return delta.elementType === "constraint" && delta.kind === "modified"
-    && delta.existing !== undefined && delta.incoming?.type.startsWith("join_") === true;
-}
 
 describe("law: accepting every delta yields the incoming model, aliases aside", () => {
   it.each(ID_FORMS)("reproduces the incoming element set, $name", {
@@ -214,7 +174,7 @@ describe("law: accepting every delta yields the incoming model, aliases aside", 
 
   it.each(ID_FORMS)("differs from the incoming model only in unioned aliases, $name", {
     timeout: LAW_TIMEOUT_MS,
-  }, ({ pairOf, idsDiffer }) => {
+  }, ({ pairOf }) => {
     fc.assert(
       fc.property(arbModelPlan(), arbModelPlan(), (drawnExisting, drawnIncoming) => {
         const [existing, incoming] = pairOf(drawnExisting, drawnIncoming);
@@ -222,12 +182,6 @@ describe("law: accepting every delta yields the incoming model, aliases aside", 
         const residual = diffModels(merged, incoming).deltas.filter((d) => d.kind !== "unchanged");
 
         for (const delta of residual) {
-          if (idsDiffer && isModifiedJoin(delta)) {
-            expect(withPathsByName(merged, delta.existing)).toEqual(
-              withPathsByName(incoming, delta.incoming),
-            );
-            continue;
-          }
           expect(describeDelta(delta)).toBe('modified object_type ["aliases changed"]');
         }
       }),
@@ -243,23 +197,30 @@ describe("law: accepting every delta yields the incoming model, aliases aside", 
    * the merge took from the incoming side and did not translate names
    * nothing in the merged model, and `graphOf` lists it. The clause above
    * reads the merged model through the diff's pairing, so where the diff
-   * pairs a kind wrongly (barwise-bni is one case) it is this clause that
+   * pairs a kind wrongly (barwise-bni was one case) it is this clause that
    * still sees a reference left in the incoming model's ids.
    *
-   * References only, through `graphOf`, and not `getStructuralErrors`:
-   * one drawn pair of 250 leaves an accept-all merge holding one
-   * constraint id twice (barwise-qzh), which is a finding about ids the
-   * two files reuse and says nothing about translation.
+   * And no constraint id held twice: one drawn pair of 250 left an
+   * accept-all merge holding one, a fact type's own constraint and a
+   * constraint across fact types the diff had paired by content
+   * (barwise-qzh). Only that rule of `getStructuralErrors`, since the
+   * merge of two drawn models can hold what other rules report.
    */
-  it.each(ID_FORMS)("leaves no reference dangling, $name", {
+  it.each(ID_FORMS)("leaves no reference dangling and no constraint id held twice, $name", {
     timeout: LAW_TIMEOUT_MS,
   }, ({ pairOf }) => {
     fc.assert(
       fc.property(arbModelPlan(), arbModelPlan(), (drawnExisting, drawnIncoming) => {
         const [existing, incoming] = pairOf(drawnExisting, drawnIncoming);
-        const graph = graphOf(mergeAll(existing, incoming));
+        const merged = mergeAll(existing, incoming);
+        const graph = graphOf(merged);
         expect(graph.ok ? [] : graph.unresolved.map((ref) => `${ref.field}: ${ref.missing}`))
           .toEqual([]);
+        expect(
+          getStructuralErrors(merged)
+            .filter((d) => d.ruleId === "structural/duplicate-constraint-id")
+            .map((d) => d.message),
+        ).toEqual([]);
       }),
       { seed: SEED, numRuns: RUNS },
     );
@@ -441,8 +402,7 @@ describe("coverage: the two-draw laws are not vacuous", () => {
  * type and a fact type pair by name under different ids in all 250, and in
  * all 250 one of each is a modification, the delta whose acceptance keeps
  * the base's id under the incoming content; a fact type's modification
- * changes its arity in 202; a population pairs under different ids in 36;
- * the diff misreads a join constraint in the residual of 82.
+ * changes its arity in 202; a population pairs under different ids in 36.
  *
  * The population row is thin for the reason the objectification row
  * above is, squared again: a pair needs a population on the same fact
@@ -489,29 +449,14 @@ describe("coverage: the pairs under different ids are paired by name, not by id"
     // The laws compare a merge with the re-id'd incoming model and never
     // with the drawn one, so a re-id that lost an alias or a population
     // would cost them inputs without failing them. The diff is the
-    // reader: against its own re-id'd form a model reports nothing but
-    // the join constraints barwise-bni explains, and those are the same
-    // constraints on each side once each path id is read as what it names
-    // in its own model. Sorted, since the order the diff lists them in is
-    // not the claim.
+    // reader: against its own re-id'd form a model reports nothing. Join
+    // constraints were the exception until the diff read their paths
+    // through the pairing (barwise-bni).
     const models = fc.sample(arbOrmModel(), { seed: SEED, numRuns: RUNS });
     for (const model of models) {
-      const reIdd = reIdModel(model);
-      const changed = diffModels(model, reIdd, MERGE_DIFF_OPTIONS).deltas
+      const changed = diffModels(model, reIdModel(model), MERGE_DIFF_OPTIONS).deltas
         .filter((delta) => delta.kind !== "unchanged");
-      expect(changed.filter((delta) => !isUnpairedJoin(delta)).map(describeDelta)).toEqual([]);
-
-      const joins = (kind: "removed" | "added", side: OrmModel) =>
-        changed.filter((delta): delta is ConstraintDelta =>
-          delta.kind === kind && isUnpairedJoin(delta)
-        )
-          .map((delta) =>
-            JSON.stringify(
-              withPathsByName(side, { ...(delta.existing ?? delta.incoming)!, id: "" }),
-            )
-          )
-          .sort();
-      expect(joins("added", reIdd)).toEqual(joins("removed", model));
+      expect(changed.map(describeDelta)).toEqual([]);
     }
   });
 
@@ -558,16 +503,6 @@ describe("coverage: the pairs under different ids are paired by name, not by id"
       && delta.existing!.roles.length !== delta.incoming!.roles.length
     );
     expectAtLeast("fact types changing arity", count, 100);
-  });
-
-  it("draws pairs whose residual holds the join constraint the diff misreads", () => {
-    // The exception in the accept-all law runs an assertion of its own,
-    // so it needs inputs too. 82 of 250.
-    const count =
-      pairs.filter(([existing, incoming]) =>
-        diffModels(mergeAll(existing, incoming), incoming).deltas.some(isModifiedJoin)
-      ).length;
-    expectAtLeast("misread join constraints", count, 40);
   });
 });
 
@@ -632,16 +567,6 @@ describe("coverage: the pairs through prior ids pair renamed elements by id", ()
         )
       ).length;
     expectAtLeast("populations paired under different ids", count, 7);
-  });
-
-  it("draws pairs whose residual holds the join constraint the diff misreads", () => {
-    // The accept-all law's exception is open in this form too, so it
-    // needs inputs here as it does under different ids. 42 of 250.
-    const count =
-      pairs.filter(([existing, incoming]) =>
-        diffModels(mergeAll(existing, incoming), incoming).deltas.some(isModifiedJoin)
-      ).length;
-    expectAtLeast("misread join constraints", count, 21);
   });
 });
 

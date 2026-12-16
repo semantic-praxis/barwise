@@ -61,6 +61,49 @@ export type MigrationNote =
     readonly others: readonly string[];
   };
 
+/**
+ * A note in words, the same on every surface that reports one: `barwise
+ * migrate`, and the editing tools that write a file they read as an
+ * older format back as the current one (barwise-pwn).
+ */
+/**
+ * Why a merge's incoming model, read with these notes, cannot be merged,
+ * or undefined when it can. A 2.0 fragment leaves its players to the base,
+ * so the reader cannot tell whom its `is_preferred` flags identify and
+ * drops them; merging the rest would lose them with nothing said. `barwise
+ * merge` and `merge_models` both refuse in these words (barwise-n9n.f06).
+ *
+ * The whole file is judged, as `barwise migrate` judges it: one missing
+ * element anywhere is enough, since which flags it decides is what the
+ * reader cannot tell.
+ */
+export function unmergeableReason(notes: readonly MigrationNote[]): string | undefined {
+  const n = notes.find((note) => note.kind === "flags-unplaceable");
+  if (n?.kind !== "flags-unplaceable") return undefined;
+  return `it is a 2.0 fragment that names elements it does not define (${
+    n.missing.map((id) => `"${id}"`).join(", ")
+  }) and carries is_preferred flags, which cannot be placed without them. `
+    + `Remove the flags and state those identifiers on the merged model, or combine the `
+    + `fragment with the base by hand and run barwise migrate on the result`;
+}
+
+export function describeMigrationNote(n: MigrationNote): string {
+  switch (n.kind) {
+    case "flag-dropped":
+      return `dropped the is_preferred flag on constraint "${n.constraintId}" in "${n.factType}": it identifies no entity type`;
+    case "flags-unplaceable":
+      return `it names elements it does not define (${
+        n.missing.map((id) => `"${id}"`).join(", ")
+      }) and carries is_preferred flags, which cannot be placed without them; migrate it as part of the whole model`;
+    case "identifier-chosen":
+      return `"${n.entity}" was named by ${
+        n.others.length + 1
+      } preferred identifiers; kept "${n.kept}", and ${
+        n.others.map((id) => `"${id}"`).join(", ")
+      } ${n.others.length === 1 ? "is" : "are"} no longer preferred`;
+  }
+}
+
 // -- The element readers, moved from yaml/ unchanged --------------------------
 
 export function deserializeObjectType(otDoc: OrmYamlObjectType): ObjectTypeConfig {
@@ -395,11 +438,22 @@ export function readDocument20(doc: OrmYamlDocument, options?: { lenient?: boole
   return refusingHeldIds(() => readLegacy(doc, options).model);
 }
 
-/** `readDocument20`, with what step 4 made of the file's flags. */
+/**
+ * `readDocument20`, with what step 4 made of the file's flags and where
+ * each constraint whose id step 1 derived sits in the document
+ * (`derivedAt`, keyed by that id). The derived id is in no line of the
+ * file, so this is how the editor finds the constraint a diagnostic names
+ * (barwise-7jq).
+ */
 export function readLegacy(
   doc: OrmYamlDocument,
   options?: { lenient?: boolean; },
-): { readonly model: OrmModel; readonly placed: PlacedFlags; readonly flags: number; } {
+): {
+  readonly model: OrmModel;
+  readonly placed: PlacedFlags;
+  readonly flags: number;
+  readonly derivedAt: ReadonlyMap<string, readonly (string | number)[]>;
+} {
   const model = new OrmModel({
     name: doc.model.name,
     domainContext: doc.model.domain_context,
@@ -418,6 +472,7 @@ export function readLegacy(
   );
   const across: ExternalConstraint[] = [];
   const flagged = new Set<string>();
+  const derivedAt = new Map<string, readonly (string | number)[]>();
   factTypes.forEach(({ config, constraints }, at) => {
     // The list is the file's, position for position. A flag is part of the
     // content an id is derived from, as it was when the model held it, so
@@ -436,6 +491,9 @@ export function readLegacy(
     ).map((c, k) => (isFlagged[k] ? withoutFlag(c) : c));
     derived.forEach((c, k) => {
       if (isFlagged[k] && c.id !== undefined) flagged.add(c.id);
+      if (constraints[k]!.id === undefined && c.id !== undefined) {
+        derivedAt.set(c.id, ["model", "fact_types", at, "constraints", k]);
+      }
     });
     model.addFactType(
       { ...config, constraints: derived.filter(isInternalConstraint) },
@@ -459,7 +517,7 @@ export function readLegacy(
   // names the objectifying type.
   readTail(model, doc, options);
   const placed = storePreferredFlags(model, (c) => c.id !== undefined && flagged.has(c.id));
-  return { model, placed, flags: flagged.size };
+  return { model, placed, flags: flagged.size, derivedAt };
 }
 
 /** The ids a leniently loaded model names and does not define, sorted. */

@@ -44,7 +44,9 @@ function rooms(host: "ft-in" | "ft-nr" | "ft-area"): OrmModel {
   });
   const yaml = new OrmYamlSerializer();
   type NestedFactType = { id: string; constraints?: { id: string; }[]; };
-  const doc = parse(yaml.serialize(model)) as {
+  // The model is built here under ids a 4.0 file cannot hold, and the
+  // text is rewritten to a 2.0 file below, so it is never read as 4.0.
+  const doc = parse(yaml.serialize(model, { allowUnreadable: true })) as {
     orm_version: string;
     model: { fact_types: NestedFactType[]; constraints?: { id: string; }[]; };
   };

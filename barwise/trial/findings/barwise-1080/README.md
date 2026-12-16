@@ -1,8 +1,11 @@
-# barwise-nul: OpenAPI discriminator subtypes are not imported
+# barwise-1080: OpenAPI discriminator subtypes are not imported
+
+Filed first as barwise-nul, which barwise-1080 duplicates; the trial rows
+name barwise-1080 since 2026-12-11.
 
 ```sh
 node packages/cli/dist/bundle/index.cjs import model \
-  trial/findings/barwise-nul/api.json --format openapi --output /tmp/nul.orm.yaml
+  trial/findings/barwise-1080/api.json --format openapi --output /tmp/nul.orm.yaml
 grep -c 'subtype:' /tmp/nul.orm.yaml
 ```
 
