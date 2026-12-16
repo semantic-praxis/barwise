@@ -12,7 +12,7 @@ import { creationOrder } from "../src/ddl/creationOrder.js";
 import { DdlExportFormat } from "../src/ddl/DdlExportFormat.js";
 import { DdlImportFormat } from "../src/ddl/DdlImportFormat.js";
 import { IDENT, lastPart } from "../src/ddl/sqlIdentifiers.js";
-import { exampleCorpus } from "./helpers/exampleCorpus.js";
+import { exampleCorpus, exampleModel } from "./helpers/exampleCorpus.js";
 
 // A table name as the export writes it, bare or quoted ("order", "Order Line").
 const NAME = `(${IDENT})`;
@@ -116,7 +116,7 @@ describe("over the examples and the trial kernels", () => {
   }
 
   it("creates store before the sales order that references it (order-handover)", () => {
-    const model = exampleCorpus().find((c) => c.name.endsWith("order-handover.orm.yaml"))!.model;
+    const model = exampleModel("order-handover.orm.yaml");
     const text = new DdlExportFormat().export(model, { annotate: false }).text;
     expect(text.indexOf("CREATE TABLE store (")).toBeGreaterThan(-1);
     expect(text.indexOf("CREATE TABLE store (")).toBeLessThan(
@@ -138,8 +138,7 @@ describe("over the examples and the trial kernels", () => {
 });
 
 describe("a reference cycle", () => {
-  const employees = () =>
-    exampleCorpus().find((c) => c.name.endsWith("employee-hierarchy.orm.yaml"))!.model;
+  const employees = () => exampleModel("employee-hierarchy.orm.yaml");
 
   it("is closed by an ALTER TABLE once every table exists", () => {
     const text = new DdlExportFormat().export(employees(), { annotate: false }).text;
