@@ -4,27 +4,26 @@
  * be unable to answer -- an unknown tier, no such customer, a tier that
  * was never generated, and no results to gate -- and each must exit 2,
  * not 0 (which would read as "the product is fine") and not 1 (which is
- * this lane's code for "a finding regressed").
+ * this lane's code for "a finding regressed"). A fifth, results that no
+ * longer describe the inputs on disk, is in staleResults.test.mjs.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   renameSync,
-  rmdirSync,
   rmSync,
   statSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runGate } from "../lib/gate.mjs";
 
 const LIB = fileURLToPath(new URL("../lib/", import.meta.url));
 const run = (script, ...args) =>
@@ -93,27 +92,32 @@ test("a sprint outside the known set is refused even when it is a number", () =>
 });
 
 /**
- * Run the gate over a results fixture under a tier name of its own, so the
- * real results/small.json is never read, moved or restored. The first
- * version wrote into results/ unguarded and failed with ENOENT on a clean
- * checkout, where the gitignored directory does not exist; the second
- * parked small.json aside, which discards the output of a lane writing it
- * at the same time.
+ * Run the gate over a results fixture under a tier name of its own, so no
+ * row of the real baseline is in scope and the real results/small.json is
+ * never read. In process, with the staleness check answered "current": the
+ * rows are planted, not graded, so whether they still describe the inputs
+ * on disk is not this question (staleResults.test.mjs asks it). The
+ * earlier versions spawned gate.mjs over a file written into results/,
+ * which failed with ENOENT on a clean checkout and, parked aside, could
+ * discard a lane writing small.json at the same time.
  */
 const TEST_TIER = `gate-test-${process.pid}`;
 
 function gateOver(rows) {
-  const tier = TEST_TIER;
-  const results = fileURLToPath(new URL(`../results/${tier}.json`, import.meta.url));
-  const madeDir = !existsSync(dirname(results));
-  mkdirSync(dirname(results), { recursive: true });
+  const dir = mkdtempSync(join(tmpdir(), "barwise-gate-refusal-"));
+  const lines = { out: [], err: [] };
+  const { log, error } = console;
+  console.log = (...a) => lines.out.push(a.join(" "));
+  console.error = (...a) => lines.err.push(a.join(" "));
   try {
-    writeFileSync(results, JSON.stringify({ results: rows }));
-    return run("gate.mjs", "--tier", tier);
+    const resultsFile = join(dir, "results.json");
+    writeFileSync(resultsFile, JSON.stringify({ results: rows }));
+    const status = runGate({ tier: TEST_TIER, resultsFile, staleness: () => undefined });
+    return { status, stdout: lines.out.join("\n"), stderr: lines.err.join("\n") };
   } finally {
-    rmSync(results, { force: true });
-    // Only if still empty: a lane may have written into it meanwhile.
-    if (madeDir && readdirSync(dirname(results)).length === 0) rmdirSync(dirname(results));
+    console.log = log;
+    console.error = error;
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 

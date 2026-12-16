@@ -418,7 +418,9 @@ function cleanConstraints(
   corrections: ConformanceCorrection[],
 ): InferredConstraint[] {
   const result: InferredConstraint[] = [];
-  const seen = new Set<string>();
+  // Each kept constraint's key, with its place in `result`, so a
+  // duplicate can hand its `is_preferred` to the one kept (barwise-1010).
+  const seen = new Map<string, number>();
 
   for (const ic of constraints) {
     // Check 4: Role identifiers must be resolvable. The parser accepts
@@ -560,18 +562,24 @@ function cleanConstraints(
       };
     }
 
-    // Check 7: Duplicate constraints
+    // Check 7: Duplicate constraints. `is_preferred` is not part of the
+    // key, so a duplicate carrying it gives it to the constraint kept:
+    // otherwise the flag survived only when the preferred one came first.
     const key = constraintKey(constraint);
-    if (seen.has(key)) {
+    const kept = seen.get(key);
+    if (kept !== undefined) {
+      const absorbs = constraint.is_preferred === true && result[kept]!.is_preferred !== true;
+      if (absorbs) result[kept] = { ...result[kept]!, is_preferred: true };
       corrections.push({
         category: "duplicate_constraint",
         description:
-          `Removed duplicate constraint "${constraint.description}" (${constraint.type} on ${constraint.fact_type}).`,
+          `Removed duplicate constraint "${constraint.description}" (${constraint.type} on ${constraint.fact_type})`
+          + (absorbs ? `, keeping its is_preferred on the one kept.` : "."),
         element: constraint.fact_type,
       });
       continue;
     }
-    seen.add(key);
+    seen.set(key, result.length);
 
     result.push(constraint);
   }
@@ -752,8 +760,8 @@ function expectedArityDescription(type: InferredConstraint["type"]): string {
  * uncomfortable row: two uniqueness constraints over the same roles,
  * one preferred, are the same key with a flag on one of them, so
  * keying on it would emit a genuine duplicate. Dropping the second
- * loses the flag when the preferred one came second, which wants a
- * merge rather than a drop -- barwise-1010, not this fix.
+ * lost the flag when the preferred one came second, so the drop now
+ * hands the flag to the constraint kept (barwise-1010).
  */
 const CONSTRAINT_FIELDS: {
   readonly [K in keyof Required<InferredConstraint>]:

@@ -246,10 +246,13 @@ function addAsListed(
   for (const nft of ctx.doc.factTypes) {
     if (!nft.roles.some((r) => roleRefs.includes(r.id))) continue;
     const mapped = mapNormaConstraint(nc, nft, false);
-    if (!mapped) continue;
-    const firstRole = roleIdsOf(mapped)[0];
-    const ft = ctx.model.factTypes.find((f) => firstRole !== undefined && f.hasRole(firstRole));
-    if (ft) addUnlessHeld(ctx, ft, nc, mapped);
+    if (mapped.length === 0) continue;
+    // One per part for a ring of combined type (barwise-vc3).
+    for (const c of mapped) {
+      const firstRole = roleIdsOf(c)[0];
+      const ft = ctx.model.factTypes.find((f) => firstRole !== undefined && f.hasRole(firstRole));
+      if (ft) addUnlessHeld(ctx, ft, nc, c);
+    }
     return;
   }
 }
@@ -297,11 +300,14 @@ function addRingConstraints(ctx: NormaMappingContext): void {
     // other than its hop's still lands on its hop's. The fact type passed
     // is the first hop's, which `addUnlessHeld` uses only for a plain ring.
     if (nc.joinPath || nc.unreadableJoin) {
-      const mapped = nc.joinPath && mapJoinRing(nc, joinDecoder);
-      if (!mapped) continue;
-      const firstRole = roleIdsOf(mapped)[0];
-      const ft = model.factTypes.find((f) => firstRole !== undefined && f.hasRole(firstRole));
-      if (ft) addUnlessHeld(ctx, ft, nc, mapped);
+      // One barwise ring per part of a combined NORMA type (barwise-vc3).
+      for (const ringType of nc.ringTypes) {
+        const mapped = nc.joinPath && mapJoinRing(nc, ringType, joinDecoder);
+        if (!mapped) continue;
+        const firstRole = roleIdsOf(mapped)[0];
+        const ft = model.factTypes.find((f) => firstRole !== undefined && f.hasRole(firstRole));
+        if (ft) addUnlessHeld(ctx, ft, nc, mapped);
+      }
       continue;
     }
 

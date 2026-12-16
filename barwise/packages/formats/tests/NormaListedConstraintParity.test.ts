@@ -110,7 +110,7 @@ const CASES: readonly (readonly [string, NormaConstraint])[] = [
     type: "ring",
     id: "_ring",
     name: "R",
-    ringType: "irreflexive",
+    ringTypes: ["irreflexive"],
     roleRefs: ["_ft1_r1", "_ft1_r2"],
   }],
 ];

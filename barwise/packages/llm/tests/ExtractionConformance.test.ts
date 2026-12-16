@@ -641,15 +641,14 @@ describe("ExtractionConformance", () => {
       expect(corrections.filter((c) => c.category === "duplicate_constraint")).toHaveLength(1);
     });
 
-    it("drops a uniqueness constraint differing only in is_preferred", () => {
+    it("drops a uniqueness constraint differing only in is_preferred, keeping the flag", () => {
       // The deliberate, uncomfortable row of the classification table.
       // is_preferred qualifies a uniqueness assertion without changing
       // which roles it covers, so keying on it would emit two identical
-      // uniqueness constraints. The cost is that the flag is lost when
-      // the preferred one comes second, as it does here -- which wants
-      // the survivor to absorb the flag rather than the pair to
-      // survive, and that is barwise-1010 rather than this fix. Pinned
-      // so the loss is a recorded decision instead of a surprise.
+      // uniqueness constraints. This test used to pin the cost: the
+      // flag was lost when the preferred one came second, as it does
+      // here. Since barwise-1010 the survivor absorbs the flag instead,
+      // so the pair is still one constraint and the flag survives.
       const uniqueness = (isPreferred: boolean, description: string) => ({
         type: "internal_uniqueness" as const,
         fact_type: "Customer has CustomerId",
@@ -692,8 +691,126 @@ describe("ExtractionConformance", () => {
 
       const { response, corrections } = enforceConformance(input);
       expect(response.inferred_constraints).toHaveLength(1);
-      expect(response.inferred_constraints[0]!.is_preferred).toBeUndefined();
-      expect(corrections.filter((c) => c.category === "duplicate_constraint")).toHaveLength(1);
+      expect(response.inferred_constraints[0]!.is_preferred).toBe(true);
+      expect(response.inferred_constraints[0]!.description).toBe(
+        "Each CustomerId identifies one Customer",
+      );
+      const dropped = corrections.filter((c) => c.category === "duplicate_constraint");
+      expect(dropped).toHaveLength(1);
+      expect(dropped[0]!.description).toContain("keeping its is_preferred on the one kept");
+      // The kept constraint is a copy with the flag; the input's is not
+      // changed in place.
+      expect(input.inferred_constraints[0]).not.toHaveProperty("is_preferred");
+    });
+
+    it("hands the flag to the right constraint kept, and only when it lacks one", () => {
+      // Two keys, so the flag must reach the constraint of its own key,
+      // not the first one kept; and a duplicate of a constraint already
+      // preferred hands nothing over.
+      const uniqueness = (factType: string, role: string, isPreferred: boolean) => ({
+        type: "internal_uniqueness" as const,
+        fact_type: factType,
+        roles: [role],
+        description: `${role} identifies${isPreferred ? ", preferred" : ""}`,
+        confidence: "high" as const,
+        ...(isPreferred ? { is_preferred: true } : {}),
+        source_references: REF,
+      });
+      const identifier = (entity: string, value: string) => ({
+        name: `${entity} has ${value}`,
+        roles: [
+          { player: entity, role_name: "identified" },
+          { player: value, role_name: "identifier" },
+        ],
+        readings: ["{0} has {1}"],
+        source_references: REF,
+      });
+      const input = makeResponse({
+        object_types: [
+          {
+            name: "Customer",
+            kind: "entity",
+            reference_mode: "customer_id",
+            source_references: REF,
+          },
+          { name: "CustomerId", kind: "value", source_references: REF },
+          { name: "Order", kind: "entity", reference_mode: "order_nr", source_references: REF },
+          { name: "OrderNr", kind: "value", source_references: REF },
+        ],
+        fact_types: [identifier("Customer", "CustomerId"), identifier("Order", "OrderNr")],
+        inferred_constraints: [
+          uniqueness("Customer has CustomerId", "CustomerId", true),
+          uniqueness("Order has OrderNr", "OrderNr", false),
+          uniqueness("Order has OrderNr", "OrderNr", true),
+          uniqueness("Customer has CustomerId", "CustomerId", true),
+        ],
+      });
+
+      const { response, corrections } = enforceConformance(input);
+      expect(response.inferred_constraints.map((c) => [c.fact_type, c.is_preferred])).toEqual([
+        ["Customer has CustomerId", true],
+        ["Order has OrderNr", true],
+      ]);
+      expect(
+        corrections.filter((c) => c.category === "duplicate_constraint").map((c) => c.description),
+      ).toEqual([
+        'Removed duplicate constraint "OrderNr identifies, preferred" '
+        + "(internal_uniqueness on Order has OrderNr), keeping its is_preferred on the one kept.",
+        'Removed duplicate constraint "CustomerId identifies, preferred" '
+        + "(internal_uniqueness on Customer has CustomerId).",
+      ]);
+    });
+
+    it("keeps the flag where it was when the preferred one comes first", () => {
+      // The other order, which always kept the flag: nothing to hand
+      // over, so the correction says only that a duplicate was dropped.
+      const uniqueness = (isPreferred: boolean, description: string) => ({
+        type: "internal_uniqueness" as const,
+        fact_type: "Customer has CustomerId",
+        roles: ["CustomerId"],
+        description,
+        confidence: "high" as const,
+        ...(isPreferred ? { is_preferred: true } : {}),
+        source_references: REF,
+      });
+      const input = makeResponse({
+        object_types: [
+          {
+            name: "Customer",
+            kind: "entity",
+            reference_mode: "customer_id",
+            source_references: REF,
+          },
+          { name: "CustomerId", kind: "value", source_references: REF },
+        ],
+        fact_types: [
+          {
+            name: "Customer has CustomerId",
+            roles: [
+              { player: "Customer", role_name: "identified" },
+              { player: "CustomerId", role_name: "identifier" },
+            ],
+            readings: ["{0} has {1}"],
+            source_references: REF,
+          },
+        ],
+        inferred_constraints: [
+          uniqueness(true, "CustomerId is the preferred identifier"),
+          uniqueness(false, "Each CustomerId identifies one Customer"),
+        ],
+      });
+
+      const { response, corrections } = enforceConformance(input);
+      expect(response.inferred_constraints).toHaveLength(1);
+      expect(response.inferred_constraints[0]!.is_preferred).toBe(true);
+      expect(response.inferred_constraints[0]!.description).toBe(
+        "CustomerId is the preferred identifier",
+      );
+      const dropped = corrections.filter((c) => c.category === "duplicate_constraint");
+      expect(dropped.map((c) => c.description)).toEqual([
+        'Removed duplicate constraint "Each CustomerId identifies one Customer" '
+        + "(internal_uniqueness on Customer has CustomerId).",
+      ]);
     });
 
     it("separates constraints whose difference is WHICH field carries a value", () => {
