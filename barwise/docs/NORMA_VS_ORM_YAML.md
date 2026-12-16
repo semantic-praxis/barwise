@@ -195,39 +195,39 @@ pipeline.
 What each format can represent today, and whether the construct survives
 the NORMA round-trip (import and export are symmetric unless noted).
 
-| ORM 2 construct                       | NORMA XML        | `.orm.yaml` | Round-trip          |
-| ------------------------------------- | ---------------- | ----------- | ------------------- |
-| Entity / value types                  | Yes              | Yes         | Yes                 |
-| Reference modes                       | Yes              | Yes         | Yes                 |
-| Unary / binary / n-ary facts          | Yes              | Yes         | Yes                 |
-| Readings (all role orders)            | Yes              | Yes         | Yes                 |
-| Objectification                       | Yes              | Yes         | Yes                 |
-| Subtyping (+ partition)               | Yes              | Yes         | Yes                 |
-| Internal / external uniqueness        | Yes              | Yes         | Yes                 |
-| Preferred identifier                  | Yes              | Yes         | Yes                 |
-| Mandatory / disjunctive mandatory     | Yes              | Yes         | Yes                 |
-| Exclusion                             | Yes              | Yes         | Yes                 |
-| Exclusive-or                          | Yes (as pair)    | Yes         | Yes                 |
-| Subset / equality                     | Yes              | Yes         | Yes                 |
-| Ring (8 types)                        | Yes              | Yes         | Yes (combos split)  |
-| Frequency (single and multi-role)     | Yes              | Yes         | Yes                 |
-| Value constraint (enumerated)         | Yes              | Yes         | Yes                 |
-| Value constraint (ranges/open bounds) | Yes              | Yes         | Yes                 |
-| Conceptual data types                 | Yes              | Yes         | Yes (normalized)    |
-| Derived fact types / derivation rules | Yes              | Yes         | Yes (informal body) |
-| Deontic vs alethic modality           | Yes              | Yes         | Yes                 |
-| Object-type cardinality               | Yes (multirange) | Yes         | Yes (first range)   |
-| Unary-role cardinality                | Yes (multirange) | Yes         | Yes (first range)   |
-| Independent object types              | Yes              | Yes         | Yes                 |
-| Join-path set constraints             | Yes              | Yes         | Yes                 |
-| Value-comparison constraints          | Yes              | Yes         | Yes                 |
-| Default values                        | Yes (VT + role)  | Yes         | Yes (value types)   |
-| Sample populations                    | Yes              | Yes         | Yes                 |
-| Diagram geometry                      | Yes (styled)     | Positions   | Positions exact     |
-| Model / element notes                 | Yes              | Yes         | Yes                 |
-| Modeler queries / subqueries          | Yes              | No          | No                  |
-| Dynamic (state-transition) rules      | Yes              | No          | No                  |
-| Reflexive/strongly intransitive ring  | Yes              | No          | No (refused)        |
+| ORM 2 construct                       | NORMA XML              | `.orm.yaml`   | Round-trip                                                                     |
+| ------------------------------------- | ---------------------- | ------------- | ------------------------------------------------------------------------------ |
+| Entity / value types                  | Yes                    | Yes           | Yes                                                                            |
+| Reference modes                       | Yes                    | Yes           | Yes                                                                            |
+| Unary / binary / n-ary facts          | Yes                    | Yes           | Yes                                                                            |
+| Readings (all role orders)            | Yes                    | Yes           | Yes                                                                            |
+| Objectification                       | Yes                    | Yes           | Yes                                                                            |
+| Subtyping (+ partitions)              | Yes                    | Yes           | Yes, each exclusion or partition kept apart (orm-format-3 WS4b)                |
+| Internal / external uniqueness        | Yes                    | Yes           | Yes                                                                            |
+| Preferred identifier                  | Yes                    | Yes           | Yes, an external uniqueness included (barwise-alg)                             |
+| Mandatory / disjunctive mandatory     | Yes                    | Yes           | Yes                                                                            |
+| Exclusion                             | Yes                    | Yes           | Yes                                                                            |
+| Exclusive-or                          | Yes (as pair)          | Yes           | Yes                                                                            |
+| Subset / equality                     | Yes                    | Yes           | Yes                                                                            |
+| Ring (8 types)                        | Yes (+ combined types) | Yes (8 types) | The 8 single types; a combined type imports as one ring per part (barwise-vc3) |
+| Frequency (single and multi-role)     | Yes                    | Yes           | Yes                                                                            |
+| Value constraint (enumerated)         | Yes                    | Yes           | Yes                                                                            |
+| Value constraint (ranges/open bounds) | Yes                    | Yes           | Yes                                                                            |
+| Conceptual data types                 | Yes                    | Yes           | Yes (normalized)                                                               |
+| Derived fact types / derivation rules | Yes                    | Yes           | Yes (informal body)                                                            |
+| Deontic vs alethic modality           | Yes                    | Yes           | Yes                                                                            |
+| Object-type cardinality               | Yes (multirange)       | Yes           | Yes (first range)                                                              |
+| Unary-role cardinality                | Yes (multirange)       | Yes           | Yes (first range)                                                              |
+| Independent object types              | Yes                    | Yes           | Yes                                                                            |
+| Join-path set constraints             | Yes                    | Yes           | Yes                                                                            |
+| Value-comparison constraints          | Yes                    | Yes           | Yes                                                                            |
+| Default values                        | Yes (VT + role)        | Yes           | Yes (value types)                                                              |
+| Sample populations                    | Yes                    | Yes           | Yes                                                                            |
+| Diagram geometry                      | Yes (styled)           | Positions     | Positions exact                                                                |
+| Model / element notes                 | Yes                    | Yes           | Yes                                                                            |
+| Modeler queries / subqueries          | Yes                    | No            | No                                                                             |
+| Dynamic (state-transition) rules      | Yes                    | No            | No                                                                             |
+| Reflexive/strongly intransitive ring  | Yes                    | No            | No (refused)                                                                   |
 
 ---
 
