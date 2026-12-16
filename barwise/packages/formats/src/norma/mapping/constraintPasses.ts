@@ -102,8 +102,7 @@ function addUnreferencedInternalConstraints(ctx: NormaMappingContext): void {
     const nft = doc.factTypes.find((f) => holds(f.roles));
     const ft = model.factTypes.find((f) => holds(f.roles));
     if (!nft || !ft) continue;
-    const mapped = mapNormaConstraint(nc, nft, false);
-    if (mapped) addUnlessHeld(ctx, ft, nc, mapped);
+    for (const mapped of mapNormaConstraint(nc, nft, false)) addUnlessHeld(ctx, ft, nc, mapped);
   }
 }
 
