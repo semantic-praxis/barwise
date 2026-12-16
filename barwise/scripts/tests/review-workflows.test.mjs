@@ -298,6 +298,7 @@ test("end to end: copilot-requested -- the pause note is required, and its issue
 test("end to end: copilot-requested -- a restored condition passes only once the note is dropped", () => {
   const restore = (text) =>
     text
+      .replace("  # pull_request_target:\n  #   types:", "  pull_request_target:\n    types:")
       .replace("    # if: github.event_name", "    if: github.event_name")
       .replace("    if: github.event_name == 'workflow_dispatch'\n", "");
   const withNote = gateIn({}, { ".github/workflows/copilot-review.yml": restore });

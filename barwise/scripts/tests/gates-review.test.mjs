@@ -1256,7 +1256,9 @@ test("the Copilot workflow reads its allow-list from main, never from the pull r
   // pull_request would check out the PR's tree, and a PR could widen the
   // allow-list and exempt itself. This pins the trigger and the checkout.
   const wf = readFileSync(join(REPO, ".github/workflows/copilot-review.yml"), "utf8");
-  assert.match(wf, /^\s*pull_request_target:/m, "must run in the base branch's context");
+  // The trigger is commented out while the job is paused (2026-12-16);
+  // live or paused, the PR trigger it names must be pull_request_target.
+  assert.match(wf, /^\s*(?:# )?pull_request_target:/m, "must run in the base branch's context");
   assert.doesNotMatch(wf, /^\s*pull_request:/m, "plain pull_request would read the PR's own table");
   assert.doesNotMatch(
     wf,
