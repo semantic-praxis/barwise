@@ -6,7 +6,8 @@
  * `OrmModel` itself -- the presentation contract carries plain data
  * only. This builder derives the summary the tree and inspector need:
  * object types with the fact types they play in, fact types with
- * display-ready readings and constraint labels, and subtype links.
+ * display-ready readings and constraint labels, subtype links, and the
+ * constraints that touch no fact type.
  * Pure and deterministic; order follows model declaration order.
  */
 import {
@@ -14,6 +15,8 @@ import {
   expandReading,
   type OrmModel,
   referenceModeOf,
+  roleIdsOf,
+  subtypeFactIdsOf,
   subtypeFactRef,
 } from "@barwise/core";
 
@@ -29,6 +32,21 @@ export interface SummaryConstraint {
   readonly id?: string;
   /** The constraint's type tag, e.g. "internal_uniqueness". */
   readonly type: string;
+}
+
+/**
+ * A constraint across fact types none of whose roles resolves to a fact
+ * type (`constraintsTouchingNone`). It is in no fact type's list, so the
+ * summary carries it on its own, as the sidebar lists it under Unattached
+ * Constraints (barwise-f2r).
+ */
+export interface SummaryUnattachedConstraint extends SummaryConstraint {
+  /**
+   * The role ids and subtype fact ids it names, none of which resolves to
+   * a fact type: what the sidebar describes it by, since a 2.0 file
+   * usually gives such a constraint no id of its own (barwise-7jq).
+   */
+  readonly references: readonly string[];
 }
 
 export interface SummaryFactType {
@@ -65,6 +83,7 @@ export interface ModelSummary {
   readonly objectTypes: readonly SummaryObjectType[];
   readonly factTypes: readonly SummaryFactType[];
   readonly subtypes: readonly SummarySubtype[];
+  readonly unattachedConstraints: readonly SummaryUnattachedConstraint[];
 }
 
 function dataTypeLabel(model: OrmModel, objectTypeId: string): string | undefined {
@@ -132,5 +151,13 @@ export function buildModelSummary(model: OrmModel): ModelSummary {
     providesIdentification: sf.providesIdentification,
   }));
 
-  return { objectTypes, factTypes, subtypes };
+  const unattachedConstraints: SummaryUnattachedConstraint[] = model
+    .constraintsTouchingNone()
+    .map((c) => ({
+      ...(c.id !== undefined && { id: c.id }),
+      type: c.type,
+      references: [...new Set([...roleIdsOf(c), ...subtypeFactIdsOf(c)])],
+    }));
+
+  return { objectTypes, factTypes, subtypes, unattachedConstraints };
 }
