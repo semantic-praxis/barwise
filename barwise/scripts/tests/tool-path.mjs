@@ -29,6 +29,7 @@
  * instead would not find it on this PATH, and one that then ran the tool by
  * name again would call itself without end.
  */
+import { spawnSync } from "node:child_process";
 import {
   accessSync,
   constants,
@@ -40,7 +41,7 @@ import {
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { basename, delimiter, join, resolve } from "node:path";
 
 /** Each distinct executable file named `tool` on `pathEnv`, in PATH order. */
 function everyMatch(tool, pathEnv) {
@@ -92,4 +93,38 @@ export function toolPath(t, tools, pathEnv = process.env.PATH ?? "") {
     });
   }
   return dirs.join(delimiter);
+}
+
+/**
+ * spawnSync for a test that runs a script on such a PATH, bounded by `ms`.
+ *
+ * The assumption above can fail without anything here noticing: a wrapper
+ * that runs the tool by name again calls itself without end, and a bare
+ * spawnSync waits on it until the harness kills the whole suite, naming no
+ * test (barwise-r2j). Past `ms` this kills the child's whole process group,
+ * since a recursing wrapper is a chain of processes, not one, and throws, so
+ * the test that started it fails by name. The child leads its own group
+ * (`detached`) so that the kill cannot reach the test runner.
+ */
+export function spawnBounded(command, args, options = {}, ms = 60_000) {
+  const r = spawnSync(command, args, {
+    ...options,
+    timeout: ms,
+    killSignal: "SIGKILL",
+    detached: true,
+  });
+  if (r.error?.code === "ETIMEDOUT") {
+    try {
+      process.kill(-r.pid, "SIGKILL");
+    } catch {
+      // The group had already ended with its leader.
+    }
+    throw new Error(
+      `${basename(command)} ${
+        args.map((a) => basename(a)).join(" ")
+      } did not finish within ${ms} ms. `
+        + "A forwarding wrapper on PATH that runs its tool by name again would do this; see tool-path.mjs.",
+    );
+  }
+  return r;
 }

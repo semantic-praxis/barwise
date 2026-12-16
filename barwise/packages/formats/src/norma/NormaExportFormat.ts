@@ -18,9 +18,12 @@ import {
   type OrmModel,
   ValidationEngine,
 } from "@barwise/core";
+import { buildConstraintSpec } from "@barwise/core/annotation";
 import { generateModelLineage } from "@barwise/core/lineage";
+import { withConstraintSpecs } from "@barwise/core/mapping";
+import { ConstraintVerbalizer } from "@barwise/core/verbalization";
 import { serializeNormaDocument } from "./NormaXmlSerializer.js";
-import { writeOrmToNorma } from "./NormaXmlWriter.js";
+import { unwrittenRoleCardinalities, writeOrmToNorma } from "./NormaXmlWriter.js";
 
 /**
  * NORMA .orm XML export format.
@@ -51,8 +54,15 @@ export class NormaExportFormat implements ExportFormatAdapter {
     const document = writeOrmToNorma(model);
     const text = serializeNormaDocument(document);
 
+    // A role cardinality NORMA has no seat for is reported, not dropped
+    // without a word (barwise-icw).
+    const verbalizer = new ConstraintVerbalizer();
+    const specs = unwrittenRoleCardinalities(model).map((inView) =>
+      buildConstraintSpec(inView, model, verbalizer)
+    );
+
     // NORMA renders the model itself, not a relational schema, so its
     // lineage is traced from the model (barwise-ofb).
-    return { text, lineage: generateModelLineage(model) };
+    return { text, lineage: generateModelLineage(model), ...withConstraintSpecs(specs) };
   }
 }
