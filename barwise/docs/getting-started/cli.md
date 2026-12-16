@@ -48,8 +48,9 @@ The provider is picked from the environment:
 `--provider` and `--model` override the choice. Keys are read only from the
 environment; the CLI refuses `--api-key`, because a key on the command line
 ends up in shell history and CI logs. If an LLM command fails with
-`fetch failed`, the usual cause is that no key was set and no Ollama server
-was running.
+"Could not reach Ollama", no Ollama server answered at the address the error
+names. Ollama is the fallback when no key is set, and the choice when it is
+named.
 
 ## 3. Start a model
 
@@ -93,9 +94,9 @@ barwise analyze ./local-checkout --profile-only
 ```
 
 An import is a starting point, not a finished model. Run `barwise verbalize`
-on it (step 4) and you will find readings no one would say out loud: the DDL
-importer names a foreign-key fact type after the column, so `shop.sql`
-produces "SalesOrder customerNumber Customer" where you mean "Customer places
+on it (step 4) and you will find readings that say what the schema says and
+no more: the DDL importer reads a foreign key as a reference, so `shop.sql`
+produces "SalesOrder references Customer" where you mean "Customer places
 SalesOrder". Rewriting those readings, and adding the definitions the
 validator asks for, is the modeling work.
 

@@ -101,7 +101,12 @@ describe("NORMA import builds each constraint under one NORMA id", () => {
     // Fact types and subtype facts used to take generator ids, so two
     // imports of one file differed on every fact type id.
     const xml = readFileSync(resolve(here, "fixtures", fixture), "utf-8");
-    const yaml = () => new OrmYamlSerializer().serialize(mapUnderNormaIds(parseNormaXml(xml)));
+    // The model under NORMA's own ids, before the replay into 4.0's, which
+    // a 4.0 file cannot hold; the text is compared, never read back.
+    const yaml = () =>
+      new OrmYamlSerializer().serialize(mapUnderNormaIds(parseNormaXml(xml)), {
+        allowUnreadable: true,
+      });
     const first = yaml();
     expect(yaml()).toBe(first);
   });
@@ -140,7 +145,11 @@ describe("NORMA import builds each constraint under one NORMA id", () => {
       instances: [{ roleValues: { "r-manager": "p1", "r-managed": "p2" } }],
     });
     const xml = exportXml(model);
-    const yaml = () => new OrmYamlSerializer().serialize(mapUnderNormaIds(parseNormaXml(xml)));
+    // Under NORMA's own ids, as above: compared, never read back.
+    const yaml = () =>
+      new OrmYamlSerializer().serialize(mapUnderNormaIds(parseNormaXml(xml)), {
+        allowUnreadable: true,
+      });
     const first = yaml();
     expect(first).toContain("populations:");
     expect(yaml()).toBe(first);
@@ -1022,11 +1031,14 @@ describe("NORMA import keeps every distinct constraint", () => {
   });
 
   it("keeps two ring constraints of different types on one role pair", () => {
-    const ring = (id: string, ringType: NormaRingConstraint["ringType"]): NormaConstraint => ({
+    const ring = (
+      id: string,
+      ringType: NormaRingConstraint["ringTypes"][number],
+    ): NormaConstraint => ({
       type: "ring",
       id: asNormaId(id),
       name: "",
-      ringType,
+      ringTypes: [ringType],
       roleRefs: [asNormaId("_r-manager"), asNormaId("_r-managed")],
     });
     expect(ids(people(), [ring("_ring1", "irreflexive"), ring("_ring2", "asymmetric")]))

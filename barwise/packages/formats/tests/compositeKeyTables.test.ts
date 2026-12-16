@@ -218,12 +218,20 @@ describe("a composite-key table imports as the fact type it states", () => {
         course_id INT NOT NULL,
         crn INT NOT NULL,
         FOREIGN KEY (course_id, crn) REFERENCES offering (course_id, crn));`;
-    // Not round-tripped: the composite foreign key in waitlist imports as
-    // one reference per column, and each export adds another (barwise-f2n),
-    // which is the importer's step 3 and not this rule.
+    // waitlist's composite foreign key is one reference to Offering, and the
+    // round trip keeps it one (barwise-f2n).
     const { model, warnings } = ddl.parse(sql);
     expect(warnings).toEqual([]);
     expect(shape(model).objectified).toEqual(["Offering"]);
+    const offering = model.getObjectTypeByName("Offering")!;
+    const waitlist = model.getObjectTypeByName("Waitlist")!;
+    expect(
+      model.factTypes.filter((ft) =>
+        ft.roles.some((r) => r.playerId === waitlist.id)
+        && ft.roles.some((r) => r.playerId === offering.id)
+      ),
+    ).toHaveLength(1);
+    roundTrips(sql);
   });
 
   it("a referenced table's one NOT NULL column stays an attribute, not a role", () => {
@@ -333,7 +341,7 @@ describe("a composite-key table imports as the fact type it states", () => {
         && f.players.includes("Orders")
       ),
     ).toEqual([
-      { players: ["Orders", "OrderNote"], uniques: [[1], [0]] },
+      { players: ["OrderNote", "Orders"], uniques: [[0], [1]] },
     ]);
     expect(shape(model).externalUniques).toEqual(["OrderId,TenantId"]);
   });
@@ -353,8 +361,8 @@ describe("a composite-key table imports as the fact type it states", () => {
     expect(shape(model).entities).toContain("OrderFlag");
     const refs = shape(model).factTypes.filter((f) => f.players.includes("OrderFlag"));
     expect(refs).toEqual([
-      { players: ["Orders", "OrderFlag"], uniques: [[1], [0]] },
-      { players: ["Tenant", "OrderFlag"], uniques: [[1]] },
+      { players: ["OrderFlag", "Orders"], uniques: [[0], [1]] },
+      { players: ["OrderFlag", "Tenant"], uniques: [[0]] },
     ]);
     expect(shape(model).externalUniques).toEqual(["OrderId,TenantId"]);
     // Not even attempted: without the guard the rule tried two roles over
@@ -385,7 +393,7 @@ describe("a composite-key table imports as the fact type it states", () => {
     // (composite-foreign-key-round-trip.spec.md).
     expect(shape(model).entities).toContain("Pick");
     expect(shape(model).factTypes.filter((f) => f.players.includes("Pick")).map((f) => f.players))
-      .toEqual([["Bin", "Pick"], ["Orders", "Pick"]]);
+      .toEqual([["Pick", "Bin"], ["Pick", "Orders"]]);
     expect(shape(model).externalUniques).not.toContain("Bin,Orders");
     expect(
       warnings.filter((w) =>

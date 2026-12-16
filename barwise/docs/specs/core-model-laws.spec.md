@@ -9,7 +9,7 @@ spec's last open decision with a fourth option: the object universe
 becomes a parameter, so the absent-data set is a typed table in
 production rather than a copy in the test.
 Created: 2026-09-07
-Last-updated: 2026-09-08 (WS4 resolved and implemented elsewhere)
+Last-updated: 2026-12-11
 Tracking: barwise-938 (this spec); barwise-937 (the merge defect its
 grounding found); follow-ups barwise-939, -940, -941 (found while
 implementing WS1 and WS2), barwise-958 and -959 (WS3), barwise-961,
@@ -602,6 +602,13 @@ wrong output and goes red when the defect is fixed.
   enters either step that rewrites a primary key after it was built,
   which is exactly where barwise-931, -962 and -963 live. Four counts
   pin that the generator reaches them.
+- **2026-12-11: barwise-942 is fixed on the refusing side.** The floor
+  is Halpin's (barwise-q82), so it stands. A zero minimum stays
+  constructible, where the validator reports it, and
+  `OrmYamlSerializer.serialize` now decodes the document it built with
+  the 4.0 reader's decoders and throws `SerializationError` when they
+  refuse it. The generator's min >= 1 narrowing stays: generating valid
+  models is still its job.
 
 ## Non-goals
 
