@@ -51,6 +51,6 @@ export function installApiKeyRefusal(program: Command): void {
     // Commander camel-cases the flag. `undefined` means not supplied;
     // an empty string was still supplied, and is still refused.
     if ((actionCommand.opts() as Record<string, unknown>)["apiKey"] === undefined) return;
-    actionCommand.error(`error: ${REFUSAL}`, { exitCode: 1 });
+    actionCommand.error(`error: ${REFUSAL}`, { exitCode: 2 });
   });
 }
