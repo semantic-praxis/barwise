@@ -24,7 +24,7 @@
     "gates-architecture.test.mjs": 3,
     "gates-baselines.serial.test.mjs": 41,
     "gates-ci-local.test.mjs": 44,
-    "gates-contract.test.mjs": 158,
+    "gates-contract.test.mjs": 159,
     "gates-review.test.mjs": 131,
     "generated-marks.test.mjs": 4,
     "git-env.test.mjs": 7,

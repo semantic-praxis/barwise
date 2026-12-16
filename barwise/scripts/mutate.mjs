@@ -35,7 +35,8 @@
  * Usage:
  *   node scripts/mutate.mjs --file <path> --old <text> --new <text>
  *                           [--count N] [--occurrence N] [--expect-exit N]
- *                           [--backup-dir <path>] [--pre <shell command>]
+ *                           [--backup-dir <path>] [--parse-check on|off]
+ *                           [--pre <shell command>]
  *                           -- <command> [args...]
  *
  * --count N asserts the anchor occurs exactly N times, and replaces all of
@@ -87,6 +88,14 @@
  *                  the exit status, so a red command reports CAUGHT for
  *                  every mutation -- barwise-1019), or, with
  *                  --expect-exit N other than 2, the command exited 2,
+ *                  or the mutated file no longer PARSES where the original
+ *                  did: the command then fails on the syntax error before
+ *                  any test runs, which reads as CAUGHT whatever the tests
+ *                  check (barwise-iyi). The kinds read, and what counts as
+ *                  syntax, are in scripts/lib/parse-errors.mjs; the check
+ *                  needs barwise's node_modules (typescript, yaml), and
+ *                  --parse-check off skips it for a probe whose point is a
+ *                  syntax error,
  *                  or the --pre step failed (before the mutation, with
  *                  it, or after the restore)
  */
@@ -94,6 +103,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
+import { parseErrors } from "./lib/parse-errors.mjs";
 import { REPO_ROOT } from "./lib/tracked.mjs";
 
 const REFUSED = 2;
@@ -107,7 +117,17 @@ function sha256(text) {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
-const FLAGS = ["file", "old", "new", "count", "occurrence", "expect-exit", "backup-dir", "pre"];
+const FLAGS = [
+  "file",
+  "old",
+  "new",
+  "count",
+  "occurrence",
+  "expect-exit",
+  "backup-dir",
+  "parse-check",
+  "pre",
+];
 
 /**
  * Split argv at the first bare `--`. Everything after it is the command,
@@ -173,6 +193,12 @@ if (expectRaw !== undefined && (expectExit === null || expectExit < 1 || expectE
   refuse(`--expect-exit must be an exit code from 1 to 255, got "${flags["expect-exit"]}"`);
 }
 
+const parseCheckRaw = flags["parse-check"] ?? "on";
+if (parseCheckRaw !== "on" && parseCheckRaw !== "off") {
+  refuse(`--parse-check must be on or off, got "${parseCheckRaw}"`);
+}
+const parseCheck = parseCheckRaw === "on";
+
 const pre = flags.pre;
 if (pre !== undefined && pre.trim() === "") refuse("--pre needs a command");
 
@@ -227,6 +253,45 @@ const mutated = occurrence === null
     + parts.slice(occurrence).join(flags.old);
 if (mutated === original) {
   refuse("the replacement leaves the file byte-identical; nothing to run");
+}
+
+// A mutant that does not parse fails the command before any test reads it,
+// with the exit 1 a failing assertion gives, so CAUGHT would be a false kill
+// (barwise-iyi). Only a file that parses unmutated is judged: one the parser
+// already objects to cannot say which errors the mutation added, since the
+// messages carry positions. `--parse-check off` skips the check, for a
+// probe whose point is a syntax error: a test that a reader reports one.
+let parse = [];
+if (parseCheck) {
+  try {
+    const originalErrors = parseErrors(target, original);
+    if (originalErrors !== null && originalErrors.length === 0) {
+      parse = parseErrors(target, mutated);
+    }
+  } catch (err) {
+    const missing = err?.code === "MODULE_NOT_FOUND";
+    refuse(
+      `could not check that the mutated ${flags.file} still parses: ${
+        err instanceof Error ? err.message : String(err)
+      }\n`
+        + (missing
+          ? `  The parsers come from barwise's node_modules, which is missing here: run\n`
+            + `  npm ci in barwise/, or pass --parse-check off to take the reading without it.\n`
+          : `  The parser itself failed on this input; --parse-check off takes the reading\n`
+            + `  without the check.\n`)
+        + `  Nothing was written.`,
+    );
+  }
+}
+if (parse.length > 0) {
+  refuse(
+    `the mutation leaves ${flags.file} unparsable:\n`
+      + parse.slice(0, 3).map((m) => `    ${m}\n`).join("")
+      + `  The command would fail on the syntax before any test ran, which reads\n`
+      + `  as CAUGHT whatever the tests check. Choose a mutation that still parses,\n`
+      + `  or pass --parse-check off when the syntax error is the point.\n`
+      + `  Nothing was written.`,
+  );
 }
 
 const backupDir = flags["backup-dir"]
