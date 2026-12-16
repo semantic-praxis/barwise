@@ -74,6 +74,11 @@ test("no UNIQUE where the dialect has none or the rule is deontic", () => {
     load("C07-telecom/skins/bigquery-dwh.yaml"),
   );
   assert.doesNotMatch(bq.text, /^\s+UNIQUE \(/m);
+  // Nor does Databricks, whichever skin writes it: C09's combinations,
+  // written for Databricks, carry no UNIQUE either (barwise-l9p).
+  const c09 = load("C09-pharma/skins/sdtm-ansi.yaml");
+  const dbx = generateDdl(load("C09-pharma/kernel.orm.yaml"), { ...c09, dialect: "databricks" });
+  assert.doesNotMatch(dbx.text, /^\s+UNIQUE \(/m);
   // C12's Recipient-and-Program uniqueness is an obligation, not a rule
   // the database may enforce; its alethic combinations still are.
   const { text } = generateDdl(

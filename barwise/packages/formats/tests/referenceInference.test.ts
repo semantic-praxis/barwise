@@ -143,9 +143,9 @@ describe("a column named after a table's key, with its type", () => {
       const { model, warnings } = infer(`${site} CREATE TABLE region (region_id INT PRIMARY KEY);
         CREATE TABLE network_device (device_id INT PRIMARY KEY, site_id INT,
           FOREIGN KEY (SITE_ID) REFERENCES region (region_id));`);
-      // Not asserted: the Region relationship. The importer drops a declared
-      // foreign key spelled in another case with or without inference
-      // (barwise-sl4), which is not this rule's to fix.
+      // The declared relationship imports too, now that a foreign key
+      // spelled in another case names its column (barwise-sl4).
+      expect(related(model, "NetworkDevice", "Region")).toBe(true);
       expect(related(model, "NetworkDevice", "Site")).toBe(false);
       expect(warnings.some((w) => /infer-references/.test(w))).toBe(false);
     });
