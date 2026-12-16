@@ -35,19 +35,21 @@ export function verbalizeDisjunctiveMandatory(
   sourceId: string,
   model: ConstraintModel,
 ): Verbalization {
+  const arms = spanningArms(model, roleIds);
+  if (!arms) return spanningList("disjunctive_mandatory", roleIds, sourceId, model);
   const segments: VerbalizationSegment[] = [kwSeg("Each ")];
   const commonPlayer = resolveCommonPlayer(roleIds, model);
   segments.push(refSeg(commonPlayer.name, commonPlayer.id));
 
-  for (let i = 0; i < roleIds.length; i++) {
-    if (i > 0 && i === roleIds.length - 1) {
+  for (let i = 0; i < arms.length; i++) {
+    if (i > 0 && i === arms.length - 1) {
       segments.push(textSeg(" or "));
     } else if (i > 0) {
       segments.push(textSeg(", "));
     } else {
       segments.push(textSeg(" "));
     }
-    segments.push(...spanningArm(model, roleIds[i]!));
+    segments.push(...arms[i]!);
   }
 
   segments.push(textSeg("."));
@@ -109,18 +111,20 @@ export function verbalizeExclusion(
   sourceId: string,
   model: ConstraintModel,
 ): Verbalization {
+  const arms = spanningArms(model, roleIds);
+  if (!arms) return spanningList("exclusion", roleIds, sourceId, model);
   const segments: VerbalizationSegment[] = [kwSeg("No ")];
   const commonPlayer = resolveCommonPlayer(roleIds, model);
   segments.push(refSeg(commonPlayer.name, commonPlayer.id));
   segments.push(textSeg(" both "));
 
-  for (let i = 0; i < roleIds.length; i++) {
-    if (i > 0 && i === roleIds.length - 1) {
+  for (let i = 0; i < arms.length; i++) {
+    if (i > 0 && i === arms.length - 1) {
       segments.push(textSeg(" and "));
     } else if (i > 0) {
       segments.push(textSeg(", "));
     }
-    segments.push(...spanningArm(model, roleIds[i]!));
+    segments.push(...arms[i]!);
   }
 
   segments.push(textSeg("."));
@@ -135,18 +139,20 @@ export function verbalizeExclusiveOr(
   sourceId: string,
   model: ConstraintModel,
 ): Verbalization {
+  const arms = spanningArms(model, roleIds);
+  if (!arms) return spanningList("exclusive_or", roleIds, sourceId, model);
   const segments: VerbalizationSegment[] = [kwSeg("Each ")];
   const commonPlayer = resolveCommonPlayer(roleIds, model);
   segments.push(refSeg(commonPlayer.name, commonPlayer.id));
   segments.push(textSeg(" either "));
 
-  for (let i = 0; i < roleIds.length; i++) {
-    if (i > 0 && i === roleIds.length - 1) {
+  for (let i = 0; i < arms.length; i++) {
+    if (i > 0 && i === arms.length - 1) {
       segments.push(textSeg(" or "));
     } else if (i > 0) {
       segments.push(textSeg(", "));
     }
-    segments.push(...spanningArm(model, roleIds[i]!));
+    segments.push(...arms[i]!);
   }
 
   segments.push(kwSeg(" but not both"));
@@ -608,39 +614,96 @@ function spanningRoleLabel(
 }
 
 /**
- * One arm of a one-subject spanning sentence -- disjunctive mandatory,
- * exclusion, exclusive-or -- saying what the common player does in this
- * role's fact type: "drives some Car", "walks", "works on some Project
- * in some Department".
+ * The arms of a one-subject spanning sentence -- disjunctive mandatory,
+ * exclusion, exclusive-or -- each saying what the common player does in
+ * its role's fact type: "drives some Car", "walks", "works on some Project
+ * in some Department". Undefined when an arm can be said neither way
+ * below; spanningList says those.
  *
- * The subject is already the common player, so the arm's objects are
- * the players of the OTHER roles. The three callers each used to print
- * the constrained role's own player instead, which gave "Each Person
- * either drives some Person or rides some Person" and was pinned in a
- * golden (barwise-1003).
+ * The subject is already the common player, so an arm's objects are the
+ * players of the OTHER roles. The three callers each used to print the
+ * constrained role's own player instead, which gave "Each Person either
+ * drives some Car or rides some Person" and was pinned in a golden
+ * (barwise-1003).
  *
- * A reading that starts with this role's placeholder is the modeller's
- * own phrasing, so it wins; without one, the role name stands in for the
- * predicate. The role is resolved model-wide because spanning roles are
- * foreign to the owner fact type by design (barwise-884); a role in NO
- * fact type is a dangling reference, and the id is all there is to say.
+ * A reading that opens with the role is the modeller's own phrasing, so it
+ * wins. Without one, the role's name stands in for the predicate ("owns
+ * some Boat"), which is what a role name is for. Except when the name is
+ * its player's: that is how the NORMA importer names a role NORMA left
+ * unnamed (the NORMA writer reads it the same way), and as a predicate it
+ * gave "No Car both Car some Person and Car some Person" (barwise-v70). No
+ * reading can supply that arm, so the whole sentence changes form instead.
+ *
+ * Roles are resolved model-wide because spanning roles are foreign to the
+ * owner fact type by design (barwise-884); a role in NO fact type is a
+ * dangling reference, and the id is all there is to say.
  */
-function spanningArm(model: ConstraintModel, roleId: string): VerbalizationSegment[] {
-  const home = factTypeOfRole(model, roleId);
-  const role = home?.getRoleById(roleId);
-  if (!home || !role) return [textSeg(roleId + " some "), refSeg(roleId, roleId)];
+function spanningArms(
+  model: ConstraintModel,
+  roleIds: readonly string[],
+): VerbalizationSegment[][] | undefined {
+  const arms: VerbalizationSegment[][] = [];
+  for (const roleId of roleIds) {
+    const home = factTypeOfRole(model, roleId);
+    const role = home?.getRoleById(roleId);
+    if (!home || !role) {
+      arms.push([textSeg(roleId + " some "), refSeg(roleId, roleId)]);
+      continue;
+    }
+    // The opening placeholder's lead is omitted because the caller prints
+    // the shared subject once (reading-hyphen-binding.spec.md).
+    const own = home.roles.indexOf(role);
+    const opening = openingReading(home, own);
+    if (opening) {
+      arms.push(quantifiedReading(model, home, opening.rest, own));
+      continue;
+    }
+    if (role.name === model.getObjectType(role.playerId)?.name) {
+      return undefined;
+    }
+    const arm: VerbalizationSegment[] = [textSeg(role.name)];
+    home.roles.forEach((other, index) => {
+      if (other !== role) arm.push(textSeg(" some "), rolePlayer(model, home, index));
+    });
+    arms.push(arm);
+  }
+  return arms;
+}
 
-  // The opening placeholder's lead is omitted because the caller prints
-  // the shared subject once (reading-hyphen-binding.spec.md).
-  const own = home.roles.indexOf(role);
-  const opening = openingReading(home, own);
-  if (opening) return quantifiedReading(model, home, opening.rest, own);
-
-  const segments: VerbalizationSegment[] = [textSeg(role.name)];
-  home.roles.forEach((other, index) => {
-    if (other !== role) segments.push(textSeg(" some "), rolePlayer(model, home, index));
+/**
+ * A spanning sentence for roles that spanningArms cannot cut an arm for,
+ * written as the readings stand: "For each Car, at most one of the following
+ * holds: some Person drives that Car; some Person owns that Car." The same
+ * turn a binary constraint takes on such a role ("For each Customer, some
+ * Order is placed by that Customer", forEachReading), and the counts the
+ * subtype sentence already uses for the three kinds.
+ */
+function spanningList(
+  kind: keyof typeof SUBTYPE_QUANTITY,
+  roleIds: readonly string[],
+  sourceId: string,
+  model: ConstraintModel,
+): Verbalization {
+  const commonPlayer = resolveCommonPlayer(roleIds, model);
+  const segments: VerbalizationSegment[] = [
+    kwSeg("For each "),
+    refSeg(commonPlayer.name, commonPlayer.id),
+    kwSeg(`, ${SUBTYPE_QUANTITY[kind]} of the following holds: `),
+  ];
+  roleIds.forEach((roleId, i) => {
+    if (i > 0) segments.push(textSeg("; "));
+    const home = factTypeOfRole(model, roleId);
+    const role = home?.getRoleById(roleId);
+    if (!home || !role) {
+      segments.push(refSeg(roleId, roleId));
+      return;
+    }
+    // The constructor refuses a fact type with no reading.
+    const parts = splitReading(home.readings[0]!.template).parts;
+    segments.push(...quantifiedReading(model, home, parts, home.roles.indexOf(role)));
   });
-  return segments;
+  segments.push(textSeg("."));
+  return buildVerbalization(sourceId, "constraint", segments);
 }
 
 /**
@@ -674,23 +737,90 @@ function pathNodeTypeId(path: RolePath, model: ConstraintModel, index: number): 
   return ft?.getRoleById(step.exit)?.playerId ?? path.root;
 }
 
-/** A readable chain of each hop's fact-type reading, e.g. "Person was born in Country". */
-function pathChain(path: RolePath, model: ConstraintModel): string {
-  if (path.steps.length === 0) return objName(model, path.root);
-  const hops = path.steps.map((step) => {
+/**
+ * Each path node's name (0 = root, k = after step k), numbered in path
+ * order where two nodes share an object type ("Person1", "Person2"), as
+ * `numberedPlayers` numbers a fact type's roles. Without the numbers a
+ * hop over a fact type whose roles share a player reads the same in
+ * either direction, so a join subset of "Person knows Person" against its
+ * converse read as a tautology, though it states symmetry (barwise-yz8).
+ *
+ * A node whose hop does not resolve takes the root's bare name, as
+ * `pathNodeTypeId` falls back to the root, and is not counted: an
+ * unresolved node is not known to be a second Person. `numbered: false`
+ * gives the bare names, for the join ring sentence, which numbers the
+ * relation's two ends itself.
+ */
+function nodeLabels(path: RolePath, model: ConstraintModel, numbered = true): string[] {
+  const rootName = objName(model, path.root);
+  const nodes = [
+    { name: rootName, resolved: true },
+    ...path.steps.map((step) => {
+      const playerId = factTypeOfRole(model, step.exit)?.getRoleById(step.exit)?.playerId;
+      return playerId === undefined
+        ? { name: rootName, resolved: false }
+        : { name: objName(model, playerId), resolved: true };
+    }),
+  ];
+  const total = new Map<string, number>();
+  for (const n of nodes) if (n.resolved) total.set(n.name, (total.get(n.name) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return nodes.map((n) => {
+    if (!numbered || !n.resolved || total.get(n.name)! < 2) return n.name;
+    const ordinal = (seen.get(n.name) ?? 0) + 1;
+    seen.set(n.name, ordinal);
+    return `${n.name}${ordinal}`;
+  });
+}
+
+/**
+ * A readable chain of each hop's fact-type reading, e.g. "Person was born
+ * in Country". Each hop's entry and exit roles take their nodes' names, so
+ * "Person1 knows Person2" and "Person2 knows Person1" say which way the
+ * hop runs; any other role of the fact type is named by its player.
+ */
+function pathChain(path: RolePath, model: ConstraintModel, labels: readonly string[]): string {
+  if (path.steps.length === 0) return labels[0]!;
+  const hops = path.steps.map((step, k) => {
     const ft = factTypeOfRole(model, step.entry);
     if (!ft) return "...";
-    const names = ft.roles.map((r) => objName(model, r.playerId));
+    const names = ft.roles.map((r) =>
+      r.id === step.exit
+        ? labels[k + 1]!
+        : r.id === step.entry
+        ? labels[k]!
+        : objName(model, r.playerId)
+    );
     return expandReading(ft.readings[0]?.template ?? ft.name, names);
   });
   return hops.join("; then ");
 }
 
-/** The projected column object-type names of an operand, e.g. "Person, Country". */
-function tupleDesc(operand: JoinOperand, model: ConstraintModel): string {
+/**
+ * The projected columns of an operand by the names its chain gives their
+ * nodes, e.g. "Person, Country" or "Person1, Person2". An index with no
+ * node falls back to the root's bare name, as `pathNodeTypeId` does.
+ */
+function tupleDesc(
+  operand: JoinOperand,
+  model: ConstraintModel,
+  labels: readonly string[],
+): string {
   return operand.projection
-    .map((i) => objName(model, pathNodeTypeId(operand.path, model, i)))
+    .map((i) => labels[i] ?? objName(model, operand.path.root))
     .join(", ");
+}
+
+/** An operand's chain and tuple, named from one set of node labels. */
+function describeOperand(
+  operand: JoinOperand,
+  model: ConstraintModel,
+): { chain: string; tuple: string; } {
+  const labels = nodeLabels(operand.path, model);
+  return {
+    chain: pathChain(operand.path, model, labels),
+    tuple: tupleDesc(operand, model, labels),
+  };
 }
 
 /**
@@ -703,13 +833,12 @@ export function verbalizeJoinSubset(
   sourceId: string,
   model: ConstraintModel,
 ): Verbalization {
+  const sub = describeOperand(subset, model);
+  const sup = describeOperand(superset, model);
   return buildVerbalization(sourceId, "constraint", [
     kwSeg("For each "),
     refSeg(objName(model, subset.path.root), subset.path.root),
-    textSeg(
-      `, the [${tupleDesc(subset, model)}] from "${pathChain(subset.path, model)}" is among `
-        + `those from "${pathChain(superset.path, model)}".`,
-    ),
+    textSeg(`, the [${sub.tuple}] from "${sub.chain}" is among those from "${sup.chain}".`),
   ]);
 }
 
@@ -723,8 +852,9 @@ export function verbalizeJoinEquality(
   model: ConstraintModel,
 ): Verbalization {
   const first = operands[0];
-  const chains = operands.map((o) => `"${pathChain(o.path, model)}"`).join(" and ");
-  const desc = first ? tupleDesc(first, model) : "tuple";
+  const described = operands.map((o) => describeOperand(o, model));
+  const chains = described.map((d) => `"${d.chain}"`).join(" and ");
+  const desc = described[0]?.tuple ?? "tuple";
   return buildVerbalization(sourceId, "constraint", [
     kwSeg("For each "),
     refSeg(first ? objName(model, first.path.root) : "object", first?.path.root ?? ""),
@@ -742,8 +872,9 @@ export function verbalizeJoinExclusion(
   model: ConstraintModel,
 ): Verbalization {
   const first = operands[0];
-  const chains = operands.map((o) => `"${pathChain(o.path, model)}"`).join(" and ");
-  const desc = first ? tupleDesc(first, model) : "tuple";
+  const described = operands.map((o) => describeOperand(o, model));
+  const chains = described.map((d) => `"${d.chain}"`).join(" and ");
+  const desc = described[0]?.tuple ?? "tuple";
   return buildVerbalization(sourceId, "constraint", [
     kwSeg("For each "),
     refSeg(first ? objName(model, first.path.root) : "object", first?.path.root ?? ""),
@@ -770,7 +901,7 @@ export function verbalizeJoinRing(
   const name2 = refSeg(typeName + "2", typeId);
   const name3 = refSeg(typeName + "3", typeId);
   const same = refSeg(typeName, typeId);
-  const by = `"${pathChain(operand.path, model)}"`;
+  const by = `"${pathChain(operand.path, model, nodeLabels(operand.path, model, false))}"`;
   const relates = (a: VerbalizationSegment, b: VerbalizationSegment, verb = "relates") => [
     textSeg(`${verb} `),
     a,

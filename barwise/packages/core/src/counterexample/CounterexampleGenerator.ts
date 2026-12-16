@@ -309,9 +309,15 @@ function forRing(
   // Both ring roles are played by the same object type; mint from one.
   const a = mintValue(r1, ft, model, 0);
   const b = mintValue(r1, ft, model, 1);
-  const c = mintValue(r1, ft, model, 2);
+  // Minted values are not promised distinct: over a domain nothing clears
+  // with its data type, the fallback can give index 2 the value of index
+  // 1. Then the transitive witness (a, b), (b, b) is itself transitive and
+  // violates nothing (barwise-bk0), so c falls back to a instead.
+  const minted = mintValue(r1, ft, model, 2);
+  const c = minted === b ? a : minted;
   // Every witness but irreflexive's self-loop needs a != b; c may equal a,
-  // and the transitive and intransitive witnesses still violate then. A
+  // and the transitive and intransitive witnesses still violate then:
+  // (a, b), (b, a) lacks (a, a), and (a, b), (b, a), (a, a) holds it. A
   // domain naming one value collapses the witness into a self-loop that
   // satisfies the ring, so none is emitted, as `fillsRequiredRole` does
   // for the mandatory kinds.
