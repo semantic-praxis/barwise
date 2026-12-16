@@ -58,11 +58,16 @@ describe("a candidate may express a mandatory as a disjunctive mandatory", () =>
    * weaker than the reference, but it does require the number role to be
    * played when no alias is -- so a Vendor playing neither is still
    * ruled out, which is what the check asks.
+   *
+   * `vendor` names the candidate's Vendor: under its own name, or as a
+   * Supplier that lists Vendor as an alias, which the disjunctive mandatory
+   * must still be read as covering (barwise-ra1).
    */
-  function candidate(): OrmModel {
+  function candidate(vendorName: "Vendor" | "Supplier" = "Vendor"): OrmModel {
     const model = new OrmModel({ name: "cand" });
     const vendor = model.addObjectType({
-      name: "Vendor",
+      name: vendorName,
+      aliases: vendorName === "Vendor" ? [] : ["Vendor"],
       kind: "entity",
       referenceMode: "vendor_id",
     });
@@ -100,13 +105,15 @@ describe("a candidate may express a mandatory as a disjunctive mandatory", () =>
   }
 
   it("passes: the disjunctive mandatory rules out the minted vendor", () => {
-    const result = forbidsPopulation(
-      candidate(),
-      reference(),
-      "Vendor has VendorNumber",
-      "mandatory",
-    );
-    expect(result.passed).toBe(true);
+    for (const vendorName of ["Vendor", "Supplier"] as const) {
+      const result = forbidsPopulation(
+        candidate(vendorName),
+        reference(),
+        "Vendor has VendorNumber",
+        "mandatory",
+      );
+      expect(result.passed, vendorName).toBe(true);
+    }
   });
 });
 
@@ -243,5 +250,146 @@ describe("a candidate may express an internal uniqueness as an external one", ()
       );
       expect(result.passed, nest).toBe(true);
     }
+  });
+});
+
+/**
+ * A wider form counts only when it states the reference rule (barwise-ra1).
+ * Touching a carrier fact type is not enough: each candidate below rejects
+ * the injected population through a spanning constraint about something
+ * else, and before the fix each passed.
+ */
+describe("a spanning constraint that touches a carrier but states another rule", () => {
+  it("fails: a disjunctive mandatory none of whose roles the vendor plays", () => {
+    // Reference: every Vendor must have a VendorNumber. The anchor gives
+    // the counterexample somewhere to put a Vendor that has none, with a
+    // Region filled in beside it.
+    const reference = new OrmModel({ name: "ref" });
+    const rVendor = reference.addObjectType({
+      name: "Vendor",
+      kind: "entity",
+      referenceMode: "vendor_id",
+    });
+    const rNumber = reference.addObjectType({ name: "VendorNumber", kind: "value" });
+    const rRegion = reference.addObjectType({ name: "Region", kind: "value" });
+    reference.addFactType({
+      name: "Vendor has VendorNumber",
+      roles: [
+        { name: "has", playerId: rVendor.id, id: "rV" },
+        { name: "of", playerId: rNumber.id, id: "rN" },
+      ],
+      readings: ["{0} has {1}"],
+      constraints: [{ type: "mandatory", roleId: "rV" }],
+    });
+    reference.addFactType({
+      name: "Vendor operates in Region",
+      roles: [
+        { name: "in", playerId: rVendor.id, id: "rOV" },
+        { name: "of", playerId: rRegion.id, id: "rOR" },
+      ],
+      readings: ["{0} operates in {1}"],
+    });
+
+    // The candidate carries the number in a ternary with a Region, and
+    // requires each Region to be the region of some number or staffed. That
+    // touches the carrier through the ternary's Region role and rejects the
+    // anchor's filled-in region, but says nothing about a vendor.
+    const candidate = new OrmModel({ name: "cand" });
+    const vendor = candidate.addObjectType({
+      name: "Vendor",
+      kind: "entity",
+      referenceMode: "vendor_id",
+    });
+    const number = candidate.addObjectType({ name: "VendorNumber", kind: "value" });
+    const region = candidate.addObjectType({ name: "Region", kind: "value" });
+    candidate.addFactType({
+      name: "Vendor has VendorNumber in Region",
+      roles: [
+        { name: "has", playerId: vendor.id, id: "cV" },
+        { name: "of", playerId: number.id, id: "cN" },
+        { name: "in", playerId: region.id, id: "cR" },
+      ],
+      readings: ["{0} has {1} in {2}"],
+    });
+    candidate.addFactType({
+      name: "Vendor operates in Region",
+      roles: [
+        { name: "in", playerId: vendor.id, id: "oV" },
+        { name: "of", playerId: region.id, id: "oR" },
+      ],
+      readings: ["{0} operates in {1}"],
+    });
+    candidate.addFactType({
+      name: "Region is staffed",
+      roles: [{ name: "is staffed", playerId: region.id, id: "sR" }],
+      readings: ["{0} is staffed"],
+    });
+    candidate.addConstraint({ type: "disjunctive_mandatory", roleIds: ["cR", "sR"] });
+
+    const result = forbidsPopulation(candidate, reference, "Vendor has VendorNumber", "mandatory");
+    expect(result.passed).toBe(false);
+  });
+
+  it("fails: an external uniqueness that leaves out one of the uniqueness's players", () => {
+    // Reference: a vendor holds a given number in at most one region.
+    const reference = new OrmModel({ name: "ref" });
+    const rVendor = reference.addObjectType({
+      name: "Vendor",
+      kind: "entity",
+      referenceMode: "vendor_id",
+    });
+    const rNumber = reference.addObjectType({ name: "VendorNumber", kind: "value" });
+    const rRegion = reference.addObjectType({ name: "Region", kind: "value" });
+    reference.addFactType({
+      name: "Vendor has VendorNumber in Region",
+      roles: [
+        { name: "has", playerId: rVendor.id, id: "rV" },
+        { name: "of", playerId: rNumber.id, id: "rN" },
+        { name: "in", playerId: rRegion.id, id: "rR" },
+      ],
+      readings: ["{0} has {1} in {2}"],
+      constraints: [{ type: "internal_uniqueness", roleIds: ["rV", "rN"] }],
+    });
+
+    // The candidate keys each region by its vendor and its country. The
+    // counterexample's two regions are both in the US, so the key rejects
+    // them, though it never mentions the vendor's number.
+    const candidate = new OrmModel({ name: "cand" });
+    const vendor = candidate.addObjectType({
+      name: "Vendor",
+      kind: "entity",
+      referenceMode: "vendor_id",
+    });
+    const number = candidate.addObjectType({ name: "VendorNumber", kind: "value" });
+    const region = candidate.addObjectType({ name: "Region", kind: "value" });
+    const country = candidate.addObjectType({ name: "Country", kind: "value" });
+    candidate.addFactType({
+      name: "Vendor has VendorNumber in Region",
+      roles: [
+        { name: "has", playerId: vendor.id, id: "cV" },
+        { name: "of", playerId: number.id, id: "cN" },
+        { name: "in", playerId: region.id, id: "cR" },
+      ],
+      readings: ["{0} has {1} in {2}"],
+    });
+    const located = candidate.addFactType({
+      name: "Region is in Country",
+      roles: [
+        { name: "is in", playerId: region.id, id: "gR" },
+        { name: "of", playerId: country.id, id: "gC" },
+      ],
+      readings: ["{0} is in {1}"],
+    });
+    candidate.addConstraint({ type: "external_uniqueness", roleIds: ["cV", "gC"] });
+    const pop = candidate.addPopulation({ factTypeId: located.id });
+    for (const r of ["Region#1", "Region#2"]) pop.addInstance({ roleValues: { gR: r, gC: "US" } });
+
+    const result = forbidsPopulation(
+      candidate,
+      reference,
+      "Vendor has VendorNumber in Region",
+      "internal_uniqueness",
+    );
+    expect(result.passed).toBe(false);
   });
 });

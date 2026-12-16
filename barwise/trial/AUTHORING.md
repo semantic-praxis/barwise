@@ -145,6 +145,7 @@ idioms:                    # each true flag injects that idiom into the output
   comments: true           # -- and /* */ comments between statements
   missing_semicolon_every: 0   # every nth statement drops its trailing ';' (0 = never)
   extension_tables: true   # a 1:1 extension table per entity (PAT_ENC_2, PAT_ENC_3)
+  no_unique_constraints: false  # write no multi-column UNIQUE; bigquery and databricks have none, so every skin of theirs sets it
 types:                     # override the generator's default type map for this dialect
   text: NVARCHAR
   integer: INT
