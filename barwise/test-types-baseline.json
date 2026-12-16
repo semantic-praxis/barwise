@@ -50,6 +50,13 @@
       "count": 5,
       "note": "recorded at the ratchet's start (barwise-944)"
     },
+    "cli::packages/cli/tests/commands/lineage.test.ts::TS2345": {
+      "package": "cli",
+      "file": "packages/cli/tests/commands/lineage.test.ts",
+      "code": "TS2345",
+      "count": 4,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
+    },
     "cli::packages/cli/tests/commands/review.test.ts::TS2322": {
       "package": "cli",
       "file": "packages/cli/tests/commands/review.test.ts",
@@ -113,6 +120,13 @@
       "count": 2,
       "note": "recorded at the ratchet's start (barwise-944)"
     },
+    "code-analysis::packages/code-analysis/tests/formats/KotlinConstructorClasses.test.ts::TS2339": {
+      "package": "code-analysis",
+      "file": "packages/code-analysis/tests/formats/KotlinConstructorClasses.test.ts",
+      "code": "TS2339",
+      "count": 2,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
+    },
     "code-analysis::packages/code-analysis/tests/formats/KotlinImportFormat.test.ts::TS2339": {
       "package": "code-analysis",
       "file": "packages/code-analysis/tests/formats/KotlinImportFormat.test.ts",
@@ -124,22 +138,22 @@
       "package": "code-analysis",
       "file": "packages/code-analysis/tests/formats/TypeScriptImportFormat.test.ts",
       "code": "TS2339",
-      "count": 1,
-      "note": "recorded at the ratchet's start (barwise-944)"
+      "count": 2,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
     },
     "code-analysis::packages/code-analysis/tests/formats/jvmModelBuilder.test.ts::TS2339": {
       "package": "code-analysis",
       "file": "packages/code-analysis/tests/formats/jvmModelBuilder.test.ts",
       "code": "TS2339",
-      "count": 5,
-      "note": "recorded at the ratchet's start (barwise-944)"
+      "count": 6,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
     },
     "code-analysis::packages/code-analysis/tests/formats/jvmModelBuilder.test.ts::TS2739": {
       "package": "code-analysis",
       "file": "packages/code-analysis/tests/formats/jvmModelBuilder.test.ts",
       "code": "TS2739",
-      "count": 9,
-      "note": "recorded at the ratchet's start (barwise-944)"
+      "count": 11,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
     },
     "code-analysis::packages/code-analysis/tests/formats/jvmModelBuilder.test.ts::TS2741": {
       "package": "code-analysis",
@@ -196,6 +210,13 @@
       "code": "TS2339",
       "count": 31,
       "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "core::packages/core/tests/diff/ModelDiff.test.ts::TS2345": {
+      "package": "core",
+      "file": "packages/core/tests/diff/ModelDiff.test.ts",
+      "code": "TS2345",
+      "count": 1,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
     },
     "core::packages/core/tests/diff/ModelDiff.test.ts::TS2353": {
       "package": "core",
@@ -659,6 +680,13 @@
       "count": 1,
       "note": "recorded at the ratchet's start (barwise-944)"
     },
+    "diagram-ui::packages/diagram-ui/tests/OrmDiagram.test.tsx::TS2345": {
+      "package": "diagram-ui",
+      "file": "packages/diagram-ui/tests/OrmDiagram.test.tsx",
+      "code": "TS2345",
+      "count": 1,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
+    },
     "diagram-ui::packages/diagram-ui/tests/golden/golden.test.ts::TS2345": {
       "package": "diagram-ui",
       "file": "packages/diagram-ui/tests/golden/golden.test.ts",
@@ -740,8 +768,8 @@
       "package": "diagram",
       "file": "packages/diagram/tests/session/DiagramSession.test.ts",
       "code": "TS2345",
-      "count": 7,
-      "note": "recorded at the ratchet's start (barwise-944)"
+      "count": 14,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
     },
     "diagram::packages/diagram/tests/session/modelSummary.test.ts::TS2345": {
       "package": "diagram",
@@ -782,15 +810,29 @@
       "package": "formats",
       "file": "packages/formats/tests/DdlRoundTrip.test.ts",
       "code": "TS2352",
-      "count": 2,
-      "note": "recorded at the ratchet's start (barwise-944)"
+      "count": 3,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaCombinedRingTypes.test.ts::TS2322": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaCombinedRingTypes.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
+    },
+    "formats::packages/formats/tests/NormaConstraintIds.test.ts::TS18048": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaConstraintIds.test.ts",
+      "code": "TS18048",
+      "count": 1,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
     },
     "formats::packages/formats/tests/NormaConstructRoundTrip.test.ts::TS2339": {
       "package": "formats",
       "file": "packages/formats/tests/NormaConstructRoundTrip.test.ts",
       "code": "TS2339",
-      "count": 3,
-      "note": "recorded at the ratchet's start (barwise-944)"
+      "count": 7,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
     },
     "formats::packages/formats/tests/NormaConstructRoundTrip.test.ts::TS2488": {
       "package": "formats",
@@ -827,12 +869,19 @@
       "count": 2,
       "note": "recorded at the ratchet's start (barwise-944)"
     },
+    "formats::packages/formats/tests/NormaListedConstraintParity.test.ts::TS2322": {
+      "package": "formats",
+      "file": "packages/formats/tests/NormaListedConstraintParity.test.ts",
+      "code": "TS2322",
+      "count": 23,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
+    },
     "formats::packages/formats/tests/NormaSubtypePartition.test.ts::TS2322": {
       "package": "formats",
       "file": "packages/formats/tests/NormaSubtypePartition.test.ts",
       "code": "TS2322",
-      "count": 2,
-      "note": "recorded at the ratchet's start (barwise-944)"
+      "count": 4,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
     },
     "formats::packages/formats/tests/NormaSubtypePartition.test.ts::TS2339": {
       "package": "formats",
@@ -910,6 +959,13 @@
       "code": "TS2339",
       "count": 1,
       "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "formats::packages/formats/tests/ddlConstraintColumnCase.test.ts::TS2339": {
+      "package": "formats",
+      "file": "packages/formats/tests/ddlConstraintColumnCase.test.ts",
+      "code": "TS2339",
+      "count": 1,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
     },
     "formats::packages/formats/tests/helpers/ModelBuilder.ts::TS2322": {
       "package": "formats",
@@ -999,8 +1055,8 @@
       "package": "llm",
       "file": "packages/llm/tests/DraftModelParser.test.ts",
       "code": "TS2339",
-      "count": 8,
-      "note": "recorded at the ratchet's start (barwise-944)"
+      "count": 10,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
     },
     "llm::packages/llm/tests/ExtractionConformance.test.ts::TS2345": {
       "package": "llm",
@@ -1015,6 +1071,13 @@
       "code": "TS2561",
       "count": 2,
       "note": "recorded at the ratchet's start (barwise-944)"
+    },
+    "llm::packages/llm/tests/SampleAgreement.test.ts::TS2322": {
+      "package": "llm",
+      "file": "packages/llm/tests/SampleAgreement.test.ts",
+      "code": "TS2322",
+      "count": 1,
+      "note": "raised 2026-12-16: tests merged to main between the ratchet's recording and its merge (barwise-944)"
     },
     "llm::packages/llm/tests/StructuralCorrespondence.test.ts::TS2561": {
       "package": "llm",
