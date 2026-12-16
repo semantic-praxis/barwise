@@ -9,5 +9,7 @@
 
 import { main } from "./cli.js";
 
-// A CJS bundle has no top-level await, hence `void`.
+// A CJS bundle has no top-level await, hence `void`. A rejection that is
+// not commander's is rethrown by main and ends the process unhandled, as
+// before (docs/specs/cli-usage-exit-code.spec.md).
 void main(process.env.BARWISE_CLI_VERSION ?? "0.0.0-dev");

@@ -210,9 +210,16 @@ describe("a model naming what it is given", () => {
       "Person_2",
     );
     m.addObjectType({ id: "Person_3", name: "P3", kind: "entity", referenceMode: "nr" });
-    expect(m.addObjectType({ name: "Person ", kind: "entity", referenceMode: "x" }).id).toBe(
-      "Person_4",
-    );
+    // A second element named Person must be of another kind: two object
+    // types named Person are refused, a padded name included (barwise-x8y).
+    expect(
+      m.addFactType({
+        name: "Person",
+        roles: [{ name: "is", playerId: "P" }],
+        readings: ["{0} is"],
+      })
+        .id,
+    ).toBe("Person_4");
   });
 
   it("skips the ids a load reserves, and forgets them when the load ends", () => {
@@ -225,10 +232,16 @@ describe("a model naming what it is given", () => {
       return [first, stated];
     });
     expect(ids).toEqual(["Person_3", "Person"]);
-    // Ended: "Person_2" is free again.
-    expect(m.addObjectType({ name: "Person ", kind: "entity", referenceMode: "y" }).id).toBe(
-      "Person_2",
-    );
+    // Ended: "Person_2" is free again. A fact type takes the name, since a
+    // second object type named Person is refused (barwise-x8y).
+    expect(
+      m.addFactType({
+        name: "Person",
+        roles: [{ name: "is", playerId: "Person" }],
+        readings: ["{0} is"],
+      })
+        .id,
+    ).toBe("Person_2");
     // A load that throws ends its reservation too.
     expect(() =>
       m.withReserved(["Car"], () => {
@@ -333,6 +346,49 @@ describe("a model naming what it is given", () => {
     ).toThrow();
     expect(m.getFactTypeByName("Person sells Car")).toBeUndefined();
     expect(m.idKindsHolding("Person_sells_Car.sells")).toEqual([]);
+  });
+
+  it("rolls back a refused add without touching what dangled before it (barwise-wcg.nfv)", () => {
+    // A lenient model can name ids nothing holds yet: a preferred
+    // identifier, a constraint across fact types, a diagram entry. An add
+    // that would have supplied those ids and is then refused leaves them as
+    // they were; its rollback used to go through removeFactType, whose
+    // cleanup deleted all three.
+    const m = people();
+    m.setPreferredIdentifier("Car", "uc_sells");
+    m.addConstraint({
+      type: "external_uniqueness",
+      id: "eu_sells",
+      roleIds: ["ps.sells", "ps.sold"],
+    });
+    m.addDiagramLayout({
+      name: "Sales",
+      positions: { ps: { x: 10, y: 20 } },
+      orientations: { ps: "vertical" },
+      elements: ["ps"],
+    });
+    const layoutBefore = JSON.stringify(m.getDiagramLayout("Sales"));
+    expect(() =>
+      m.addFactType({
+        name: "Person sells Car",
+        id: "ps",
+        roles: [
+          { name: "sells", id: "ps.sells", playerId: "Person" },
+          { name: "is sold by", id: "ps.sold", playerId: "Car" },
+        ],
+        readings: ["{0} sells {1}"],
+        constraints: [
+          { type: "internal_uniqueness", id: "uc_sells", roleIds: ["ps.sold"] },
+          { type: "internal_uniqueness" } as never,
+        ],
+      })
+    ).toThrow();
+    expect(m.getFactType("ps")).toBeUndefined();
+    expect(m.idKindsHolding("uc_sells")).toEqual([]);
+    expect(m.idKindsHolding("ps.sells")).toEqual([]);
+    expect(m.preferredIdentifierOf("Car")).toBe("uc_sells");
+    expect(m.constraints.map((c) => c.id)).toEqual(["eu_sells"]);
+    expect(JSON.stringify(m.getDiagramLayout("Sales"))).toBe(layoutBefore);
   });
 
   it("takes an objectified fact type's id from its first reading when asked (decision 20)", () => {

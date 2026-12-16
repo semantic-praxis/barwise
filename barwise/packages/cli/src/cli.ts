@@ -5,7 +5,7 @@
  * when it is needed (docs/specs/cli-lazy-command-loading.spec.md).
  */
 
-import { Command } from "commander";
+import { Command, CommanderError } from "commander";
 import { endOnClosedOutputPipes } from "./closedPipe.js";
 import { installApiKeyRefusal } from "./commands/apiKeyFlag.js";
 
@@ -150,6 +150,23 @@ export async function createProgram(version = "0.0.0-dev", only?: string): Promi
     await command.register(program, version);
   }
 
+  // A command line commander rejects -- an unknown option, a missing
+  // argument, a group with no subcommand, the --api-key refusal -- exits 2,
+  // "could not answer", never commander's 1: `migrate --check`, `rename
+  // --check`, `lineage status` and `import batch` use 1 for a finding, so a
+  // typo would read as one (docs/specs/cli-usage-exit-code.spec.md). The
+  // callback throws rather than exits, so the entries and runCli read the
+  // same code. Installed on the finished tree rather than inherited:
+  // commander copies it only into commands made with command(), and one
+  // added with addCommand() would keep exiting 1 with nothing failing.
+  // The error itself is rethrown, so its stack and any nestedError survive.
+  const usage = (err: CommanderError): never => {
+    if (err.exitCode !== 0) err.exitCode = 2;
+    throw err;
+  };
+  const tree = (c: Command): Command[] => [c, ...c.commands.flatMap(tree)];
+  for (const c of tree(program)) c.exitOverride(usage);
+
   return program;
 }
 
@@ -160,5 +177,14 @@ export async function createProgram(version = "0.0.0-dev", only?: string): Promi
  */
 export async function main(version: string): Promise<void> {
   endOnClosedOutputPipes();
-  (await createProgram(version, commandNameIn(process.argv.slice(2)))).parse();
+  // createProgram makes commander throw instead of exiting, so a rejected
+  // command line ends here with its own code: 2, or 0 for --help and
+  // --version (docs/specs/cli-usage-exit-code.spec.md). Anything else is
+  // rethrown and ends the process as it always did.
+  try {
+    await (await createProgram(version, commandNameIn(process.argv.slice(2)))).parseAsync();
+  } catch (err) {
+    if (!(err instanceof CommanderError)) throw err;
+    process.exitCode = err.exitCode;
+  }
 }

@@ -264,3 +264,90 @@ export function mintValueOfType(
       return undefined;
   }
 }
+
+/**
+ * Whether a value type that declares both a value constraint and a data
+ * type admits no value at all: no enumerated value is one its type
+ * admits, and every range is provably empty under that type.
+ *
+ * Such a model cannot be populated at that value type -- every instance
+ * of every role it plays breaks either the enumeration or the type -- and
+ * until barwise-1017 nothing said so. The counterexample generator met it
+ * first: it minted a value one layer admitted, the other layer's rule
+ * fired, and the probe looked defective when the MODEL was.
+ *
+ * It answers true only where the answer is decidable, the same
+ * deliberately partial policy as `dataTypeAdmits`, because a true here is
+ * reported as an error. The enumeration is decided by `dataTypeAdmits`
+ * itself, so an unchecked type (text, date, ...) admits every entry and
+ * is never reported. A range is decided for the numeric types over
+ * numeric bounds -- an integer type over a range holding no whole number,
+ * or any numeric type over an interval with no point in it -- and for
+ * boolean over two plain numerals (`booleanRangeAdmitsNothing`). A
+ * range whose bounds do not parse as numbers compares lexically
+ * (`valueInRange`), and which numerals fall inside it is not a question
+ * this answers, so such a range counts as possibly admitting.
+ */
+export function valueTypeAdmitsNothing(
+  domain: ValueDomain,
+  type: ConceptualDataTypeName,
+): boolean {
+  if (domain.values.some((val) => dataTypeAdmits(type, val))) return false;
+  return (domain.ranges ?? []).every((range) => rangeAdmitsNothing(range, type));
+}
+
+/** Whether a range is provably empty under a data type; false when unsure. */
+function rangeAdmitsNothing(range: ValueRange, type: ConceptualDataTypeName): boolean {
+  if (type === "boolean") return booleanRangeAdmitsNothing(range);
+  const whole = type === "integer" || type === "auto_counter";
+  const numeric = whole || type === "decimal" || type === "money" || type === "float";
+  if (!numeric) return false;
+  if (range.min !== undefined && !isFiniteNumber(range.min)) return false;
+  if (range.max !== undefined && !isFiniteNumber(range.max)) return false;
+  // An open end admits numbers without limit in that direction.
+  if (range.min === undefined || range.max === undefined) return false;
+
+  const min = Number(range.min);
+  const max = Number(range.max);
+  const minIncl = range.minInclusive !== false;
+  const maxIncl = range.maxInclusive !== false;
+
+  if (whole) {
+    const lowest = minIncl ? Math.ceil(min) : Math.floor(min) + 1;
+    const highest = maxIncl ? Math.floor(max) : Math.ceil(max) - 1;
+    return lowest > highest;
+  }
+  return min > max || (min === max && !(minIncl && maxIncl));
+}
+
+/** A plain decimal numeral: no whitespace, exponent, hex prefix or word. */
+const PLAIN_NUMERAL = /^[+-]?\d+(\.\d+)?$/;
+
+/**
+ * Whether a range is provably empty under `boolean`, decided only when
+ * both bounds are plain decimal numerals.
+ *
+ * Boolean is the one checked type with spellings that are not numbers,
+ * and `valueInRange` compares those LEXICALLY, so a range's verdict on
+ * "true" is not a numeric question. With both bounds plain numerals it
+ * is still decidable. Every spelling `dataTypeAdmits` accepts is, once
+ * trimmed, "0", "1", or true or false in some case. The numeric ones
+ * compare numerically, as 0 or 1. The others begin with a letter, which
+ * sorts above every character a plain numeral can begin with, so they
+ * fall above the upper bound; or with whitespace, which in ASCII sorts
+ * below all of those, so they fall below the lower bound, and outside
+ * ASCII (a no-break space, which `trim` also removes) sorts above them.
+ * Either way they are out, and the range admits something exactly when
+ * 0 or 1 lies in it.
+ *
+ * An open end is not decided: "true" sorts above "5", so a boolean over
+ * "at least 5" admits it, and that answer belongs to `valueInRange`,
+ * not to a second reading of it here. Nor is a bound like "0x10", which
+ * is a finite number but not a plain numeral, and whose first character
+ * is no longer guaranteed to sort as the argument above needs.
+ */
+function booleanRangeAdmitsNothing(range: ValueRange): boolean {
+  if (range.min === undefined || range.max === undefined) return false;
+  if (!PLAIN_NUMERAL.test(range.min) || !PLAIN_NUMERAL.test(range.max)) return false;
+  return !["0", "1"].some((val) => valueInRange(val, range));
+}
