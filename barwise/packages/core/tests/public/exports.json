@@ -49,6 +49,7 @@
     "createObjectType",
     "dataTypeOf",
     "derivedId",
+    "describeMigrationNote",
     "evaluateConstraintEnforcement",
     "expandReading",
     "externalIdentifies",

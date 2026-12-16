@@ -155,3 +155,83 @@ describe("merge_models on two 3.x files with swapped positional ids (barwise-xv1
     }
   });
 });
+
+describe("merge_models on a base file before 4.0 (barwise-pwn)", () => {
+  // The base is written back as 4.0. Reading a 2.0 file can change more
+  // than its format: a flag that identifies no entity is dropped, and of
+  // two flags naming one entity only one stays preferred. `barwise
+  // migrate` reports both; a merge that writes the same file has to as
+  // well, or the change lands on disk with nothing saying so.
+  const shop20 = `orm_version: "2.0"
+model:
+  name: Shop
+  object_types:
+    - { id: ot-c, name: Customer, kind: entity, reference_mode: nr }
+    - { id: ot-nr, name: CustomerNr, kind: value }
+    - { id: ot-n, name: Name, kind: value }
+    - { id: ot-e, name: Email, kind: value }
+  fact_types:
+    - id: ft-nr
+      name: Customer has CustomerNr
+      roles:
+        - { id: r-c, player: ot-c, role_name: has }
+        - { id: r-nr, player: ot-nr, role_name: is of }
+      readings: ["{0} has {1}"]
+      constraints:
+        - { id: u-nr, type: internal_uniqueness, roles: [r-nr], is_preferred: true }
+    - id: ft-e
+      name: Customer has Email
+      roles:
+        - { id: r-ce, player: ot-c, role_name: has }
+        - { id: r-e, player: ot-e, role_name: is of }
+      readings: ["{0} has {1}"]
+      constraints:
+        - { id: u-e, type: internal_uniqueness, roles: [r-e], is_preferred: true }
+    - id: ft-n
+      name: Customer has Name
+      roles:
+        - { id: r-cn, player: ot-c, role_name: has }
+        - { id: r-n, player: ot-n, role_name: is of }
+      readings: ["{0} has {1}"]
+      constraints:
+        - { id: u-cn, type: internal_uniqueness, roles: [r-cn], is_preferred: true }
+`;
+  const incoming = `orm_version: "4.0"
+model:
+  name: Shop
+  object_types:
+    - { id: ot-p, name: Phone, kind: value }
+`;
+
+  it("writes the base as 4.0 and names what reading it changed", () => {
+    const dir = mkdtempSync(join(tmpdir(), "barwise-mcp-merge-pwn-"));
+    try {
+      const base = join(dir, "shop.orm.yaml");
+      writeFileSync(base, shop20);
+      const parsed = JSON.parse(executeMerge(base, incoming).content[0]!.text);
+      expect(parsed.writtenTo).toBe(base);
+      expect(readFileSync(base, "utf-8")).toContain('orm_version: "4.0"');
+      expect(parsed.migratedFrom).toBe("2.0");
+      expect(parsed.migrationNotes).toHaveLength(2);
+      expect(parsed.migrationNotes.join("\n")).toContain('"u-cn"');
+      expect(parsed.migrationNotes.join("\n")).toContain('"Customer"');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("names the changes when there is nothing to merge, though it writes nothing", () => {
+    const parsed = JSON.parse(executeMerge(shop20, shop20).content[0]!.text);
+    expect(parsed.hasChanges).toBe(false);
+    expect(parsed.migratedFrom).toBe("2.0");
+    expect(parsed.migrationNotes).toHaveLength(2);
+  });
+
+  it("says nothing of a migration when the base is already 4.0", () => {
+    const more = incoming.replace("ot-p, name: Phone", "ot-f, name: Fax");
+    const parsed = JSON.parse(executeMerge(incoming, more).content[0]!.text);
+    expect(parsed.hasChanges).toBe(true);
+    expect(parsed).not.toHaveProperty("migratedFrom");
+    expect(parsed).not.toHaveProperty("migrationNotes");
+  });
+});
