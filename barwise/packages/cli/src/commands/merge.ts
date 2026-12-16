@@ -15,10 +15,16 @@
  * `--output` is how you ask for a file.
  */
 
-import { OrmYamlSerializer } from "@barwise/core";
+import {
+  CURRENT_ORM_VERSION,
+  describeMigrationNote,
+  type MigrationResult,
+  OrmYamlSerializer,
+  unmergeableReason,
+} from "@barwise/core";
 import { diffModels, MERGE_DIFF_OPTIONS, mergeAndValidate } from "@barwise/core/diff";
 import type { Command } from "commander";
-import { loadModel, writeOutput } from "../workspace/io.js";
+import { readModel, writeOutput } from "../workspace/io.js";
 
 const serializer = new OrmYamlSerializer();
 
@@ -37,10 +43,31 @@ export function registerMergeCommand(program: Command): void {
         opts: { output?: string; format: string; },
       ) => {
         try {
-          const baseModel = loadModel(base);
+          const baseRead = readModel(base);
           // The incoming model may reference base types without
           // redefining them, the same allowance the MCP tool makes.
-          const incomingModel = loadModel(incoming, { lenient: true });
+          const incomingRead = readModel(incoming, { lenient: true });
+          // A 2.0 fragment read leniently cannot place its is_preferred
+          // flags; merging the rest would drop them with exit 0, so the merge
+          // is refused, as `barwise migrate` refuses the file (barwise-n9n.f06).
+          const refusal = unmergeableReason(incomingRead.notes);
+          if (refusal !== undefined) {
+            if (opts.format === "json") {
+              process.stdout.write(
+                JSON.stringify({ valid: false, refused: refusal }, null, 2) + "\n",
+              );
+            }
+            process.stderr.write(`Error: ${incoming} cannot be merged: ${refusal}.\n`);
+            process.exitCode = 1;
+            return;
+          }
+          // What reading either file changed beyond its format goes to
+          // stderr, as `merge_models` returns it (barwise-pwn): the merged
+          // model is written in the current format, without it.
+          reportNotes(base, baseRead);
+          reportNotes(incoming, incomingRead);
+          const baseModel = baseRead.model;
+          const incomingModel = incomingRead.model;
           const diff = diffModels(baseModel, incomingModel, MERGE_DIFF_OPTIONS);
 
           if (!diff.hasChanges) {
@@ -120,4 +147,11 @@ export function registerMergeCommand(program: Command): void {
         }
       },
     );
+}
+
+function reportNotes(file: string, read: MigrationResult): void {
+  if (read.from === CURRENT_ORM_VERSION) return;
+  for (const n of read.notes) {
+    process.stderr.write(`Note: reading ${file} (${read.from}) ${describeMigrationNote(n)}.\n`);
+  }
 }

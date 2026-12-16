@@ -7,11 +7,12 @@ import {
   describeMigrationNote,
   type Diagnostic,
   OrmYamlSerializer,
+  unmergeableReason,
 } from "@barwise/core";
 import { diffModels, MERGE_DIFF_OPTIONS, mergeAndValidate } from "@barwise/core/diff";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { writeFileSync } from "node:fs";
-import { readSource, resolveSource, type SourceInput, sourcePath } from "../workspace/resolve.js";
+import { readSource, type SourceInput, sourcePath } from "../workspace/resolve.js";
 import { sourceInputSchema } from "../workspace/sourceSchema.js";
 
 const serializer = new OrmYamlSerializer();
@@ -54,13 +55,27 @@ export function executeMerge(
   // land on disk with the merge, so the result names them (barwise-pwn).
   const read = serializer.migrate(readSource(base));
   const baseModel = read.model;
-  const migration = read.from === CURRENT_ORM_VERSION
-    ? {}
-    : { migratedFrom: read.from, migrationNotes: read.notes.map(describeMigrationNote) };
-  // The incoming fragment may reference types from the base model
-  // without redefining them.  Use lenient mode to skip player
-  // reference validation during deserialization.
-  const incomingModel = resolveSource(incoming, { lenient: true });
+  // The incoming fragment may reference types from the base without
+  // redefining them, so it is read leniently. A 2.0 fragment read that way
+  // cannot place its is_preferred flags, and the merge is refused rather
+  // than written without them (barwise-n9n.f06).
+  const incomingRead = serializer.migrate(readSource(incoming), { lenient: true });
+  const refusal = unmergeableReason(incomingRead.notes);
+  if (refusal !== undefined) {
+    throw new Error(`The incoming model cannot be merged: ${refusal}.`);
+  }
+  // The incoming side's notes change the merged model as much, so they
+  // are named too, apart from the base's.
+  const migration = {
+    ...(read.from === CURRENT_ORM_VERSION
+      ? {}
+      : { migratedFrom: read.from, migrationNotes: read.notes.map(describeMigrationNote) }),
+    ...(incomingRead.from === CURRENT_ORM_VERSION ? {} : {
+      incomingMigratedFrom: incomingRead.from,
+      incomingMigrationNotes: incomingRead.notes.map(describeMigrationNote),
+    }),
+  };
+  const incomingModel = incomingRead.model;
 
   // Compute diff and accept additions/modifications, reject removals.
   const diff = diffModels(baseModel, incomingModel, MERGE_DIFF_OPTIONS);

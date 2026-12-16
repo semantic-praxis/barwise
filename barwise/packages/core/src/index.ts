@@ -204,6 +204,7 @@ export {
   OrmYamlSerializer,
   readDocument20,
   SerializationError,
+  unmergeableReason,
   writeDocument,
   writeDocument40,
 } from "./serialization/OrmYamlSerializer.js";
