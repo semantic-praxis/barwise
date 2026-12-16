@@ -658,7 +658,9 @@ form, through the model-wide role holders `elementDiff.ts` already
 builds, so the key no longer depends on where 2.0 put the constraint. One
 limit carries over unchanged: `operandKey` keys a join operand's path by
 raw role ids, so a join constraint never matches by content across
-independent LLM samples, today or after.
+independent LLM samples, today or after. (Amended 2026-12-11: barwise-bni
+lifted this limit; `operandKey` now reads a path's root and roles through
+the pairing, as the other kinds read their roles.)
 
 **The 2.0 serializer keeps the file's nesting.** On load it lifts the
 external kinds into the model list. This happens after `withDerivedIds`,

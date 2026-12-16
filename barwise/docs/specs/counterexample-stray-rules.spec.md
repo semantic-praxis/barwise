@@ -189,7 +189,9 @@ The residue is real and is filed, not fixed here:
   no minted value can avoid `value-type-data-type-violation`. This is a
   MODEL error that nothing reports -- the sibling of barwise-945 that
   barwise-995 predicted -- and the fix is a validation rule, not a
-  better minter.
+  better minter. Now reported as `constraint/value-type-admits-nothing`;
+  the law stops counting the strays it explains, and what the two
+  value-type rows still hold is the minter's (barwise-cfv).
 - **Degenerate join constraints** (barwise-1014): `arbOrmModel`
   generates join exclusions whose two operands are the same path with
   the same projection, which any populated tuple violates.

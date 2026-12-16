@@ -11,8 +11,8 @@
  * as `(ambiguous)`, made an Avro schema its parsers refuse (barwise-9g3).
  */
 
-import type { Table } from "@barwise/core/mapping";
-import { uniqueNames } from "../naming.js";
+import type { RelationalSchema, Table } from "@barwise/core/mapping";
+import { toPascalCase, uniqueNames } from "../naming.js";
 
 /**
  * An Avro name: a letter or `_`, then letters, digits and `_` (Avro 1.11
@@ -57,6 +57,20 @@ export function toAvroNamespace(text: string): string {
     .split(".")
     .map(toAvroName)
     .join(".");
+}
+
+/**
+ * Each table's Avro record name: its PascalCase name where Avro accepts
+ * that, and a repaired, distinct one where it does not. A table named from
+ * a fact type's reading, such as a junction table imported from DDL, can
+ * carry a comma ("sales_order,_product_and_quantity_order_line"), and the
+ * record name was written as is (barwise-2oq). The exporter reads this to
+ * put a table's notes on its record.
+ */
+export function avroRecordNames(schema: RelationalSchema): Map<string, string> {
+  const pascal = schema.tables.map((t) => [t.name, toPascalCase(t.name)] as const);
+  const named = uniqueNames(pascal.map(([, p]) => p), (n) => AVRO_NAME.test(n), toAvroName);
+  return new Map(pascal.map(([table, p]) => [table, named.get(p)!]));
 }
 
 /**

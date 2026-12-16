@@ -7,14 +7,14 @@
  * stay where they are.
  */
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { toolPath } from "./tool-path.mjs";
+import { spawnBounded, toolPath } from "./tool-path.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const SCRIPTS = join(REPO, "barwise", "scripts");
@@ -160,7 +160,7 @@ function withStandIn(t, script, ...args) {
   });
   writeFileSync(join(bin, "gitleaks"), script(bin));
   chmodSync(join(bin, "gitleaks"), 0o755);
-  const r = spawnSync(process.execPath, [join(SCRIPTS, "check-secrets.mjs"), ...args], {
+  const r = spawnBounded(process.execPath, [join(SCRIPTS, "check-secrets.mjs"), ...args], {
     cwd: repo,
     encoding: "utf8",
     env: cleanEnv({ PATH: `${bin}:${toolPath(t, ["git", "sh", "chmod"])}` }),
@@ -245,7 +245,7 @@ test("the installer checks the digest before it unpacks anything [adr:credential
   // PATH is the stand-ins and links to the installer's own tools only, so a
   // gitleaks installed anywhere cannot make it stop at "already present".
   const tools = toolPath(t, ["mkdir", "uname", "mktemp", "sha256sum", "cut", "install", "rm"]);
-  const r = spawnSync("/bin/bash", [join(SCRIPTS, "install-gitleaks.sh"), target], {
+  const r = spawnBounded("/bin/bash", [join(SCRIPTS, "install-gitleaks.sh"), target], {
     encoding: "utf8",
     env: cleanEnv({ PATH: `${bin}:${tools}` }),
   });

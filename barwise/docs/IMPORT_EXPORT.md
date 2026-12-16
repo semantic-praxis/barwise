@@ -4,8 +4,9 @@ Barwise converts between ORM 2 models (`.orm.yaml`) and external
 formats. Imports produce draft models from existing artifacts. Exports
 generate downstream artifacts from validated models.
 
-All formats are available through the CLI (`barwise`), MCP server
-(`barwise-mcp`), VS Code extension (`@barwise`), and programmatic API.
+The examples use the CLI (`barwise`); the MCP server and the VS Code
+extension call the same importers and exporters. Every option of every
+command is in [the CLI reference](CLI.md).
 
 ---
 
@@ -37,9 +38,13 @@ Avro writes it on its columns, and dbt tests it, a key over several columns with
 `dbt_utils.unique_combination_of_columns`, which the dbt project must declare. OpenAPI writes it as the item path's parameters. A mandatory role
 the mapping does not enforce is reported too; DDL comments it with the reason for its shape.
 
+---
+
 ### DDL (SQL)
 
 **Format name**: `ddl`
+
+**Output**: one file of SQL.
 
 **What it produces**: ANSI-compatible `CREATE TABLE` statements with
 primary keys, foreign keys, `NOT NULL` constraints, and `UNIQUE`
@@ -106,6 +111,8 @@ verbalization and pseudocode predicate.
 
 **Format name**: `openapi`
 
+**Output**: one JSON file.
+
 **What it produces**: An OpenAPI 3.0.0 specification in JSON. Each
 entity becomes a schema component, each relationship becomes a
 reference. Includes request/response schemas suitable for REST API
@@ -140,6 +147,8 @@ barwise export clinic.orm.yaml --format openapi --output api-spec.json
 ### dbt
 
 **Format name**: `dbt`
+
+**Output**: several files, a dbt project directory.
 
 **What it produces**: A multi-file dbt project structure:
 
@@ -216,6 +225,8 @@ constraints that need manual test implementation.
 
 **Format name**: `avro`
 
+**Output**: several files, one `.avsc` per table.
+
 **What it produces**: Apache Avro schema definition files (`.avsc`),
 one per entity/table. Each file is valid Avro JSON with field names,
 types, and documentation.
@@ -265,6 +276,59 @@ Each `.avsc` file contains a standard Avro record schema:
 
 ---
 
+### NORMA XML
+
+**Format name**: `norma`
+
+**Output**: one NORMA `.orm` XML file.
+
+**What it produces**: a NORMA `.orm` file that the NORMA modeling tool
+(Natural ORM Architect) can open: object types, reference schemes, fact
+types and readings, the constraints NORMA has a seat for, subtypes,
+objectification, conceptual data types, sample populations, and one
+NORMA diagram per saved layout, with each shape where the layout put it.
+Shape styling is not written.
+
+**Example**:
+
+```sh
+barwise export clinic.orm.yaml --format norma --output clinic.orm
+```
+
+**Round trip**: exporting to NORMA and importing the result is not
+lossless today. On larger models a subset, exclusion or external
+uniqueness constraint can come back on another fact type over the same
+roles, and definitions can be dropped (barwise-ro8); a population's
+sample flag is dropped, so a sample population comes back as a real one
+and can fail validation (barwise-oph). Both are open. The construct by
+construct comparison is [NORMA XML vs `.orm.yaml`](NORMA_VS_ORM_YAML.md);
+the design is `docs/specs/norma-export.spec.md`.
+
+---
+
+### Ossie
+
+**Format name**: `ossie`
+
+**Output**: one YAML file.
+
+**What it produces**: an Apache Ossie ontology document in YAML. Every
+construct the document cannot carry is named in a comment block at its
+top, and each constraint with roles that it cannot express is also
+reported beside the artifact. The export reads its own output back
+through the Ossie importer, and anything that comes back different with
+no line naming it gets one (`docs/specs/ossie-export-verified-by-reimport.spec.md`).
+
+**Example**:
+
+```sh
+barwise export clinic.orm.yaml --format ossie --output clinic.ossie.yaml
+```
+
+The format and its mapping are `docs/specs/ossie-ontology-format.spec.md`.
+
+---
+
 ## Imports
 
 Import formats produce draft ORM models from existing artifacts. The
@@ -272,12 +336,17 @@ resulting `.orm.yaml` is structurally valid but may need semantic
 refinement -- entity definitions, better role names, additional
 constraints.
 
-Each import reports a confidence level (`high`, `medium`, or `low`) and
-a list of warnings about assumptions made during parsing.
+Each import reports a confidence level (`high`, `medium`, or `low`) for
+that run, and a list of warnings about assumptions made during parsing.
+Each section below says what its importer's confidence rests on.
+
+---
 
 ### DDL (SQL)
 
 **Format name**: `ddl`
+
+**Input**: a file.
 
 **What it consumes**: SQL `CREATE TABLE` statements with column
 definitions, `PRIMARY KEY`, `FOREIGN KEY`, `NOT NULL`, and `UNIQUE`
@@ -332,6 +401,8 @@ are not available from DDL alone.
 
 **Format name**: `openapi`
 
+**Input**: a file.
+
 **What it consumes**: OpenAPI 3.0 or 3.1 specifications in JSON or
 YAML format.
 
@@ -379,6 +450,10 @@ remain. Reference modes are inferred from `id`-suffixed properties.
 
 ### NORMA XML
 
+**Format name**: `norma`
+
+**Input**: a file.
+
 **What it consumes**: NORMA `.orm` XML files produced by the NORMA
 modeling tool (Natural ORM Architect).
 
@@ -386,37 +461,43 @@ modeling tool (Natural ORM Architect).
 
 - Migrating models from NORMA to barwise
 - Converting an existing NORMA project to `.orm.yaml` format
-- Preserving full-fidelity ORM models from a graphical editor
 - Working with models from ORM 2 textbooks and academic resources
 
 **Example**:
 
 ```sh
+barwise import norma hospital.orm
 barwise import model hospital.orm --format norma
 ```
 
 **What it preserves**:
 
 - Entity types with reference modes and definitions
-- Value types with data type information
+- Value types with data type information, and value constraints,
+  enumerated values and ranges with open or closed bounds
 - All fact types with role names and readings
 - Full constraint set: uniqueness, mandatory, frequency, ring,
   subset, equality, exclusion, value constraints
 - Subtype relationships
 - Preferred identifiers (including external uniqueness)
 - Role-level value constraints
+- Diagram positions: each NORMA diagram becomes a saved layout, with
+  shape positions converted at 96 pixels per inch
 
-**Confidence**: `high` -- NORMA XML is a native ORM format. The
-mapping is nearly lossless.
+**Confidence**: the importer reports `high` on every import. That rates
+how directly NORMA's vocabulary maps onto barwise's -- both are ORM 2,
+so nothing is guessed -- not how faithfully a model survives a round
+trip. A model exported to NORMA and imported again can come back with
+constraints moved and definitions dropped (barwise-ro8) and with sample
+populations no longer marked as samples (barwise-oph); see the NORMA
+export section above.
 
 **Limitations**:
 
-- Diagram layout information is not preserved (barwise generates its
-  own layouts)
+- Shape sizes, colors and connector shapes are not imported (barwise
+  draws its own)
 - NORMA extensions and custom annotations are not imported
 - Some rare constraint patterns may produce import warnings
-- Value ranges and open-ended bounds are not yet imported (only
-  enumerated values), tracked in `barwise-5t9.1`
 
 For a full conceptual comparison of NORMA XML and `.orm.yaml` -- design
 intent, a coverage matrix, and the known import gaps -- see
@@ -424,11 +505,140 @@ intent, a coverage matrix, and the known import gaps -- see
 
 ---
 
-### Transcript (LLM)
+### SQL
 
-**What it consumes**: Natural language text describing a business
+**Format name**: `sql`
+
+**Input**: a file or a directory.
+
+**What it consumes**: raw SQL -- DDL, migrations and queries -- in one
+file or a directory of files.
+
+**What it builds**: entity types from the `CREATE TABLE` statements the
+input declares, read the way the DDL importer reads them, and reports
+what it mines on top of them from joins, `CHECK` clauses and `CASE`
+expressions. Input that declares no table at all, such as a file of
+queries, builds its entity types from the tables those patterns mention.
+
+**Example**:
+
+```sh
+barwise import sql schema.sql
+barwise import sql migrations/ --output warehouse.orm.yaml
+```
+
+**Confidence**: `medium` when it found any object type, `low` when it
+found none. The design is `docs/specs/sql-import-reads-tables.spec.md`.
+
+---
+
+### dbt
+
+**Format name**: `dbt`
+
+**Input**: a directory.
+
+**What it consumes**: a dbt project directory. It reads the schema YAML
+files under `models/` (or the project root when there is no `models/`)
+for models, columns, descriptions and tests, then reads the SQL
+models -- the compiled SQL a previous `dbt compile` left under
+`target/compiled/` when it is there, otherwise the models with their
+Jinja rendered by stubs -- for joins, filters and `CASE` expressions.
+The import does not run dbt itself.
+
+**Example**:
+
+```sh
+barwise import dbt dbt_project/
+barwise import dbt dbt_project/ --output warehouse.orm.yaml
+```
+
+**Confidence**: `medium`, or `low` when the directory holds no dbt
+schema. The import also reports, per model and column, what was stated
+in the YAML, what was inferred, and what it could not determine.
+
+---
+
+### Ossie
+
+**Format name**: `ossie`
+
+**Input**: a file.
+
+**What it consumes**: an Apache Ossie ontology document, in YAML or
+JSON, at the schema version barwise pins.
+
+**Example**:
+
+```sh
+barwise import model ontology.yaml --format ossie
+```
+
+**Confidence**: `high` when nothing was dropped, `medium` when a warning
+names something the model does not carry or a field the pinned schema
+does not define. The format and its mapping are
+`docs/specs/ossie-ontology-format.spec.md`.
+
+---
+
+### TypeScript
+
+**Format name**: `typescript`
+
+**Input**: a directory.
+
+**What it consumes**: a TypeScript project. It reads type definitions,
+enums, validation functions and state transitions, using a TypeScript
+language server for type resolution when one is available and pattern
+matching otherwise.
+
+**Example**:
+
+```sh
+barwise import typescript src/
+barwise import typescript src/ --lsp-command "typescript-language-server --stdio"
+```
+
+**Confidence**: `high` when it found more than ten patterns, `medium`
+when it found some, `low` when it found none.
+
+---
+
+### Java and Kotlin
+
+**Format names**: `java`, `kotlin`
+
+**Input**: a directory.
+
+**What it consumes**: a Java or Kotlin project. Both read Bean
+Validation and JPA annotations, enums as value constraints, and class
+hierarchies as subtypes; Kotlin also reads sealed classes and data
+classes. They share one model builder, so they map what they find the
+same way. A language server is used when one is available (`jdtls`,
+`kotlin-language-server`), and pattern matching otherwise.
+
+**Example**:
+
+```sh
+barwise import java src/main/java
+barwise import kotlin src/main/kotlin --lsp-command kotlin-language-server
+```
+
+**Confidence**: as for TypeScript, by how many patterns it found.
+
+---
+
+## Transcript extraction
+
+**What it consumes** (`barwise import transcript`): Natural language text describing a business
 domain. Meeting transcripts, requirements documents, domain expert
 interviews, textbook descriptions, user stories.
+
+Transcript extraction is not a registered format: it is the
+`barwise import transcript` command, which sends the text to a language
+model, so the same input can produce a different model on another run.
+It is described here because it produces a draft model the way the
+imports above do.
 
 **When to use it**:
 
@@ -484,14 +694,26 @@ catches structural issues before the model is constructed.
 
 ## Format matrix
 
-| Format     | Import | Export | Confidence | Multi-file |
-| ---------- | ------ | ------ | ---------- | ---------- |
-| DDL        | Yes    | Yes    | medium     | No         |
-| OpenAPI    | Yes    | Yes    | medium     | No         |
-| dbt        | --     | Yes    | --         | Yes        |
-| Avro       | --     | Yes    | --         | Yes        |
-| NORMA XML  | Yes    | --     | high       | No         |
-| Transcript | Yes    | --     | variable   | No         |
+The formats barwise registers, by the name `--format` takes. A test
+(`packages/cli/tests/docs/importExportDocs.test.ts`) reads this table
+and the sections above against the format registry, so a format added,
+removed or changed in either place without the other fails it.
+
+| Format       | Import | Export |
+| ------------ | ------ | ------ |
+| `ddl`        | Yes    | Yes    |
+| `openapi`    | Yes    | Yes    |
+| `dbt`        | Yes    | Yes    |
+| `avro`       | --     | Yes    |
+| `norma`      | Yes    | Yes    |
+| `ossie`      | Yes    | Yes    |
+| `sql`        | Yes    | --     |
+| `typescript` | Yes    | --     |
+| `java`       | Yes    | --     |
+| `kotlin`     | Yes    | --     |
+
+Transcript extraction is not in the table: it is a command, not a
+format (see [Transcript extraction](#transcript-extraction)).
 
 ---
 
@@ -506,7 +728,7 @@ records:
 - Timestamp of the export
 - Which ORM elements produced each output artifact
 
-Use `@barwise /lineage` or `barwise lineage` to check whether exported
+Use `@barwise /lineage` or `barwise lineage status <source>` to check whether exported
 artifacts are stale (model changed since last export). Use
-`@barwise /impact` or `barwise impact` to see which artifacts would be
+`@barwise /impact` or `barwise lineage impact <source> --element <id>` to see which artifacts would be
 affected by changing a specific model element.

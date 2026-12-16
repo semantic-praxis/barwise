@@ -35,6 +35,25 @@
 // needs a dependency the repo does not carry, and its findings go
 // quiet exactly when a pair drifts. Run it by hand during a full
 // sweep per the duplication-audit skill.
+//
+// Scope: the literal and union detectors read packages/*/src; the
+// generated detector also searches packages/*/tests for a guard; the
+// prose detector reads the root CLAUDE.md, AGENTS.md, REVIEW.md and
+// README.md, each package's CLAUDE.md, and docs/ (skipping any
+// directory named archive, specs or anki, and any path naming an
+// audit). Config and build files at a package's root --
+// vitest.config.ts, esbuild.mjs, tsconfig*.json -- are out of scope,
+// because what repeats there is shape, not a decision a crisp detector
+// can key: the twelve vitest.config.ts files that restated one test
+// shape (removed by barwise-960) held no literal of 28 characters, and
+// two of them side by side are 49 tokens, below both the 60 the
+// duplication-audit skill runs jscpd at by hand and the 70 in
+// .jscpd.json, whose pattern covers src only (measured 2026-12-11,
+// barwise-970). What covers those files instead is one owner per shape:
+// vitest.shared.ts states the test shape, and
+// scripts/tests/package-roots.test.mjs fails when a package's
+// vitest.config.ts does not take it from there. The three esbuild.mjs
+// bundle builders have no such owner yet (barwise-fqj).
 
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";

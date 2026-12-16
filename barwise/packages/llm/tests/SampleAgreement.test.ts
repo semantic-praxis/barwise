@@ -94,6 +94,110 @@ describe("computeSampleAgreement", () => {
   });
 });
 
+/**
+ * A sample with an exclusion across its two fact types (barwise-avb): a
+ * constraint across fact types has its own diff delta, so it is no longer
+ * a shape difference on a fact type, and the report has to count it.
+ */
+function withExclusion(modality?: "deontic") {
+  const model = modelFrom(payload(true));
+  const [owns, places] = model.factTypes;
+  model.addConstraint({
+    type: "exclusion",
+    roleIds: [owns!.roles[0]!.id, places!.roles[0]!.id],
+    ...(modality ? { modality } : {}),
+  });
+  return model;
+}
+
+describe("computeSampleAgreement over constraints across fact types", () => {
+  const named = "exclusion over Customer has CustomerId, Customer places Order";
+
+  it("reports a constraint the medoid has and a sample lacks", () => {
+    const agreement = computeSampleAgreement([
+      withExclusion(),
+      withExclusion(),
+      modelFrom(payload(true)),
+    ]);
+    expect(agreement.medoidIndex).toBe(0);
+    expect(agreement.disagreements).toEqual([
+      { elementType: "constraint", name: named, kind: "presence", agreeing: 2, total: 3 },
+    ]);
+    expect(agreement.ambiguities[0]!.description).toBe(
+      `Sampled 3 extractions: 2 of 3 include the constraint "${named}".`,
+    );
+    expect(agreement.stable).toBe(5);
+  });
+
+  it("reports a constraint only a minority has, counted once per sample", () => {
+    const agreement = computeSampleAgreement([
+      withExclusion(),
+      modelFrom(payload(true)),
+      modelFrom(payload(true)),
+      withExclusion(),
+      modelFrom(payload(true)),
+    ]);
+    expect(agreement.medoidIndex).toBe(1);
+    expect(agreement.disagreements).toEqual([
+      { elementType: "constraint", name: named, kind: "presence", agreeing: 2, total: 5 },
+    ]);
+  });
+
+  it("reports a constraint every sample has in a different form as shape", () => {
+    const agreement = computeSampleAgreement([
+      withExclusion(),
+      withExclusion("deontic"),
+      withExclusion(),
+    ]);
+    expect(agreement.medoidIndex).toBe(0);
+    expect(agreement.disagreements).toEqual([
+      { elementType: "constraint", name: named, kind: "shape", agreeing: 2, total: 3 },
+    ]);
+    expect(agreement.ambiguities[0]!.description).toBe(
+      `Sampled 3 extractions: 1 of 3 model the constraint "${named}" differently.`,
+    );
+    expect(agreement.stable).toBe(5);
+  });
+
+  it("names a constraint over subtypes by the subtype relationships it spans", () => {
+    const withSubtypes = (exclusive: boolean) => {
+      const model = modelFrom(payload(true));
+      const customer = model.objectTypes.find((ot) => ot.name === "Customer")!;
+      const facts = ["VIP", "Regular"].map((name) => {
+        const sub = model.addObjectType({ name, kind: "entity", referenceMode: "customer_id" });
+        return model.addSubtypeFact({ subtypeId: sub.id, supertypeId: customer.id });
+      });
+      if (exclusive) {
+        model.addConstraint({
+          type: "exclusion",
+          subtypeFactIds: facts.map((sf) => sf.id),
+        });
+      }
+      return model;
+    };
+    const agreement = computeSampleAgreement([
+      withSubtypes(true),
+      withSubtypes(true),
+      withSubtypes(false),
+    ]);
+    expect(agreement.disagreements).toEqual([
+      {
+        elementType: "constraint",
+        name: "exclusion over VIP is a Customer, Regular is a Customer",
+        kind: "presence",
+        agreeing: 2,
+        total: 3,
+      },
+    ]);
+  });
+
+  it("counts a constraint every sample states alike as stable", () => {
+    const agreement = computeSampleAgreement([withExclusion(), withExclusion()]);
+    expect(agreement.disagreements).toEqual([]);
+    expect(agreement.stable).toBe(6);
+  });
+});
+
 describe("sampleTranscript", () => {
   it("emits the medoid verbatim with disagreements appended as ambiguities", async () => {
     const client = sequenceClient([payload(true), payload(false), payload(true)]);

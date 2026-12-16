@@ -112,14 +112,19 @@ const LOCAL_STRAY_BASELINE = {
   // mints must also match each other across the operands (a fact type
   // read both ways asks for each tuple reversed, too), and only fact
   // types the counterexample populated count.
-  occurrences: 108,
+  // 73 from 108 when a value type that admits no value became a model
+  // error, `constraint/value-type-admits-nothing` (barwise-1017). Its
+  // strays are the model's, reported once by that rule, so
+  // `modelExplainedRuleIds` stops counting them; the sample is unchanged,
+  // and all 35 were the two value-type rules.
+  occurrences: 73,
   reasons: {
-    // barwise-1017: the MODEL is contradictory at that role. A value
-    // type declaring `integer` and enumerating {v3, v1, v2} admits
-    // nothing, so no minted value avoids these two. Nothing reports the
-    // contradiction itself, which is the missing validation rule.
-    "population/value-type-data-type-violation": "contradictory value type",
-    "population/value-type-domain-violation": "contradictory value type",
+    // barwise-cfv: the minter offers no value the player's data type and
+    // domain BOTH admit, where one exists -- a boolean over a range
+    // holding 1 gets an enumerated "v1". What is left once contradictory
+    // value types are excluded (barwise-1017).
+    "population/value-type-data-type-violation": "no candidate clears both layers",
+    "population/value-type-domain-violation": "no candidate clears both layers",
     // barwise-1015: the minter knows what each ROLE admits, not what the
     // fact type's other constraints require of the tuple as a whole --
     // distinct values under irreflexivity, ordered ones under a value
