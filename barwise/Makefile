@@ -22,8 +22,8 @@ help: ## Show this help
 deps: ## Install npm dependencies
 	npm install
 
-hooks: ## Install git hooks (husky)
-	npx husky install
+hooks: ## Point git at the tracked hooks in .githooks
+	node scripts/install-hooks.mjs
 
 # -- Install -----------------------------------------------------------
 

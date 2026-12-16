@@ -121,7 +121,7 @@ run npm run build
 
 # Wire the git hooks. `.npmrc` sets ignore-scripts=true, which suppresses the
 # root `prepare` lifecycle along with every dependency's install script, so
-# the `npm install` above never runs husky -- README's setup step says to run
+# the `npm install` above never wires the hooks -- README's setup step says to run
 # `npm run prepare` by hand, and this script was the one clone that did not.
 # Every web session therefore committed without the pre-commit checks and
 # pushed without `ci:local`, silently, because a push with no hook looks
@@ -129,15 +129,21 @@ run npm run build
 #
 # Then read the result back rather than trusting the exit status: an unset
 # core.hooksPath is the failure this block exists to prevent, and it is
-# reported loudly rather than as a quiet success. Non-fatal against `set -e`,
+# reported loudly rather than as a quiet success. The config alone is not
+# the property: it is shared by every worktree, and a checkout of a commit
+# from before barwise/.githooks/ existed has no hook there, so git runs
+# none (docs/specs/hooks-in-worktrees.spec.md). Read the file too. Non-fatal against `set -e`,
 # like the tool installs below: a session without hooks can still work, and
 # says so; a session that fails to start cannot.
 # shellcheck disable=SC2310  # `run` inside `||` is deliberate: see gitleaks below.
 run npm run prepare || true
 hooks_path="$(git -C "${CLAUDE_PROJECT_DIR}" config --get core.hooksPath || true)"
-if [[ "${hooks_path}" != "barwise/.husky/_" ]]; then
+if [[ "${hooks_path}" != "barwise/.githooks" ]]; then
   echo "session-start: git hooks NOT wired (core.hooksPath='${hooks_path}')." \
     "Commits skip pre-commit and pushes skip ci:local; run 'npm run prepare' from barwise/." >&2
+elif [[ ! -x "${CLAUDE_PROJECT_DIR}/barwise/.githooks/pre-commit" ]]; then
+  echo "session-start: git hooks NOT present in this checkout (no executable barwise/.githooks/pre-commit)." \
+    "This branch predates the tracked hooks, so commits and pushes run none; merge or rebase onto main." >&2
 fi
 # The same `prepare` installs the tracker's merge driver
 # (docs/specs/beads-merge-driver.spec.md). Read back the file as well as the
