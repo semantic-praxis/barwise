@@ -1,3 +1,25 @@
+-- Table: car
+-- Source: Car (Car)
+-- TODO(barwise): No model description. Add a definition to the entity type.
+-- barwise:v1 {"kind":"table","table":"car","entity":"Car","referenceMode":"vin","supertypes":[]}
+CREATE TABLE car (
+  -- TODO(barwise): No column description. Add a definition to the value type.
+  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
+  vin TEXT NOT NULL,
+  PRIMARY KEY (vin)
+);
+
+-- Table: bus
+-- Source: Bus (Bus)
+-- TODO(barwise): No model description. Add a definition to the entity type.
+-- barwise:v1 {"kind":"table","table":"bus","entity":"Bus","referenceMode":"bus_number","supertypes":[]}
+CREATE TABLE bus (
+  -- TODO(barwise): No column description. Add a definition to the value type.
+  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
+  bus_number TEXT NOT NULL,
+  PRIMARY KEY (bus_number)
+);
+
 -- Constraint (not expressible in SQL DDL): Each Person either drives some Car or rides some Bus but not both.
 -- Constraint (not expressible in SQL DDL): If Person in Person purchases Ticket then Person in Person rides Bus.
 -- Table: person
@@ -19,28 +41,6 @@ CREATE TABLE person (
   PRIMARY KEY (person_id),
   FOREIGN KEY (vin) REFERENCES car (vin),
   FOREIGN KEY (bus_number) REFERENCES bus (bus_number)
-);
-
--- Table: car
--- Source: Car (Car)
--- TODO(barwise): No model description. Add a definition to the entity type.
--- barwise:v1 {"kind":"table","table":"car","entity":"Car","referenceMode":"vin","supertypes":[]}
-CREATE TABLE car (
-  -- TODO(barwise): No column description. Add a definition to the value type.
-  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
-  vin TEXT NOT NULL,
-  PRIMARY KEY (vin)
-);
-
--- Table: bus
--- Source: Bus (Bus)
--- TODO(barwise): No model description. Add a definition to the entity type.
--- barwise:v1 {"kind":"table","table":"bus","entity":"Bus","referenceMode":"bus_number","supertypes":[]}
-CREATE TABLE bus (
-  -- TODO(barwise): No column description. Add a definition to the value type.
-  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
-  bus_number TEXT NOT NULL,
-  PRIMARY KEY (bus_number)
 );
 
 -- Table: ticket
