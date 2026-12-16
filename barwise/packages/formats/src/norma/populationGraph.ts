@@ -3,8 +3,10 @@
  * populations: ValueTypeInstance elements per distinct value,
  * EntityTypeInstance elements identified through their identifying fact,
  * role-instance declarations on the Role elements, and FactTypeInstance
- * tuples referencing them. Pure: same model, same graph; all ids derive
- * from the model's own ids plus insertion counters.
+ * tuples referencing them. Pure: same model, same graph. A fact instance
+ * is written under its model id; the elements the model holds no id for
+ * take ids derived from what they are (`populationNormaId`), never from
+ * their position, so adding a row renumbers nothing (barwise-1i6).
  *
  * An entity instance needs an identifying seat (the reference-scheme value
  * role) to carry its value. When the model holds the expansion explicitly
@@ -23,7 +25,7 @@ import {
   preferredIdentifyingBinary,
   referenceModeOf,
 } from "@barwise/core";
-import { derivedNormaId, type NormaId, toNormaId } from "./normaId.js";
+import { derivedNormaId, type NormaId, populationNormaId, toNormaId } from "./normaId.js";
 import type {
   NormaConstraint,
   NormaEntityTypeInstance,
@@ -77,12 +79,6 @@ export function buildPopulationGraph(
     extraPlayedRolesByOwner: new Map(),
   };
 
-  const counters = new Map<string, number>();
-  const nextId = (prefix: NormaId): NormaId => {
-    const n = (counters.get(prefix) ?? 0) + 1;
-    counters.set(prefix, n);
-    return derivedNormaId(prefix, String(n));
-  };
   const push = <T>(map: Map<string, T[]>, key: string, item: T): void => {
     const list = map.get(key);
     if (list) list.push(item);
@@ -102,7 +98,7 @@ export function buildPopulationGraph(
     const key = `${ownerNormaId} ${value}`;
     const existing = valueInstanceByKey.get(key);
     if (existing) return existing;
-    const id = nextId(derivedNormaId(ownerNormaId, "_pi"));
+    const id = populationNormaId([ownerNormaId, value]);
     valueInstanceByKey.set(key, id);
     push(graph.valueInstancesByOwner, ownerNormaId, { id, value });
     return id;
@@ -116,7 +112,7 @@ export function buildPopulationGraph(
     const key = `${roleNormaId} ${objectInstanceRef} ${consumer}`;
     const existing = declByKey.get(key);
     if (existing) return existing;
-    const id = nextId(derivedNormaId(roleNormaId, "_ri"));
+    const id = populationNormaId([roleNormaId, objectInstanceRef, consumer]);
     declByKey.set(key, id);
     push(graph.roleDeclsByRole, roleNormaId, { id, objectInstanceRef, consumer });
     return id;
@@ -143,7 +139,7 @@ export function buildPopulationGraph(
     }
     const valueInstanceId = internValueInstance(seat.valueTypeId, value);
     const declId = internDecl(seat.valueRoleId, valueInstanceId, "entity");
-    const id = nextId(derivedNormaId(ownerNormaId, "_pi"));
+    const id = populationNormaId([ownerNormaId, value]);
     entityInstanceByKey.set(key, id);
     const record = { id, roleInstanceRefs: [declId], unaryRoleRefs: [] as NormaId[] };
     entityRecordByInstanceId.set(id, record);
@@ -190,7 +186,7 @@ export function buildPopulationGraph(
       }
       if (refs.length > 0) {
         push(graph.factInstancesByFact, toNormaId(ft.id), {
-          id: nextId(derivedNormaId(toNormaId(ft.id), "_fi")),
+          id: toNormaId(instance.id),
           roleInstanceRefs: refs,
         });
       }

@@ -614,7 +614,7 @@ describe("NormaToOrmMapper", () => {
         type: "ring",
         id: "_rc1",
         name: "RC1",
-        ringType: "irreflexive",
+        ringTypes: ["irreflexive"],
         roleRefs: ["_ft1_r1", "_ft1_r2"],
       };
       const doc = makeDoc({
@@ -1546,7 +1546,7 @@ describe("NormaToOrmMapper", () => {
           type: "ring",
           id: "_rc1",
           name: "RC1",
-          ringType: "irreflexive",
+          ringTypes: ["irreflexive"],
           roleRefs: ["_ft1_r1", "_ft1_r2"],
         };
         const model = mapUnderNormaIds(makeSpanningDoc([rc]));
@@ -1560,14 +1560,14 @@ describe("NormaToOrmMapper", () => {
           type: "ring",
           id: "_rc1",
           name: "RC1",
-          ringType: "irreflexive",
+          ringTypes: ["irreflexive"],
           roleRefs: ["_ft1_r1", "_ft1_r2"],
         };
         const rc2: NormaConstraint = {
           type: "ring",
           id: "_rc2",
           name: "RC2",
-          ringType: "irreflexive",
+          ringTypes: ["irreflexive"],
           roleRefs: ["_ft1_r1", "_ft1_r2"],
         };
         const model = mapUnderNormaIds(makeSpanningDoc([rc1, rc2]));
@@ -1581,7 +1581,7 @@ describe("NormaToOrmMapper", () => {
           type: "ring",
           id: "_rc1",
           name: "OneRole",
-          ringType: "irreflexive",
+          ringTypes: ["irreflexive"],
           roleRefs: ["_ft1_r1"],
         };
         const model = mapUnderNormaIds(makeSpanningDoc([rc]));
@@ -1594,7 +1594,7 @@ describe("NormaToOrmMapper", () => {
           type: "ring",
           id: "_rc1",
           name: "Unknown",
-          ringType: "irreflexive",
+          ringTypes: ["irreflexive"],
           roleRefs: ["_missing_r1", "_missing_r2"],
         };
         const model = mapUnderNormaIds(makeSpanningDoc([rc]));
@@ -1954,7 +1954,7 @@ describe("NormaToOrmMapper", () => {
           type: "ring",
           id: "_rc1",
           name: "TooFewRoles",
-          ringType: "irreflexive",
+          ringTypes: ["irreflexive"],
           roleRefs: ["_ft1_r1", "_unrelated_role"],
         };
         const model = mapUnderNormaIds(makeDocWithRef(rc));

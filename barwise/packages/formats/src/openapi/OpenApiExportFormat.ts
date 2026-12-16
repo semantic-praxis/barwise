@@ -23,7 +23,7 @@ import {
   withConstraintSpecs,
 } from "@barwise/core/mapping";
 import { toPascalCase } from "../naming.js";
-import { openApiToJson, renderOpenApi } from "./renderOpenApi.js";
+import { componentNames, openApiToJson, renderOpenApi } from "./renderOpenApi.js";
 
 /**
  * OpenAPI 3.0 export format.
@@ -76,7 +76,7 @@ export class OpenApiExportFormat implements ExportFormatAdapter {
 
     // Inject x-barwise-annotations extension fields into the spec.
     if (annotate && annotations.length > 0) {
-      injectAnnotationExtensions(spec, annotations);
+      injectAnnotationExtensions(spec, annotations, componentNames(schema));
     }
 
     // Serialize to JSON.
@@ -129,13 +129,15 @@ interface AnnotationExtension {
 function injectAnnotationExtensions(
   spec: { components: { schemas: Record<string, unknown>; }; },
   annotations: readonly ExportAnnotation[],
+  // A schema may be renamed to a valid components key (barwise-2oq).
+  names: ReadonlyMap<string, string>,
 ): void {
   // Index annotations by table and table::column.
   const tableAnnotations = new Map<string, AnnotationExtension[]>();
   const columnAnnotations = new Map<string, AnnotationExtension[]>();
 
   for (const a of annotations) {
-    const schemaName = toPascalCase(a.tableName);
+    const schemaName = names.get(a.tableName) ?? toPascalCase(a.tableName);
     const entry: AnnotationExtension = { severity: a.severity, message: a.message };
 
     if (a.columnName) {
