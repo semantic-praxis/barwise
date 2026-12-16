@@ -140,6 +140,39 @@ for (const [source, c] of Object.entries(STALE_CASES).filter(([, x]) => x.row)) 
 }
 
 /**
+ * A baseline the ratchet cannot parse is a refusal (exit 2), not a finding
+ * (exit 1). Each audit called JSON.parse itself and crashed with exit 1 and
+ * a stack trace, the same reading as a real regression (barwise-7k4.cs5).
+ * The live file is replaced and restored, as the stale-row cases above do.
+ */
+for (const source of ["duplication", "rubric", "specs", "corrections"]) {
+  const rt = RATCHETS.find((x) => x.source === source);
+  const c = STALE_CASES[source] ?? {};
+  test(`${rt.script} --check refuses a baseline it cannot parse [adr:gate-refusal-contract#refuse-not-find]`, (t) => {
+    if (c.needsDist !== undefined && needDist(t, c.needsDist)) return;
+    if (c.needsHistory && skipIfShallow(t)) return;
+    const file = FINDING_SOURCE_FILES[source];
+    const path = join(REPO, "barwise", file);
+    const before = readFileSync(path, "utf8");
+    try {
+      writeFileSync(path, "{ not json\n");
+      const r = spawnSync(process.execPath, [join(REPO, "barwise", rt.script), "--check"], {
+        cwd: REPO,
+        encoding: "utf8",
+      });
+      const out = `${r.stdout}${r.stderr}`;
+      if (c.needsDist !== undefined && needDist(t, c.needsDist, out)) return;
+      assert.equal(r.status, 2, `expected a refusal (2), got ${r.status}:\n${out}`);
+      const name = file.split("/").pop();
+      assert.match(r.stderr, new RegExp(`cannot parse ${name.replace(".", "\\.")}`));
+      assert.doesNotMatch(out, /^\s+at /m, "a refusal is one line, not a stack trace");
+    } finally {
+      writeFileSync(path, before);
+    }
+  });
+}
+
+/**
  * The other half of findings-close-by-mechanism decision 2: a candidate with
  * no baseline row is a finding. A ratchet either plants it (the first row of
  * the real baseline, by sorted id, deleted and restored in `finally`, so the

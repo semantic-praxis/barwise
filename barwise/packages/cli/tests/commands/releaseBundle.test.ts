@@ -74,9 +74,10 @@ describe("CLI release bundle", () => {
   });
 
   it("exits 2 on a command line commander rejects, through the bundle's own catch", () => {
-    // bundle-entry.ts turns the CommanderError createProgram throws into an
-    // exit code; without that catch the rejection is unhandled and exits 1,
-    // the code `migrate --check` uses for a file that would be rewritten
+    // main, which bundle-entry.ts runs, turns the CommanderError
+    // createProgram throws into an exit code; without that catch the
+    // rejection is unhandled and exits 1, the code `migrate --check` uses
+    // for a file that would be rewritten
     // (docs/specs/cli-usage-exit-code.spec.md).
     const r = run("migrate", "--check", "--bogus");
     expect(r.status, r.stderr).toBe(2);

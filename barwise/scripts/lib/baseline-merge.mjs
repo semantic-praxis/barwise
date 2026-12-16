@@ -27,6 +27,7 @@
  * Spec: docs/specs/baseline-write-preserves-verdicts.spec.md.
  */
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 
 /**
  * The rows a baseline file already holds, or `{}` when it has none yet.
@@ -50,6 +51,38 @@ export function readExistingRows(path, key) {
     throw err;
   }
   return JSON.parse(raw)[key] ?? {};
+}
+
+/**
+ * A baseline for a `--check` run, parsed, or exit 2.
+ *
+ * Exit 1 is a ratchet's finding code, and a baseline the gate cannot read
+ * is not a finding about the repository: it is a gate that cannot answer
+ * (docs/adr/gate-refusal-contract.md). Each audit used to call JSON.parse
+ * itself, so a malformed or missing file crashed with a stack trace and
+ * exit 1, the same reading as a real regression (barwise-7k4.cs5). Unlike
+ * `readExistingRows`, a missing file is a refusal too: a check has nothing
+ * to compare against.
+ *
+ * @param {string} path Absolute path to the baseline JSON.
+ * @param {string} gate The gate's name, for the one-line message.
+ */
+export function readBaselineOrRefuse(path, gate) {
+  const refuse = (why) => {
+    console.error(`${gate}: ${why}, so this gate cannot answer its question.`);
+    process.exit(2);
+  };
+  let raw;
+  try {
+    raw = readFileSync(path, "utf8");
+  } catch (err) {
+    return refuse(`cannot read ${basename(path)} (${err.code ?? err.message})`);
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (err) {
+    return refuse(`cannot parse ${basename(path)}: ${err.message}`);
+  }
 }
 
 /**

@@ -547,6 +547,27 @@ test("check-no-nul does NOT see an untracked NUL file", () => {
   }
 });
 
+test("check-shell refuses, rather than passes, when it finds no shell script to check", (t) => {
+  // A listing that comes back empty in a repository with scripts and
+  // hooks is a broken listing; passing on it would be a PASS over no
+  // input (barwise-7k4.w4f).
+  // Both outcomes are exit 2, so the tool's presence is read from a repo
+  // that has a script; otherwise this test would skip itself every time.
+  const withScript = tempRepo();
+  const empty = tempRepo();
+  try {
+    stage(withScript, "ok.sh", "#!/usr/bin/env bash\nset -euo pipefail\necho hi\n");
+    if (skippedForMissingTool(t, gate("check-shell.mjs", withScript), "shellcheck")) return;
+    stage(empty, "README.md", "no scripts here\n");
+    const r = gate("check-shell.mjs", empty);
+    assert.equal(r.status, 2, `an empty listing must refuse:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /found no tracked shell scripts/);
+  } finally {
+    rmSync(withScript, { recursive: true, force: true });
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
+
 test("check-shell fails on a tracked script with a shellcheck finding", (t) => {
   const dir = tempRepo();
   try {
@@ -1695,6 +1716,37 @@ test("audit-spec-status fires on 'no workstream implemented', the phrasing that 
     const r2 = gate("audit-spec-status.mjs", dir, "--at", "HEAD");
     assert.equal(r2.status, 0, r2.stdout + r2.stderr);
     assert.match(r2.stdout, /no findings/, `a partial claim fired:\n${r2.stdout}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * "Not implemented." is the most obvious way to write the claim, and the
+ * regex knew neither it nor "not yet implemented":
+ * edge-release-currency.spec.md shipped with that Status beside its
+ * implemented workstream, and a reviewer caught it by reading
+ * (barwise-1048). Planted the same way as the phrasing above.
+ */
+test("audit-spec-status fires on a Status of 'Not implemented.'", () => {
+  const dir = tempRepo();
+  try {
+    stage(dir, "barwise/packages/core/src/a.ts", "export const a = 1;\n");
+    stage(
+      dir,
+      "barwise/docs/specs/x.spec.md",
+      "# x\n\nStatus: Not implemented. The decision is taken.\n\nTouches `packages/core/src/a.ts`.\n",
+    );
+    execFileSync("git", ["commit", "-qm", "spec"], { cwd: dir });
+    stage(dir, "barwise/packages/core/src/a.ts", "export const a = 2;\n");
+    execFileSync("git", ["commit", "-qm", "ws1 lands"], { cwd: dir });
+    const r = gate("audit-spec-status.mjs", dir, "--at", "HEAD");
+    assert.equal(r.status, 0, `--at failed:\n${r.stdout}${r.stderr}`);
+    assert.match(
+      r.stdout,
+      /x\.spec\.md/,
+      `the gate did not fire on "Not implemented.":\n${r.stdout}`,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

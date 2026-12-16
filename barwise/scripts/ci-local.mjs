@@ -231,6 +231,7 @@ function runAtCommit(argv) {
   // hook must not report that CI would fail.
   acquireLock(2);
   let tree;
+  let dprintCache;
   const cleanup = () => {
     // Delete, then prune: prune drops the registration of a worktree whose
     // directory is gone.
@@ -238,6 +239,7 @@ function runAtCommit(argv) {
     // reaps it once this process is gone.
     try {
       if (tree !== undefined) rmSync(tree, { recursive: true, force: true });
+      if (dprintCache !== undefined) rmSync(dprintCache, { recursive: true, force: true });
     } catch {
       console.error(`ci:local --commit: could not remove ${tree}; the next run will.`);
     }
@@ -284,7 +286,14 @@ function runAtCommit(argv) {
       `Checking ${sha.slice(0, 8)} in a fresh worktree: npm ci, then the CI gate list.\n`,
     );
 
-    const env = envForWorktree();
+    // dprint caches each plugin it compiles under the plugin's own path, and
+    // that path is inside this worktree, whose name is new on every run: each
+    // run added about 6 MB of compiled plugins to ~/.cache/dprint that no
+    // later run could use, and one session's cache reached 3.7 GB
+    // (barwise-64k). A run-scoped cache compiles exactly what the shared one
+    // did, and goes with the worktree.
+    dprintCache = mkdtempSync(join(tmpdir(), "barwise-dprint-"));
+    const env = { ...envForWorktree(), DPRINT_CACHE_DIR: dprintCache };
     const install = spawnSync("npm", ["ci", "--no-audit", "--no-fund"], {
       cwd: checkout,
       env,
