@@ -41,36 +41,6 @@ export function formatDiagnosticsJson<R extends string>(
 }
 
 /**
- * Format verbalizations as human-readable text.
- */
-export function formatVerbalizations(verbalizations: readonly Verbalization[]): string {
-  const lines: string[] = [];
-  let currentFactType: string | undefined;
-
-  for (const v of verbalizations) {
-    if (v.category === "fact_type") {
-      currentFactType = v.text;
-      lines.push(v.text);
-    } else if (v.category === "section") {
-      // A heading over the rows that follow -- the constraints across
-      // fact types -- which indent under it as under a fact type.
-      currentFactType = v.text;
-      lines.push(v.text);
-    } else if (v.category === "constraint" && currentFactType) {
-      lines.push(`  ${v.text}`);
-    } else if (v.category === "subtype") {
-      lines.push(v.text);
-    } else if (v.category === "objectification") {
-      lines.push(v.text);
-    } else {
-      lines.push(v.text);
-    }
-  }
-
-  return lines.join("\n");
-}
-
-/**
  * Format counterexamples as human-readable text.
  */
 export function formatCounterexamples(
