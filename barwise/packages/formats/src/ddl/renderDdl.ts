@@ -5,8 +5,9 @@
  */
 
 import type { OrmModel } from "@barwise/core";
-import type { RelationalSchema, Table } from "@barwise/core/mapping";
+import type { ForeignKey, RelationalSchema, Table } from "@barwise/core/mapping";
 import { renderPopulationAsSql } from "../population/populationRenderer.js";
+import { creationOrder } from "./creationOrder.js";
 import { quoteIdent } from "./sqlIdentifiers.js";
 
 export interface DdlRenderOptions {
@@ -27,7 +28,15 @@ export function renderDdl(
   options?: DdlRenderOptions,
 ): string {
   const includeExamples = options?.includeExamples ?? true;
-  const ddl = schema.tables.map((t) => renderTable(t)).join("\n\n");
+  const { order, deferred } = creationOrder(schema.tables);
+  const blocks = order.map((t) => renderTable(t, deferred));
+  const alters = order.flatMap((t) =>
+    t.foreignKeys.filter((fk) => deferred.has(fk)).map((fk) =>
+      `ALTER TABLE ${quoteIdent(t.name)} ADD ${foreignKeyClause(fk)};`
+    )
+  );
+  if (alters.length > 0) blocks.push(alters.join("\n"));
+  const ddl = blocks.join("\n\n");
 
   // Append population examples if requested and model is provided
   if (includeExamples && model) {
@@ -38,7 +47,14 @@ export function renderDdl(
   return ddl;
 }
 
-function renderTable(table: Table): string {
+/** `FOREIGN KEY (a) REFERENCES t (b)`, as a table body or an ALTER writes it. */
+function foreignKeyClause(fk: ForeignKey): string {
+  const cols = fk.columnNames.map((c) => quoteIdent(c)).join(", ");
+  const refCols = fk.referencedColumns.map((c) => quoteIdent(c)).join(", ");
+  return `FOREIGN KEY (${cols}) REFERENCES ${quoteIdent(fk.referencedTable)} (${refCols})`;
+}
+
+function renderTable(table: Table, deferred: ReadonlySet<ForeignKey>): string {
   const lines: string[] = [];
   lines.push(`CREATE TABLE ${quoteIdent(table.name)} (`);
 
@@ -64,15 +80,9 @@ function renderTable(table: Table): string {
     parts.push(`  PRIMARY KEY (${cols})`);
   }
 
-  // Foreign keys.
+  // Foreign keys, except those that wait for a table created later.
   for (const fk of table.foreignKeys) {
-    const cols = fk.columnNames.map((c) => quoteIdent(c)).join(", ");
-    const refCols = fk.referencedColumns
-      .map((c) => quoteIdent(c))
-      .join(", ");
-    parts.push(
-      `  FOREIGN KEY (${cols}) REFERENCES ${quoteIdent(fk.referencedTable)} (${refCols})`,
-    );
+    if (!deferred.has(fk)) parts.push(`  ${foreignKeyClause(fk)}`);
   }
 
   lines.push(parts.join(",\n"));

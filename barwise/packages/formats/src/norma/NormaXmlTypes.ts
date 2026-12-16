@@ -444,7 +444,13 @@ export interface NormaRingConstraint {
   readonly id: NormaId;
   readonly name: string;
   readonly modality?: NormaModality;
-  readonly ringType: NormaRingType;
+  /**
+   * The ring types the constraint asserts together. One for NORMA's eight
+   * single types; two for a combined type such as
+   * `SymmetricTransitive`, which maps to one barwise ring per part
+   * (barwise-vc3, `ringTypes.ts`).
+   */
+  readonly ringTypes: readonly [NormaRingType, ...NormaRingType[]];
   readonly roleRefs: readonly NormaId[];
   /**
    * The ring's role sequence join path, when it has one: NORMA's

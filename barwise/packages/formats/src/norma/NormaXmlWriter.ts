@@ -59,7 +59,6 @@ import type {
   NormaObjectifiedType,
   NormaPathedRole,
   NormaReadingOrder,
-  NormaRingType,
   NormaRole,
   NormaShape,
   NormaSubtypeFact,
@@ -622,7 +621,7 @@ function writeConstraint(
         id,
         name: "",
         ...modality,
-        ringType: c.ringType as NormaRingType,
+        ringTypes: [c.ringType],
         roleRefs: [toNormaId(c.roleId1), toNormaId(c.roleId2)],
       };
     case "join_subset": {
@@ -667,7 +666,7 @@ function writeConstraint(
         id,
         name: "",
         ...modality,
-        ringType: c.ringType,
+        ringTypes: [c.ringType],
         roleRefs,
         joinPath,
       };
