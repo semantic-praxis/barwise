@@ -103,7 +103,7 @@ function sha256(text) {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
-const FLAGS = ["file", "old", "new", "count", "occurrence", "expect-exit", "backup-dir"];
+const FLAGS = ["file", "old", "new", "count", "occurrence", "expect-exit", "backup-dir", "parse-check"];
 
 /**
  * Split argv at the first bare `--`. Everything after it is the command,
