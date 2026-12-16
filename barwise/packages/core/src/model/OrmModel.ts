@@ -229,6 +229,22 @@ export class OrmModel implements ConstraintModel {
   }
 
   /**
+   * Refuse `JSON.stringify(model)`. The element stores are Maps, which
+   * JSON writes as `{}`, so a stringified model is a correctly named model
+   * with no elements and nothing fails: the MCP `orm-model://` resource
+   * served exactly that until barwise-8n5. The document is
+   * `writeDocument(model)`, or `OrmYamlSerializer.serialize` for the file
+   * (barwise-9ut).
+   */
+  toJSON(): never {
+    throw new TypeError(
+      `OrmModel "${this._name}" cannot be stringified: its elements are in Maps, which JSON `
+        + "writes as {}. Use writeDocument(model) for the document, or "
+        + "OrmYamlSerializer.serialize(model) for the file.",
+    );
+  }
+
+  /**
    * For a model replayed from a 3.x file, each element's id in that file,
    * by its id here (iri-identity WS6, the 3.x replay). Held in memory and
    * never written, so diff can pair two replayed revisions of one file by
