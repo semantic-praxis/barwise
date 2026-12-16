@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { boundedTextResult, INLINE_BYTE_LIMIT } from "../../src/workspace/response.js";
+import { boundedTextResult, boundText, INLINE_BYTE_LIMIT } from "../../src/workspace/response.js";
 import { usePrivateCwd } from "./privateCwd.js";
 
 let tmp: string;
@@ -75,6 +75,14 @@ describe("boundedTextResult", () => {
 
     expect(spillPathFrom(result.content[0]!.text)).toBe(dest);
     expect(readFileSync(dest, "utf8")).toBe(text);
+  });
+
+  it("writes to an explicit outputPath even when the text fits inline (barwise-ace)", () => {
+    const dest = join(tmp, "small.sql");
+    const { result, writtenTo } = boundText("small", { kind: "export-ddl", outputPath: dest });
+    expect(result.content[0]!.text).toBe("small");
+    expect(writtenTo).toBe(dest);
+    expect(readFileSync(dest, "utf8")).toBe("small");
   });
 
   it("uses a content-addressed name stable across calls", () => {

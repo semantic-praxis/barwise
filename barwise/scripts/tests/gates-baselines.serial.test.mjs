@@ -140,6 +140,39 @@ for (const [source, c] of Object.entries(STALE_CASES).filter(([, x]) => x.row)) 
 }
 
 /**
+ * A baseline the ratchet cannot parse is a refusal (exit 2), not a finding
+ * (exit 1). Each audit called JSON.parse itself and crashed with exit 1 and
+ * a stack trace, the same reading as a real regression (barwise-7k4.cs5).
+ * The live file is replaced and restored, as the stale-row cases above do.
+ */
+for (const source of ["duplication", "rubric", "specs", "corrections"]) {
+  const rt = RATCHETS.find((x) => x.source === source);
+  const c = STALE_CASES[source] ?? {};
+  test(`${rt.script} --check refuses a baseline it cannot parse [adr:gate-refusal-contract#refuse-not-find]`, (t) => {
+    if (c.needsDist !== undefined && needDist(t, c.needsDist)) return;
+    if (c.needsHistory && skipIfShallow(t)) return;
+    const file = FINDING_SOURCE_FILES[source];
+    const path = join(REPO, "barwise", file);
+    const before = readFileSync(path, "utf8");
+    try {
+      writeFileSync(path, "{ not json\n");
+      const r = spawnSync(process.execPath, [join(REPO, "barwise", rt.script), "--check"], {
+        cwd: REPO,
+        encoding: "utf8",
+      });
+      const out = `${r.stdout}${r.stderr}`;
+      if (c.needsDist !== undefined && needDist(t, c.needsDist, out)) return;
+      assert.equal(r.status, 2, `expected a refusal (2), got ${r.status}:\n${out}`);
+      const name = file.split("/").pop();
+      assert.match(r.stderr, new RegExp(`cannot parse ${name.replace(".", "\\.")}`));
+      assert.doesNotMatch(out, /^\s+at /m, "a refusal is one line, not a stack trace");
+    } finally {
+      writeFileSync(path, before);
+    }
+  });
+}
+
+/**
  * The other half of findings-close-by-mechanism decision 2: a candidate with
  * no baseline row is a finding. A ratchet either plants it (the first row of
  * the real baseline, by sorted id, deleted and restored in `finally`, so the
@@ -435,6 +468,57 @@ test("audit-spec-status refuses to WRITE a baseline while a spec is untracked", 
   }
 });
 
+test("audit-spec-status reads a commit made before a spec, merged after it, as older than the spec (barwise-yp2)", () => {
+  // A branch commit to a named file, committed before the spec but merged
+  // after it, is not an ancestor of the spec's commit, so reachability put
+  // it in the range and --check went red on main for work the spec was
+  // written after. A commit made after the spec still counts.
+  const SUBJECT = "barwise/packages/core/src/thing.ts";
+  const SPEC = "# Thing\n\nStatus: Draft -- no workstream implemented\n\nTouches: " + SUBJECT
+    + "\n\n## Scope\n";
+  const dir = tempRepo();
+  const at = (seconds) => ({
+    ...process.env,
+    GIT_AUTHOR_DATE: `@${seconds} +0000`,
+    GIT_COMMITTER_DATE: `@${seconds} +0000`,
+  });
+  const commit = (message, seconds, ...args) =>
+    execFileSync("git", ["commit", "-qm", message, ...args], { cwd: dir, env: at(seconds) });
+  try {
+    stage(dir, SUBJECT, "export const thing = 1;\n");
+    stage(
+      dir,
+      "barwise/spec-status-baseline.json",
+      JSON.stringify({ $comment: "test", specs: {} }, null, 2) + "\n",
+    );
+    commit("base", 1_000_000);
+    const main = execFileSync("git", ["branch", "--show-current"], { cwd: dir, encoding: "utf8" })
+      .trim();
+    execFileSync("git", ["switch", "-qc", "side"], { cwd: dir });
+    stage(dir, SUBJECT, "export const thing = 2;\n");
+    commit("side: change the subject", 1_000_100);
+    execFileSync("git", ["switch", "-q", main], { cwd: dir });
+    stage(dir, "barwise/docs/specs/thing.spec.md", SPEC);
+    commit("spec", 1_000_200);
+    execFileSync("git", ["merge", "-q", "--no-ff", "-m", "merge side", "side"], {
+      cwd: dir,
+      env: at(1_000_300),
+    });
+
+    const merged = gate("audit-spec-status.mjs", dir, "--check");
+    assert.equal(merged.status, 0, `${merged.stdout}${merged.stderr}`);
+    assert.doesNotMatch(merged.stdout, /NEW: thing\.spec\.md/);
+
+    stage(dir, SUBJECT, "export const thing = 3;\n");
+    commit("after the spec", 1_000_400);
+    const after = gate("audit-spec-status.mjs", dir, "--check");
+    assert.equal(after.status, 1, `${after.stdout}${after.stderr}`);
+    assert.match(`${after.stdout}${after.stderr}`, /NEW: thing\.spec\.md[\s\S]*1 commit\(s\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("audit-corrections detects a marker the formatter wrapped across a line break", () => {
   // The detector matched the RAW paragraph, so `turned\nout` did not match
   // /\bturned out\b/ and the record was invisible. Twelve of the seventeen
@@ -490,6 +574,12 @@ const BASELINE_WRITERS = [
     key: "records",
     human: ["caught_by", "note"],
     placeholder: "TODO: classify",
+    // Every derived field (spec, excerpt) is a function of the spec text the
+    // row id already hashes, so a write over the committed tree must give the
+    // committed bytes back. It did not once the writer's excerpt grew from 110
+    // to 160 characters: --check passed with either length, and the next
+    // person to add a row got four unrelated hunks (barwise-v93).
+    committedIsWritten: true,
   },
   {
     script: "check-merge-record.mjs",
@@ -542,6 +632,14 @@ for (const w of BASELINE_WRITERS) {
       const r = gate(w.script, REPO, ...w.args);
       assert.equal(r.status, 0, `writer failed:\n${r.stdout}${r.stderr}`);
       const after = readFileSync(path, "utf8");
+      if (w.committedIsWritten) {
+        assert.equal(
+          after,
+          before,
+          `${w.file}: --write over the committed tree changed it, so the committed`
+            + ` rows are not what the writer writes. Commit the rewrite on its own.`,
+        );
+      }
 
       // The property, stated over the human-owned fields rather than over the
       // bytes. An earlier version of this test asserted the file came back

@@ -7,12 +7,20 @@
  */
 
 import { OrmYamlSerializer } from "@barwise/core";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { executeExportModel } from "../../src/tools/exportModel.js";
+import { executeLineageStatus } from "../../src/tools/lineageStatus.js";
 import { usePrivateCwd } from "../workspace/privateCwd.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -339,7 +347,9 @@ model:
     process.env.BARWISE_MCP_INLINE_LIMIT = "50";
     const outputPath = join(ws.dir(), "out.sql");
     const result = executeExportModel(ringModel, "ddl", undefined, outputPath);
-    expect(result.content).toHaveLength(2);
+    expect(result.content).toHaveLength(3);
+    // The third says the inline source left nothing to record lineage for.
+    expect(result.content[2]!.text).toContain("not recorded in the lineage manifest");
     expect(result.content[0]!.text).toContain(`Full content written to: ${outputPath}`);
     expect(readFileSync(outputPath, "utf8")).toContain("CREATE TABLE");
     const report = result.content[1]!.text;
@@ -347,5 +357,112 @@ model:
     expect(report).not.toContain(outputPath);
     // The preview still names the ring.
     expect(report).toContain(RING);
+  });
+});
+
+describe("export_model records what it writes in the lineage manifest (barwise-ace)", () => {
+  const model = `orm_version: "1.0"
+model:
+  name: Shop
+  object_types:
+    - { id: ot-c, name: Customer, kind: entity, reference_mode: nr }
+    - { id: ot-n, name: Name, kind: value }
+  fact_types:
+    - id: ft-n
+      name: Customer has Name
+      roles:
+        - { id: r-c, player: ot-c, role_name: has }
+        - { id: r-n, player: ot-n, role_name: is of }
+      readings: ["{0} has {1}"]
+      constraints:
+        - { type: internal_uniqueness, roles: [r-c] }
+`;
+  const lineageFile = () => join(ws.dir(), ".barwise", "lineage.yaml");
+
+  beforeEach(() => {
+    // Small enough that every DDL export is written to a file.
+    process.env.BARWISE_MCP_INLINE_LIMIT = "50";
+  });
+  afterEach(() => {
+    delete process.env.BARWISE_MCP_INLINE_LIMIT;
+  });
+
+  it("records a write to outputPath beside the model, and lineage_status reports it", () => {
+    const source = join(ws.dir(), "shop.orm.yaml");
+    writeFileSync(source, model);
+    const outputPath = join(ws.dir(), "out", "shop.sql");
+    const result = executeExportModel(source, "ddl", undefined, outputPath);
+    expect(result.content[0]!.text).toContain(`Full content written to: ${outputPath}`);
+
+    const manifest = readFileSync(lineageFile(), "utf8");
+    expect(manifest).toContain(`artifact: ${outputPath}`);
+    expect(manifest).toContain("sourceModel: shop.orm.yaml");
+    expect(manifest).toContain("format: ddl");
+
+    const status = JSON.parse(executeLineageStatus(source).content[0]!.text);
+    expect(JSON.stringify(status)).toContain(outputPath);
+  });
+
+  it("writes and records an export small enough to come back inline", () => {
+    delete process.env.BARWISE_MCP_INLINE_LIMIT;
+    const source = join(ws.dir(), "shop.orm.yaml");
+    writeFileSync(source, model);
+    const outputPath = join(ws.dir(), "shop.sql");
+    const result = executeExportModel(source, "ddl", undefined, outputPath);
+    expect(isSpilled(result)).toBe(false);
+    expect(readFileSync(outputPath, "utf8")).toBe(result.content[0]!.text);
+    expect(readFileSync(lineageFile(), "utf8")).toContain(`artifact: ${outputPath}`);
+  });
+
+  it("records an editor buffer only when it matches the file", () => {
+    const source = join(ws.dir(), "shop.orm.yaml");
+    writeFileSync(source, model);
+    const outputPath = join(ws.dir(), "shop.sql");
+    const edited = model.replace("name: Shop", "name: Shop2");
+    const unsaved = executeExportModel(
+      { path: source, content: edited },
+      "ddl",
+      undefined,
+      outputPath,
+    );
+    expect(unsaved.content.at(-1)!.text).toBe(
+      `${outputPath} was written, but not recorded in the lineage manifest: `
+        + `${source} has unsaved changes, and lineage reads the file.`,
+    );
+    expect(existsSync(lineageFile())).toBe(false);
+    executeExportModel({ path: source, content: model }, "ddl", undefined, outputPath);
+    expect(readFileSync(lineageFile(), "utf8")).toContain(`artifact: ${outputPath}`);
+  });
+
+  it("does not record a multi-file format's combined view as its artifact", () => {
+    const source = join(ws.dir(), "shop.orm.yaml");
+    writeFileSync(source, model);
+    const outputPath = join(ws.dir(), "dbt.txt");
+    const result = executeExportModel(source, "dbt", undefined, outputPath);
+    expect(result.content.at(-1)!.text).toContain("dbt is several files");
+    expect(existsSync(lineageFile())).toBe(false);
+  });
+
+  it("records nothing when a large answer spills into the cache", () => {
+    const source = join(ws.dir(), "shop.orm.yaml");
+    writeFileSync(source, model);
+    const result = executeExportModel(source, "ddl");
+    expect(isSpilled(result)).toBe(true);
+    expect(existsSync(lineageFile())).toBe(false);
+  });
+
+  it("says when the write takes another model's export, as barwise export does", () => {
+    const first = join(ws.dir(), "a.orm.yaml");
+    const second = join(ws.dir(), "b.orm.yaml");
+    writeFileSync(first, model);
+    writeFileSync(second, model.replace("name: Shop", "name: Other"));
+    const outputPath = join(ws.dir(), "shop.sql");
+    executeExportModel(first, "ddl", undefined, outputPath);
+    const result = executeExportModel(second, "ddl", undefined, outputPath);
+    expect(result.content.at(-1)!.text).toBe(
+      `${outputPath} was a.orm.yaml's export; it is now b.orm.yaml's, `
+        + "and a.orm.yaml's lineage no longer lists it.",
+    );
+    expect(readFileSync(lineageFile(), "utf8")).toContain("sourceModel: b.orm.yaml");
   });
 });

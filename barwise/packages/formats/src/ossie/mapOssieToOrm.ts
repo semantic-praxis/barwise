@@ -146,6 +146,7 @@ function checkDocument(doc: OssieDocument): Resolved {
   const chains = new Map<OssieConcept, Chain>();
   const requires = new Map<OssieConcept, RequiresSplit>();
   for (const c of doc.ontology) {
+    refusePadded(c.concept, `Concept "${c.concept}"`);
     if (concepts.has(c.concept)) {
       throw new OssieImportError(`Concept ${c.concept} is declared twice.`);
     }
@@ -163,6 +164,12 @@ function checkDocument(doc: OssieDocument): Resolved {
     }
     const seen = new Set<string>();
     for (const r of c.relationships ?? []) {
+      refusePadded(r.name, `${c.concept}: relationship "${r.name}"`);
+      for (const role of r.roles ?? []) {
+        if (role.name !== undefined) {
+          refusePadded(role.name, `${c.concept}.${r.name}: role "${role.name}"`);
+        }
+      }
       if (seen.has(r.name)) {
         throw new OssieImportError(`${c.concept} declares relationship ${r.name} twice.`);
       }
@@ -172,6 +179,22 @@ function checkDocument(doc: OssieDocument): Resolved {
   }
   checkNoSubtypeCycle(doc, concepts);
   return { readings, chains, requires };
+}
+
+/**
+ * A name with leading or trailing whitespace is refused, not trimmed. The
+ * model stores every name trimmed while the importer finds elements by their
+ * Ossie text, so a padded name either misses its own element (a TypeError)
+ * or, if only the lookups trimmed, finds a different one: a second value type
+ * of the same name, an identifier on the wrong fact type. Trimming every name
+ * at entry would also work, but would import a document whose references
+ * (`extends`, `identify_by`, a role's `concept`) were written against the
+ * padded text; refusing says which name to fix (barwise-x8y).
+ */
+function refusePadded(name: string, what: string): void {
+  if (name !== name.trim()) {
+    throw new OssieImportError(`${what} has leading or trailing whitespace.`);
+  }
 }
 
 function checkEntity(c: OssieConcept, concepts: Concepts): void {
