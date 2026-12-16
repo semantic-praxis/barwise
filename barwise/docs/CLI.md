@@ -88,7 +88,8 @@ Generate a relational schema from the ORM model. Deprecated: use `export
 --format ddl`. Its DDL is exactly what `barwise export --format ddl
 --no-annotate --no-examples` prints, and the constraints DDL could not
 express are reported on stderr the same way; `--output` writes the file and
-no lineage manifest.
+no lineage manifest. `--format json` (the relational mapping as JSON) has no
+replacement yet, so it prints no deprecation notice.
 
 ```sh
 barwise schema university.orm.yaml
