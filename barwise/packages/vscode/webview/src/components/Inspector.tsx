@@ -18,6 +18,7 @@ import type {
   SummaryObjectType,
 } from "@barwise/diagram";
 import type { DiagramMeta } from "../../../src/diagram/protocol";
+import { constraintTypeLabel, unattachedConstraintKey } from "./treeSections";
 
 const HOP_CHOICES = [1, 2, 3] as const;
 
@@ -68,6 +69,25 @@ export function Inspector(props: InspectorProps): JSX.Element {
         detail={summaryFactType}
         onSelectRelated={props.onSelectRelated}
       />
+    );
+  }
+  const unattached = selectedId && summary
+    ? summary.unattachedConstraints.find((c, i) => unattachedConstraintKey(c, i) === selectedId)
+      ?? null
+    : null;
+
+  if (unattached) {
+    return (
+      <div className="inspector-body">
+        <Header kind="constraint" name={constraintTypeLabel(unattached.type)} />
+        {unattached.id && <Field label="Id">{unattached.id}</Field>}
+        <Field label="Names">
+          {unattached.references.length > 0 ? unattached.references.join(", ") : "nothing"}
+        </Field>
+        <Field label="Status">
+          None of these is in a fact type of this model, so the constraint applies to nothing.
+        </Field>
+      </div>
     );
   }
   if (summarySubtype) {
