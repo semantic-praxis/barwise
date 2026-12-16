@@ -14,7 +14,7 @@
     "check-core-purity.test.mjs": 62,
     "check-eval-coverage.test.mjs": 15,
     "check-findings.test.mjs": 10,
-    "check-pins.test.mjs": 14,
+    "check-pins.test.mjs": 16,
     "check-schema-bump.test.mjs": 11,
     "check-source-sites.test.mjs": 28,
     "ci-conditions.test.mjs": 21,
@@ -41,8 +41,9 @@
     "spec-first.test.mjs": 18,
     "spec-form.test.mjs": 25,
     "spec-reader.test.mjs": 17,
-    "tool-path.test.mjs": 5,
+    "tool-path.test.mjs": 6,
     "tracker-conflicts.test.mjs": 20,
+    "turbo-filter.test.mjs": 2,
     "vitest-tmp.test.mjs": 1,
     "write-recorder.test.mjs": 14
   }

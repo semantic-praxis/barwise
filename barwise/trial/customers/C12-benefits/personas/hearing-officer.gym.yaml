@@ -86,7 +86,7 @@ checks:
       the benefit of everyone in the unit, which is the reversal I
       write most often.
   - kind: requires_verbalization
-    sentence: "It is obligatory that The combination of Recipient and Program is unique across fact types."
+    sentence: "It is obligatory that for each Recipient and Program, at most one Sanction is imposed on that Recipient and applies to that Program."
     hint: "At most one sanction per recipient per program at a time; the regulation says must not, so it is deontic."
     diagnosis: >-
       If the model allows two standing sanctions on one recipient for

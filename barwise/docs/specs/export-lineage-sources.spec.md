@@ -3,7 +3,7 @@
 Status: Implemented 2026-09-26 -- the single workstream; see Implementation notes
 
 Created: 2026-09-26
-Last-updated: 2026-09-26
+Last-updated: 2026-12-11
 Tracking: barwise-ofb
 
 `barwise export model.orm.yaml --format ddl --output schema.sql` writes
@@ -79,6 +79,14 @@ None.
   retired: `lineage impact` by id now lists the exported artifacts.
   barwise-5m9 (`--element` given a name silently matches nothing) was
   blocked on this and is now its own question.
+- 2026-12-11, barwise-5m9: `lineage impact --element` and the
+  `impact_analysis` tool read an object type's or fact type's name as
+  its id, and refuse a reference that names no element, or a name two
+  elements have, rather than reporting no impact. An id wins over a
+  name, and an id only an export recorded (an element since deleted)
+  is still read. The resolution is core's `resolveImpactElement`, so the
+  two surfaces cannot disagree; it needs the model, so a model that does
+  not load reads the reference as an id, as before.
 - R1 is tested twice: `packages/formats/tests/ExportLineage.test.ts`
   names the exporter that regressed, and
   `packages/cli/tests/commands/exportLineage.test.ts` is the R4 surface

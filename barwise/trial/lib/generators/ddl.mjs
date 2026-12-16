@@ -118,6 +118,18 @@ const TYPE_MAPS = {
   },
 };
 
+/**
+ * Idioms a dialect imposes on every skin that writes it, under the skin's
+ * own. BigQuery and Databricks have no UNIQUE constraint, so a skin for
+ * either writes none (PR #601 review, barwise-l9p). Stating it once per
+ * dialect, as an idiom, keeps a new skin from writing a clause its target
+ * rejects, where a check on the dialect's name had to list each one.
+ */
+const DIALECT_IDIOMS = {
+  bigquery: { no_unique_constraints: true },
+  databricks: { no_unique_constraints: true },
+};
+
 const QUOTES = { none: ["", ""], double: ['"', '"'], brackets: ["[", "]"], backticks: ["`", "`"] };
 
 function caseName(name, style) {
@@ -178,7 +190,7 @@ export function skinNamer(skin) {
 export function generateDdl(doc, skin, { factor = 1, seed = 1, artifactId = "ddl" } = {}) {
   const dialect = skin.dialect ?? "ansi";
   const types = { ...(TYPE_MAPS[dialect] ?? TYPE_MAPS.ansi), ...(skin.types ?? {}) };
-  const idioms = skin.idioms ?? {};
+  const idioms = { ...DIALECT_IDIOMS[dialect], ...skin.idioms };
   const [ql, qr] = QUOTES[idioms.quoting ?? "none"] ?? QUOTES.none;
   const q = (s) => `${ql}${s}${qr}`;
   const schema = idioms.schema_qualified
@@ -314,9 +326,9 @@ export function generateDdl(doc, skin, { factor = 1, seed = 1, artifactId = "ddl
         );
       }
       // A skin whose schemas leave multi-column uniqueness to the application
-      // says so with `no_unique_constraints`. BigQuery has no UNIQUE
-      // constraint at all, so its tables never carry one (PR #601 review).
-      if (!idioms.no_unique_constraints && dialect !== "bigquery") {
+      // says so with `no_unique_constraints`, as a dialect with no UNIQUE
+      // constraint does for all its skins (DIALECT_IDIOMS).
+      if (!idioms.no_unique_constraints) {
         for (const u of t.uniques ?? []) {
           constraints.push(`  UNIQUE (${u.map((c) => q(colIdent(t, c))).join(", ")})`);
         }
