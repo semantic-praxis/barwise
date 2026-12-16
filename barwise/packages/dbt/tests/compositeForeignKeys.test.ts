@@ -99,8 +99,8 @@ describe("a multi-column foreign key outside the key", () => {
         constraints: ["internal_uniqueness 1", "internal_uniqueness 0", "mandatory 0"],
       },
       {
-        players: ["PolicyPeriod", "Claim"],
-        constraints: ["internal_uniqueness 1", "mandatory 1"],
+        players: ["Claim", "PolicyPeriod"],
+        constraints: ["internal_uniqueness 0", "mandatory 0"],
       },
     ]);
   });
@@ -108,8 +108,8 @@ describe("a multi-column foreign key outside the key", () => {
   it("is optional when any column may be null", () => {
     const { model } = importDbtProject([claim({ notNull: false })]);
     expect(factsOf(model, "Claim")[1]).toEqual({
-      players: ["PolicyPeriod", "Claim"],
-      constraints: ["internal_uniqueness 1"],
+      players: ["Claim", "PolicyPeriod"],
+      constraints: ["internal_uniqueness 0"],
     });
   });
 
@@ -121,8 +121,8 @@ describe("a multi-column foreign key outside the key", () => {
 `,
     })]);
     expect(factsOf(model, "Claim")[1]).toEqual({
-      players: ["PolicyPeriod", "Claim"],
-      constraints: ["internal_uniqueness 1", "mandatory 1", "internal_uniqueness 0"],
+      players: ["Claim", "PolicyPeriod"],
+      constraints: ["internal_uniqueness 0", "mandatory 0", "internal_uniqueness 1"],
     });
     // Read, so neither a second candidate key nor a test left for review.
     expect(
@@ -221,8 +221,8 @@ ${col("term_number")}`]);
     )]);
     expect(model.getObjectTypeByName("CoverageApplies")?.referenceMode).toBe("coverage_applies_id");
     expect(factsOf(model, "CoverageApplies")).toContainEqual({
-      players: ["PolicyPeriod", "CoverageApplies"],
-      constraints: ["internal_uniqueness 1", "mandatory 1", "internal_uniqueness 0"],
+      players: ["CoverageApplies", "PolicyPeriod"],
+      constraints: ["internal_uniqueness 0", "mandatory 0", "internal_uniqueness 1"],
     });
     expect(
       report.entries.filter((e) => e.modelName === "coverage_applies" && e.severity === "gap")

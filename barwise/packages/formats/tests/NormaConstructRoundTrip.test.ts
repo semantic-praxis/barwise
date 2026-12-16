@@ -5,7 +5,7 @@
  * -> model, asserting each construct survives, plus spot checks that
  * the XML carries NORMA's documented encodings.
  */
-import { OrmModel } from "@barwise/core";
+import { CONCEPTUAL_DATA_TYPE_NAMES, OrmModel } from "@barwise/core";
 import { describe, expect, it } from "vitest";
 import { parseNormaXml } from "../src/norma/NormaXmlParser.js";
 import { serializeNormaDocument } from "../src/norma/NormaXmlSerializer.js";
@@ -592,6 +592,82 @@ describe("sample-population round-trip (norma-round-trip-completion WS4)", () =>
       "_r_drinker": "Ada",
       "_r_bev": "tea",
     });
+  });
+});
+
+describe("data type round-trip (barwise-ro8)", () => {
+  // Derived from core's list, so a conceptual type added there is checked
+  // here without anyone remembering to. The writer emitted
+  // UniqueIdentifierDataType and the raw-data tags, and the parser read
+  // only a fixed list of tags that lacked them, so a uuid or binary value
+  // type came back with no data type at all.
+  it.each(CONCEPTUAL_DATA_TYPE_NAMES.filter((name) => name !== "other"))(
+    "round-trips a %s value type",
+    (name) => {
+      const model = new OrmModel({ name: "DataTypes" });
+      model.addObjectType({ name: "Subject", id: "ot-subject", kind: "value", dataType: { name } });
+      const { back } = roundTrip(model);
+      expect(back.getObjectTypeByName("Subject")!.dataType?.name).toBe(name);
+    },
+  );
+
+  // NORMA-authored tags the writer never emits. The parser read these two,
+  // and the mapper had no entry for them, so they imported as "other".
+  it.each([
+    ["YesOrNoLogicalDataType", "boolean"],
+    ["UnsignedTinyIntegerNumericDataType", "integer"],
+  ])("imports a NORMA-authored %s as %s", (tag, name) => {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<ormRoot:ORM2 xmlns:orm="http://schemas.neumont.edu/ORM/2006-04/ORMCore" xmlns:ormRoot="http://schemas.neumont.edu/ORM/2006-04/ORMRoot">
+  <orm:ORMModel id="_m1" Name="Tags">
+    <orm:Objects>
+      <orm:ValueType id="_vt" Name="Subject">
+        <orm:ConceptualDataType id="_cdt" ref="_dt" />
+      </orm:ValueType>
+    </orm:Objects>
+    <orm:DataTypes>
+      <orm:${tag} id="_dt" />
+    </orm:DataTypes>
+  </orm:ORMModel>
+</ormRoot:ORM2>`;
+    const model = mapUnderNormaIds(parseNormaXml(xml));
+    expect(model.getObjectTypeByName("Subject")!.dataType?.name).toBe(name);
+  });
+
+  // NORMA lists UnspecifiedDataType in every file it writes, and an untyped
+  // value type refers to it. Reading every tag must not turn that into
+  // "other", which re-exports as text.
+  it("imports a NORMA value type of Unspecified type with no data type", () => {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<ormRoot:ORM2 xmlns:orm="http://schemas.neumont.edu/ORM/2006-04/ORMCore" xmlns:ormRoot="http://schemas.neumont.edu/ORM/2006-04/ORMRoot">
+  <orm:ORMModel id="_m1" Name="Tags">
+    <orm:Objects>
+      <orm:ValueType id="_vt" Name="Subject">
+        <orm:ConceptualDataType id="_cdt" ref="_dt" />
+      </orm:ValueType>
+    </orm:Objects>
+    <orm:DataTypes>
+      <orm:UnspecifiedDataType id="_dt" />
+      <orm:ObjectIdOtherDataType id="_dt2" />
+    </orm:DataTypes>
+  </orm:ORMModel>
+</ormRoot:ORM2>`;
+    const model = mapUnderNormaIds(parseNormaXml(xml));
+    expect(model.getObjectTypeByName("Subject")!.dataType).toBeUndefined();
+  });
+
+  // NORMA has no conceptual "other"; the writer stands it in as variable
+  // length text, so it returns as text. Pinned so the collapse is a decision.
+  it("returns other as text", () => {
+    const model = new OrmModel({ name: "DataTypes" });
+    model.addObjectType({
+      name: "Subject",
+      id: "ot-subject",
+      kind: "value",
+      dataType: { name: "other" },
+    });
+    const { back } = roundTrip(model);
+    expect(back.getObjectTypeByName("Subject")!.dataType?.name).toBe("text");
   });
 });
 
