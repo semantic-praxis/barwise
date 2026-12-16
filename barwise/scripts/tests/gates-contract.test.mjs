@@ -547,6 +547,27 @@ test("check-no-nul does NOT see an untracked NUL file", () => {
   }
 });
 
+test("check-shell refuses, rather than passes, when it finds no shell script to check", (t) => {
+  // A listing that comes back empty in a repository with scripts and
+  // hooks is a broken listing; passing on it would be a PASS over no
+  // input (barwise-7k4.w4f).
+  // Both outcomes are exit 2, so the tool's presence is read from a repo
+  // that has a script; otherwise this test would skip itself every time.
+  const withScript = tempRepo();
+  const empty = tempRepo();
+  try {
+    stage(withScript, "ok.sh", "#!/usr/bin/env bash\nset -euo pipefail\necho hi\n");
+    if (skippedForMissingTool(t, gate("check-shell.mjs", withScript), "shellcheck")) return;
+    stage(empty, "README.md", "no scripts here\n");
+    const r = gate("check-shell.mjs", empty);
+    assert.equal(r.status, 2, `an empty listing must refuse:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /found no tracked shell scripts/);
+  } finally {
+    rmSync(withScript, { recursive: true, force: true });
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
+
 test("check-shell fails on a tracked script with a shellcheck finding", (t) => {
   const dir = tempRepo();
   try {
