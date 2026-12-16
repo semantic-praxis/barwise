@@ -151,11 +151,11 @@
     },
     {
       "id": "acceptance-edit-distance-openapi",
-      "issue": "barwise-nul",
+      "issue": "barwise-1080",
       "severity": "S5",
       "step": "^acceptance:",
       "importer": "openapi",
-      "note": "Edit distance to acceptance on an OpenAPI artifact. Checks OpenAPI cannot state (rings, deontic rules, composite and value-side uniqueness, n-ary uniqueness) are declared not_expressible on the personas (barwise-1079). What remains is the importer ignoring discriminator subtypes (barwise-nul)."
+      "note": "Edit distance to acceptance on an OpenAPI artifact. Checks OpenAPI cannot state (rings, deontic rules, composite and value-side uniqueness, n-ary uniqueness) are declared not_expressible on the personas (barwise-1079). What remains is the importer ignoring discriminator subtypes (barwise-1080)."
     },
     {
       "id": "verbalize-parity",
