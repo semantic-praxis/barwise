@@ -161,7 +161,12 @@ describe("the exceptions the per-column reading kept", () => {
       CREATE TABLE claim (claim_id INT PRIMARY KEY, policy_id INT NOT NULL, term_number INT NOT NULL,
         FOREIGN KEY (POLICY_ID, term_number) REFERENCES policy_period (policy_id, term_number));`);
     expect(references(model, "PolicyPeriod")).toEqual([
-      { name: "Claim policy PolicyPeriod", nearUnique: true, mandatory: true, farUnique: false },
+      {
+        name: "Claim references PolicyPeriod",
+        nearUnique: true,
+        mandatory: true,
+        farUnique: false,
+      },
     ]);
   });
 
