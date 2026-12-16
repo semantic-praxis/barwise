@@ -20,6 +20,7 @@
 
 import { aliasOf } from "../model/namespace.js";
 import type { OrmModel } from "../model/OrmModel.js";
+import { updateManifest } from "./manifest.js";
 import type { LineageManifest, ManifestExport } from "./types.js";
 
 /**
@@ -155,4 +156,41 @@ export function claimExports(
     return { ...exp, sourceModel: scope.sourceModel };
   });
   return { manifest: { ...manifest, exports }, claimed };
+}
+
+/** A recorded export: the manifest to write, and what the write changed beyond it. */
+export interface RecordedExport {
+  readonly manifest: LineageManifest;
+  /** Older exports this write recorded as the model's, other than the one it replaces. */
+  readonly claimed: readonly ManifestExport[];
+  /** Another model's export at the same artifact path, which this one replaces. */
+  readonly taken?: ManifestExport;
+}
+
+/**
+ * The manifest with `entry`, one export of the model, recorded under
+ * `scope.sourceModel`, claiming the exports the model owns that name no
+ * model (`claimExports`). Each surface that writes an export records it
+ * through here, so a manifest the CLI wrote and one the MCP server wrote
+ * attribute the same exports the same way (barwise-ace). What `claimed`
+ * and `taken` report cannot be undone by a later write, so a surface
+ * says them aloud.
+ */
+export function recordExport(
+  existing: LineageManifest | undefined,
+  entry: ManifestExport,
+  scope: ModelScope,
+  model: OrmModel,
+): RecordedExport {
+  const claim = existing && claimExports(existing, scope, model);
+  const claimed = claim?.claimed.filter((e) => e.artifact !== entry.artifact) ?? [];
+  const taken = existing?.exports.find((e) =>
+    e.artifact === entry.artifact && e.sourceModel !== undefined
+    && e.sourceModel !== scope.sourceModel
+  );
+  return {
+    manifest: updateManifest(entry, claim?.manifest, scope.sourceModel),
+    claimed,
+    ...(taken ? { taken } : {}),
+  };
 }

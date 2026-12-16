@@ -2,8 +2,8 @@
  * Lineage manifest filesystem I/O for the MCP server.
  *
  * Core keeps the manifest pure (path construction, parse, match); the
- * tool layer owns the file read, the parent-directory walk that locates
- * the manifest, and finding the source model file on disk.
+ * tool layer owns the file read and write, the parent-directory walk that
+ * locates the manifest, and finding the source model file on disk.
  */
 
 import {
@@ -12,8 +12,16 @@ import {
   manifestPath,
   parseManifest,
   resolveArtifactInManifest,
+  serializeManifest,
 } from "@barwise/core/lineage";
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
 
 /** Read the lineage manifest for a directory, or undefined if absent. */
@@ -53,6 +61,13 @@ export function modelLocation(
   return { dir: dirname(real), sourceModel: basename(real) };
 }
 
+/** Write the lineage manifest for a directory, creating .barwise if needed. */
+export function writeManifest(dir: string, manifest: LineageManifest): void {
+  const filePath = manifestPath(dir);
+  mkdirSync(dirname(filePath), { recursive: true });
+  writeFileSync(filePath, serializeManifest(manifest), "utf-8");
+}
+
 /**
  * Resolve a generated artifact path back to its source model by walking
  * up parent directories for a `.barwise/lineage.yaml` manifest and
@@ -68,7 +83,7 @@ export function resolveArtifact(
   while (currentDir !== root) {
     const manifest = readManifest(currentDir);
     if (manifest) {
-      const resolution = resolveArtifactInManifest(manifest, artifactPath, currentDir);
+      const resolution = resolveArtifactInManifest(manifest, absolutePath, currentDir);
       if (resolution) {
         return resolution;
       }

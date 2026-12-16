@@ -327,6 +327,12 @@ export function mergeModels(
       : delta.kind === "removed"
       ? (isAccepted ? [] : [delta.existing])
       : (isAccepted ? [delta.incoming, delta.existing] : [delta.existing]);
+  // Each constraint across fact types that took the suffix rule, by the id
+  // its side gave it, so a preferred identifier follows it (phase 6b).
+  const renamedConstraint = {
+    existing: new Map<string, string>(),
+    incoming: new Map<string, string>(),
+  };
   // The first candidate the merge can place, or none.
   const placeConstraint = (delta: ConstraintDelta, isAccepted: boolean): void => {
     for (const chosen of candidatesOf(delta, isAccepted)) {
@@ -335,8 +341,18 @@ export function mergeModels(
         ? overMergedSubtypeFacts(chosen, chosen === delta.incoming)
         : overMergedRoles(chosen, chosen === delta.incoming);
       if (!placed) continue;
-      // A modification is paired by id, so either side carries the existing id.
-      merged.addConstraint(placed);
+      // A modification is paired by id, so either side carries the existing
+      // id. A fact type's own constraint may already hold it, where the two
+      // models reuse one id for different constraints and the diff paired
+      // this one by content: the fact type was placed first and keeps it,
+      // and this one takes the suffix rule, as a subtype fact does
+      // (`mergedId`; barwise-qzh).
+      const id = mergedId(placed.id, merged);
+      if (id !== placed.id) {
+        if (delta.existing?.id === placed.id) renamedConstraint.existing.set(placed.id!, id!);
+        if (delta.incoming?.id === placed.id) renamedConstraint.incoming.set(placed.id!, id!);
+      }
+      merged.addConstraint(id === placed.id ? placed : { ...placed, id });
       return;
     }
   };
@@ -470,6 +486,19 @@ export function mergeModels(
     const mate = partner.get(fact);
     if (mate !== undefined) mergedIdOf.set(mate, id);
   };
+  // The id each kept existing fact keeps, held for it before any fact is
+  // placed. Placement follows the diff's order, which can list an incoming
+  // fact under the same id ahead of the existing one: an incoming sibling
+  // repeat placed first took the id, and the existing fact the reviewer kept
+  // unchanged was renamed (barwise-7ny). Which side keeps an id no longer
+  // depends on where the diff lists it.
+  const heldFor = new Map<string, number>();
+  for (const [delta, idx] of sfDeltas) {
+    const chosen = keptSide(delta, accepted.has(idx));
+    const keepsExistingId = delta.existing !== undefined && chosen !== undefined
+      && (chosen === delta.existing || delta.kind === "modified");
+    if (keepsExistingId && delta.existing!.id !== undefined) heldFor.set(delta.existing!.id, idx);
+  }
   for (const [delta, idx] of sfDeltas) {
     const isAccepted = accepted.has(idx);
     const chosen = keptSide(delta, isAccepted);
@@ -487,9 +516,14 @@ export function mergeModels(
     // An accepted modification keeps the existing id so anything holding
     // it still resolves, as the object-type and fact-type phases do.
     // Otherwise the element's own id, suffixed where the merged model
-    // holds it (`mergedId`).
+    // holds it (`mergedId`) or a kept existing fact keeps it (`heldFor`).
     const preferredId = delta.kind === "modified" && isAccepted ? delta.existing!.id : chosen.id;
-    const id = mergedId(preferredId, merged);
+    const id = preferredId === undefined ? preferredId : suffixed(
+      preferredId,
+      (candidate) =>
+        merged.idKindsHolding(candidate).length === 0
+        && (heldFor.get(candidate) ?? idx) === idx,
+    );
     const config = { ...toSubtypeFactConfig(chosen), id, subtypeId, supertypeId };
     // Asked before adding because a throw loses the WHOLE merge rather than
     // one element (`mergeAndValidate` returns a null model). An accepted
@@ -706,8 +740,9 @@ export function mergeModels(
     const side = takeIncoming ? incoming : existing;
     const ref = side.preferredIdentifierOf(source.id);
     if (ref === undefined || merged.getObjectType(entityId)?.kind !== "entity") continue;
-    const held = merged.getConstraint(ref)
-      ? ref
+    const placedAs = renamedConstraint[takeIncoming ? "incoming" : "existing"].get(ref) ?? ref;
+    const held = merged.getConstraint(placedAs)
+      ? placedAs
       : sameUniquenessIn(merged, side, ref, takeIncoming ? incomingRoleIdToMergedId : roleIdMap);
     if (held !== undefined) merged.setPreferredIdentifier(entityId, held);
   }
@@ -958,11 +993,14 @@ function remapPopulationRoles(
 // ---------------------------------------------------------------------------
 
 /**
- * The id a merged subtype fact, objectification or population takes: the
- * one it prefers, or, where the merged model already holds that for any
- * kind, the model's suffix rule on it (`_2`, `_3`; decision 5), as a
- * load or an add gives a second element one id (iri-identity 6d). A
- * suffixed population id is what `id-not-from-name` reports; a subtype
+ * The id a merged subtype fact, objectification, population or
+ * constraint across fact types takes: the one it prefers, or, where the
+ * merged model already holds that for any kind, the model's suffix rule
+ * on it (`_2`, `_3`; decision 5), as a load or an add gives a second
+ * element one id (iri-identity 6d). A constraint across fact types meets
+ * one only where a fact type's own constraint, placed first, took it
+ * (barwise-qzh). A suffixed population id is what `id-not-from-name`
+ * reports; a subtype
  * fact or objectification takes its id from its sentence, so two that
  * clash say the same thing and `duplicate-subtype-fact` or the
  * objectification's own refusal reports them.

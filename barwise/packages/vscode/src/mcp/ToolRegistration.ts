@@ -43,12 +43,12 @@ import {
   type SourceInput,
   sourcePath,
 } from "@barwise/mcp";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import * as vscode from "vscode";
 import { getAnthropicApiKey } from "../llm/anthropicKey.js";
 import { CopilotLlmClient } from "../llm/CopilotLlmClient.js";
 import { getOpenModelSource } from "./openModel.js";
-import { resolveWriteDir } from "./resolveModelSource.js";
+import { resolveWriteDir, transcriptText } from "./resolveModelSource.js";
 
 const serializer = new OrmYamlSerializer();
 
@@ -235,7 +235,12 @@ async function runImportTranscript(
   input: ImportTranscriptInput,
   secrets: vscode.SecretStorage,
 ): Promise<vscode.LanguageModelToolResult> {
-  const { transcript, modelName = "Extracted Model" } = input;
+  const { modelName = "Extracted Model" } = input;
+  const transcript = transcriptText(
+    input.transcript,
+    vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+    readTextFile,
+  );
   const client = await resolveLlmClient(secrets);
 
   let existingModelContext: string | undefined;
@@ -260,6 +265,15 @@ async function runImportTranscript(
   return new vscode.LanguageModelToolResult([
     new vscode.LanguageModelTextPart(annotated.yaml),
   ]);
+}
+
+/** A file's text, or undefined when there is no file at `path`. */
+function readTextFile(path: string): string | undefined {
+  try {
+    return statSync(path).isFile() ? readFileSync(path, "utf-8") : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** export_model: forwards only the options the caller actually set. */
@@ -359,6 +373,22 @@ async function runReviewModel(
 // ---------------------------------------------------------------------------
 
 /**
+ * A tool's input with each top-level `null` read as absent.
+ *
+ * The editor hands the model's input over as it came, while the MCP server
+ * runs it through zod first. A model that fills an optional field with
+ * `null` therefore changed behavior here alone: a parameter default
+ * applies only to `undefined`, so verbalize's `annotate: null` turned
+ * annotations off and `mode: null` skipped the full mode (barwise-jto).
+ * An empty string is left alone: zod's optional strings accept it too, so
+ * both surfaces read it the same way.
+ */
+export function absentForNull<I>(input: I): I {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input;
+  return Object.fromEntries(Object.entries(input).filter(([, v]) => v !== null)) as I;
+}
+
+/**
  * Build a `LanguageModelTool` from a `run` closure and an invocation
  * message (static, or derived from the input), and register it.
  */
@@ -370,11 +400,13 @@ function register<I>(
 ): void {
   const tool: vscode.LanguageModelTool<I> = {
     async invoke(options, _token) {
-      return run(options.input);
+      return run(absentForNull(options.input));
     },
     async prepareInvocation(options, _token) {
       return {
-        invocationMessage: typeof message === "function" ? message(options.input) : message,
+        invocationMessage: typeof message === "function"
+          ? message(absentForNull(options.input))
+          : message,
       };
     },
   };

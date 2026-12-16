@@ -142,3 +142,33 @@ data class Customer(
     );
   });
 });
+
+describe("KotlinImportFormat: names on the non-entity list (barwise-tn4)", () => {
+  const importer = new KotlinImportFormat();
+  let fixtureDir: string;
+
+  beforeEach(() => {
+    fixtureDir = join(tmpdir(), `barwise-kt-tn4-${Date.now()}`);
+    mkdirSync(fixtureDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    rmSync(fixtureDir, { recursive: true, force: true });
+  });
+
+  it("keeps a class named Event that has an identifier property", async () => {
+    writeFileSync(
+      join(fixtureDir, "Event.kt"),
+      `
+class Event {
+    val eventId: Long = 0
+    val occurredAt: String = ""
+}`,
+    );
+
+    const result = await importer.parseAsync!(fixtureDir);
+
+    expect(result.model.getObjectTypeByName("Event")?.kind).toBe("entity");
+    expect(result.warnings.join("\n")).not.toMatch(/non-entit/);
+  });
+});
