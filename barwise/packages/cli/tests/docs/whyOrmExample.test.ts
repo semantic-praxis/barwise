@@ -7,14 +7,15 @@
  * - The blockquoted sentence is what the verbalizer says for the model's
  *   exclusive-or constraint. A wording change in the verbalizer fails here
  *   instead of leaving the README quoting a sentence barwise no longer prints.
- * - The DDL export does not yet emit a CHECK for that rule, in any dialect;
- *   it writes the sentence as a comment above CREATE TABLE sales_order
- *   (barwise-qly). The README states that limitation, so fixing barwise-qly
- *   fails this test on purpose: update the README paragraph and this
- *   assertion in the same commit.
+ * - The DDL export writes that rule as the CHECK the README quotes, on
+ *   sales_order, in every dialect that has CHECK, and as the sentence in a
+ *   comment above CREATE TABLE sales_order in the three that do not
+ *   (ddl-role-choice-check.spec.md, barwise-qly). The README names both, so
+ *   a change to the predicate or to the dialect list fails here.
  */
 
 import { isExclusiveOr, OrmYamlSerializer } from "@barwise/core";
+import { resolveDialectProfile } from "@barwise/core/mapping";
 import { SQL_DIALECTS } from "@barwise/core/sql";
 import { Verbalizer } from "@barwise/core/verbalization";
 import { DdlExportFormat } from "@barwise/formats";
@@ -55,25 +56,50 @@ describe("README: Why it is worth learning", () => {
     expect(result.stdout.split("\n").map((line) => line.trim())).toContain(sentence);
   });
 
-  it("states the DDL export's limitation (barwise-qly)", () => {
-    expect(readme).toContain("does not yet generate that `CHECK`");
-    expect(readme).toContain("writes the sentence as a comment above `CREATE TABLE sales_order`");
+  const CHECK =
+    "CHECK (CASE WHEN address IS NULL THEN 0 ELSE 1 END + CASE WHEN store_code IS NULL THEN 0 ELSE 1 END = 1)";
+  // Named in the README; the profile decides, so a dialect that gains or
+  // loses CHECK fails the test below rather than leaving the list stale.
+  const NO_CHECK = ["snowflake", "bigquery", "redshift"];
+  const NAMES: Record<string, string> = {
+    snowflake: "Snowflake",
+    bigquery: "BigQuery",
+    redshift: "Redshift",
+  };
+
+  it("quotes the CHECK the export writes, and names the dialects without one", () => {
+    expect(readme).toContain(`\`${CHECK}\``);
+    expect(readme).toContain(
+      `${
+        NO_CHECK.map((d) => NAMES[d]).join(", ").replace(/, (?=[^,]*$)/, " and ")
+      } have no \`CHECK\``,
+    );
+    // Databricks profiles CHECK as native but refuses it inside CREATE
+    // TABLE (barwise-f0n); the README says so until the export moves it.
+    expect(readme).toContain("Databricks takes a `CHECK` only through `ALTER TABLE`");
+    expect(SQL_DIALECTS.filter((d) => resolveDialectProfile(d).check === "absent").sort())
+      .toEqual([...NO_CHECK].sort());
   });
 
-  // The README states the limitation without naming a dialect or an
-  // annotation setting, so it has to hold for every dialect the export
-  // accepts, with annotations (the default a README reader gets) and
-  // without (`--no-annotate`).
+  // Every dialect the export accepts, with annotations (the default a
+  // README reader gets) and without (`--no-annotate`).
   it.each(
     SQL_DIALECTS.flatMap((dialect) => [true, false].map((annotate) => ({ dialect, annotate }))),
   )(
-    "the DDL export writes the rule as a comment, not a CHECK: $dialect, annotate $annotate",
+    "the DDL export writes the rule as the README says: $dialect, annotate $annotate",
     ({ dialect, annotate }) => {
       const { text } = new DdlExportFormat().export(model, { dialect, annotate });
-      const sql = text.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n");
-      expect(sql).not.toMatch(/\bcheck\s*\(/i);
-      const comment = text.indexOf(`-- Constraint (not expressible in SQL DDL): ${sentence}\n`);
       const table = text.indexOf("CREATE TABLE sales_order (");
+      const body = text.slice(table, text.indexOf(");", table));
+      if (!NO_CHECK.includes(dialect)) {
+        expect(body).toContain(CHECK);
+        expect(text).not.toContain(sentence);
+        return;
+      }
+      expect(text).not.toMatch(/\bcheck\s*\(/i);
+      const comment = text.indexOf(
+        `-- Constraint (CHECK is not supported by ${dialect}): ${sentence}\n`,
+      );
       expect(comment).toBeGreaterThanOrEqual(0);
       expect(table).toBeGreaterThan(comment);
       // Above this table, not trailing a previous one.
