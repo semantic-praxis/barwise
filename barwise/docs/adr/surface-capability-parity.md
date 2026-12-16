@@ -99,9 +99,8 @@ Consequences below).
   partial one: VS Code's Import and Export pickers offer only some
   registered formats (barwise-i22).
 - Rows record reach, not behaviour (barwise-1fr). Known divergences
-  under `none` rows: MCP `validate_model` skips the CLI's cross-domain
-  project rules (barwise-0wa.qh3), and only `barwise export` records
-  lineage (barwise-ace).
+  under `none` rows: only `barwise export` records lineage
+  (barwise-ace).
 - User docs carry only a name map, not a second matrix. A
   `gettingStartedDocs.test.ts` in cli, mcp and vscode checks each name
   they cite against that surface; it checks names, not reach.
