@@ -4,6 +4,8 @@
  * Wraps the existing renderOpenApi() function as an ExportFormat, adding:
  * - Validation with strict mode support
  * - Annotation support (x-barwise-annotations extension fields)
+ * - Validation errors, in non-strict mode, as an x-barwise-validation-errors
+ *   extension on `info`
  * - ExportResult structure with annotations array
  * - Option forwarding (title, version, basePath)
  */
@@ -23,7 +25,7 @@ import {
   withConstraintSpecs,
 } from "@barwise/core/mapping";
 import { toPascalCase } from "../naming.js";
-import { openApiToJson, renderOpenApi } from "./renderOpenApi.js";
+import { componentNames, openApiToJson, renderOpenApi } from "./renderOpenApi.js";
 
 /**
  * OpenAPI 3.0 export format.
@@ -76,21 +78,33 @@ export class OpenApiExportFormat implements ExportFormatAdapter {
 
     // Inject x-barwise-annotations extension fields into the spec.
     if (annotate && annotations.length > 0) {
-      injectAnnotationExtensions(spec, annotations);
+      injectAnnotationExtensions(spec, annotations, componentNames(schema));
     }
 
-    // Serialize to JSON.
-    const text = openApiToJson(spec);
-
-    // Include validation diagnostics as a comment if present and not strict.
-    const validationWarnings = errors.length > 0
-      ? `/* Validation warnings:\n${
-        errors.map((e) => ` * ERROR: ${e.message}`).join("\n")
-      }\n */\n\n`
-      : "";
+    // The validation errors a non-strict export goes ahead with, in the
+    // document. They used to be a /* comment */ above it, which made the
+    // .json file unreadable as JSON: barwise's own importer read it as no
+    // schemas and wrote an empty model with exit 0 (barwise-sxh). An
+    // extension field is JSON, and OpenAPI tools ignore it; each entry keeps
+    // the rule and the element, so a reader can filter without parsing the
+    // message.
+    const document = errors.length > 0
+      ? {
+        ...spec,
+        info: {
+          ...spec.info,
+          "x-barwise-validation-errors": errors.map((e) => ({
+            severity: e.severity,
+            ruleId: e.ruleId,
+            elementId: e.elementId,
+            message: e.message,
+          })),
+        },
+      }
+      : spec;
 
     return {
-      text: validationWarnings + text,
+      text: openApiToJson(document),
       // What each artifact was built from, for `lineage impact`. No format
       // set it, so every manifest recorded `sources: []` (barwise-ofb).
       lineage: generateDdlLineage(model, schema),
@@ -129,13 +143,15 @@ interface AnnotationExtension {
 function injectAnnotationExtensions(
   spec: { components: { schemas: Record<string, unknown>; }; },
   annotations: readonly ExportAnnotation[],
+  // A schema may be renamed to a valid components key (barwise-2oq).
+  names: ReadonlyMap<string, string>,
 ): void {
   // Index annotations by table and table::column.
   const tableAnnotations = new Map<string, AnnotationExtension[]>();
   const columnAnnotations = new Map<string, AnnotationExtension[]>();
 
   for (const a of annotations) {
-    const schemaName = toPascalCase(a.tableName);
+    const schemaName = names.get(a.tableName) ?? toPascalCase(a.tableName);
     const entry: AnnotationExtension = { severity: a.severity, message: a.message };
 
     if (a.columnName) {

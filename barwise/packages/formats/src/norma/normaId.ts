@@ -51,6 +51,20 @@ export function toNormaId(modelId: string): NormaId {
 export const NORMA_EXPORT_ID_TAG = "barwise.norma-export";
 
 /**
+ * The NORMA id of a sample-population element the model holds no id for:
+ * an entity or value instance, from its owner's NORMA id and its value, or
+ * a role-instance declaration, from its role, its object instance and its
+ * consumer. Derived from what the element is, never from the order rows
+ * come in, so adding a row moves no other element's id (barwise-1i6), and
+ * the inputs are the very key the population graph interns the element
+ * under, so one key gives one element. `derivedId` length-prefixes each
+ * input, so these never meet a `toNormaId` of one input.
+ */
+export function populationNormaId(inputs: readonly string[]): NormaId {
+  return `_${derivedId(NORMA_EXPORT_ID_TAG, inputs)}` as NormaId;
+}
+
+/**
  * Accept a token that is already in NORMA's id space -- one read from a
  * NORMA document rather than converted from a model id.
  *

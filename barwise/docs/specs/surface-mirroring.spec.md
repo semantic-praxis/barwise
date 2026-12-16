@@ -2,11 +2,12 @@
 
 Status: In progress -- workstream 4 in part: every shipped bundle finds the
 gym catalog (barwise-fbi); the npm script for its regenerator is
-barwise-q03. The other workstreams and the rest of workstream 4 are not
-started
+barwise-q03. Workstream 2 in part: `export_model` records each artifact
+it writes to an output path in the lineage manifest (barwise-ace). The
+other workstreams and the rest of workstreams 2 and 4 are not started
 
 Created: 2026-10-13
-Last-updated: 2026-11-11
+Last-updated: 2026-12-11
 Tracking: barwise-0wa. Sources: `docs/cli-surface-audit-2026-10-12.md`
 (option by option) and `docs/surface-parity-audit-2026-10-12.md`
 (runtime behaviour, a separate same-day audit whose issues are mapped
@@ -232,7 +233,7 @@ Out of scope:
   - barwise-i22 is about palette pickers (below).
   - barwise-vqc is about which id generator the bundles install.
   - barwise-ntw is documentation; each workstream updates `docs/CLI.md` and `docs/MCP.md` for what it changes, which narrows that issue without closing it.
-- New options on deprecated tools (`generate_schema`, `generate_diagram`). barwise-0wa.ymj decides their future, and their option gaps take baseline rows naming it.
+- New options on deprecated tools (`generate_schema`, `generate_diagram`). barwise-0wa.ymj decides their future, and their option gaps take baseline rows naming it. 2026-12-11: barwise-0wa.ymj withdrew `generate_diagram`'s deprecation, since no exporter writes SVG; `generate_schema` stays deprecated for its DDL.
 - The audit's section 5, capabilities MCP or VS Code has and the CLI lacks. The owner's direction is one-way.
 - VS Code palette parity. The VS Code column counts a language-model tool as reach (`docs/adr/surface-capability-parity.md`, decision 3), so the palette is a separate question, lineage for its Export... commands included (barwise-ace). The palette changes here are the per-delta review for the dbt and code imports and the transcript picker's default.
 - Who may write `prompt eval`'s history. Only a suite named with `--suite` has one, beside its manifest; the packaged suite is compiled in and has none (barwise-fke). No tool this spec adds reads or writes that history.
@@ -357,6 +358,9 @@ tool is the same call with MCP's reading and staged writer. The tool's
 `check: true` returns the notes and writes nothing, as `--check` does.
 It also answers barwise-pwn's question from the other side: a surface
 that migrates on save can call the same function and report its notes.
+The note wording moved into core ahead of the rest, as
+`describeMigrationNote`, when `merge_models` began reporting the notes
+of a base it reads in an older format (barwise-pwn, 2026-12-11).
 
 ### 6. `history` (provisional)
 

@@ -87,6 +87,11 @@ Out of scope: the runner image (open decision 1); uv's own version
 which are ranges, not copies of the pin; whether `uv.lock` is a single
 resolution (barwise-g32's other half).
 
+2026-12-11: the `uv.lock` half is now in `check:pins`, as a finding when
+the lock is missing or its `resolution-markers` fork it by Python
+version (a fork by platform alone is not counted), with a second
+`python-minor` probe that adds them (barwise-g32).
+
 ## Alternatives considered
 
 - **Divergence checks inside `check:pins`.** Rejected by

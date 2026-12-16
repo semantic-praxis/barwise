@@ -60,11 +60,21 @@ test("CLAIMS_NOTHING_BUILT matches the claim wherever it sits, and not a partial
       "Proposed (for review)",
       "Accepted; design only, no implementation in this PR",
       "Draft -- no workstream implemented",
+      "Not implemented. The decision is taken, and the work waits on it.",
+      "Not yet implemented",
     ]
   ) {
     assert.ok(CLAIMS_NOTHING_BUILT.test(s), s);
   }
-  for (const s of ["Workstreams 1-2 implemented; 3-6 not yet", "Implemented 2026-10-23"]) {
+  for (
+    const s of [
+      "Workstreams 1-2 implemented; 3-6 not yet",
+      "Implemented 2026-10-23",
+      // "not implemented" after what shipped is a partial claim (barwise-912).
+      "WS0 complete; WS1-WS8 not implemented",
+      "Implemented -- WS1; WS2 and WS3 not implemented",
+    ]
+  ) {
     assert.ok(!CLAIMS_NOTHING_BUILT.test(s), s);
   }
 });
