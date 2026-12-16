@@ -64,14 +64,14 @@ checks:
       A visit with no subject is an orphan row that never reaches a
       dataset, and the database has never allowed one.
   - kind: requires_verbalization
-    sentence: "The combination of Study, Site and SubjectNumber is unique across fact types."
+    sentence: "For each Study, Site and SubjectNumber, at most one Subject is in that Study and is screened at that Site and has that SubjectNumber."
     hint: "The three-part composite key: SUBJID is unique only within the site and study that issued it."
     diagnosis: >-
       If the model says SubjectNumber alone is unique it has believed one
       site's export rather than the whole database, and the first
       multi-site merge will double count.
   - kind: requires_verbalization
-    sentence: "The combination of Subject and VisitNumber is unique across fact types."
+    sentence: "For each Subject and VisitNumber, at most one Visit is of that Subject and has that VisitNumber."
     hint: "One visit per VISITNUM per subject is what LB and VS merge on."
     diagnosis: >-
       Two visits with the same number for one subject means the findings
