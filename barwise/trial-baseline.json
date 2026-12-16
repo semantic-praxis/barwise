@@ -616,25 +616,18 @@
       "note": "A blind spot, not a finding: barwise registers no Avro importer, so the lane cannot read its own Avro export back, and no other step checks it. Avro export correctness is unverified until barwise-s4x gives it a check that can fail.",
       "detail": "barwise registers no avro importer, so its own export cannot be read back"
     },
-    "C09/small/6/acceptance:biostatistician:legacy-norma": {
-      "severity": "S5",
-      "class": "acceptance-edit-distance-norma",
-      "issue": "barwise-nm4",
-      "note": "barwise-nm4: the NORMA importer drops every internal uniqueness constraint that no fact references, while keeping the mandatory ones, so the imported model allows what the source forbids. Exit 0, confidence high, no warning. A consequence row; closes with that importer issue.",
-      "detail": "2 of 10 persona checks fail: Your model still allows what it should forbid: Rules out: two facts of RandomizedSubject is assigned to Arm that agree on RandomizedSubject -- e.g. {RandomizedSubject=RandomizedSubject#1, Arm=Arm#1}; {RandomizedSubject=RandomizedSubject#1, Arm=Arm#2}; The model does not "
-    },
     "C09/small/6/acceptance:clinical-data-manager:legacy-norma": {
       "severity": "S5",
       "class": "acceptance-edit-distance-norma",
-      "issue": "barwise-nm4",
-      "note": "barwise-nm4: the NORMA importer drops every internal uniqueness constraint that no fact references, while keeping the mandatory ones, so the imported model allows what the source forbids. Exit 0, confidence high, no warning. A consequence row; closes with that importer issue.",
-      "detail": "4 of 10 persona checks fail: Your model still allows what it should forbid: Rules out: two facts of Subject has UniqueSubjectId that agree on Subject -- e.g. {Subject=Subject#1, UniqueSubjectId=UniqueSubjectId#1}; {Subject=Subject#1, UniqueSubjectId=UniqueSubjectId#2}; The model does not verbalize a"
+      "issue": "barwise-76l",
+      "note": "barwise-76l: the trial NORMA generator writes no external uniqueness, ring or deontic constraint, so the persona checks that need them cannot pass over legacy-norma, whatever the importer does. A harness defect, not barwise. (barwise-nm4 was the one importer check these rows held; it is fixed.)",
+      "detail": "3 of 10 persona checks fail: The model does not verbalize as \"The combination of Study, Site and SubjectNumber is unique across fact types.\". Check the fact type, its reading, and its constraints.; The model does not verbalize as \"The combination of Subject and VisitNumber is unique across fact type"
     },
     "C09/small/6/acceptance:pharmacovigilance-lead:legacy-norma": {
       "severity": "S5",
       "class": "acceptance-edit-distance-norma",
-      "issue": "barwise-nm4",
-      "note": "barwise-nm4: the NORMA importer drops every internal uniqueness constraint that no fact references, while keeping the mandatory ones, so the imported model allows what the source forbids. Exit 0, confidence high, no warning. A consequence row; closes with that importer issue.",
+      "issue": "barwise-76l",
+      "note": "barwise-76l: the trial NORMA generator writes no external uniqueness, ring or deontic constraint, so the persona checks that need them cannot pass over legacy-norma, whatever the importer does. A harness defect, not barwise. (barwise-nm4 was the one importer check these rows held; it is fixed.)",
       "detail": "3 of 10 persona checks fail: The model does not verbalize as \"It is obligatory that each SeriousAdverseEvent was reported at at least one SaeReportDateTime.\". Check the fact type, its reading, and its constraints.; Your model still allows what it should forbid: Rules out: a acyclic ring violation am"
     },
     "C09/small/6/parity:verbalize": {
