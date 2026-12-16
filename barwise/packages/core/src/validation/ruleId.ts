@@ -52,6 +52,7 @@ export const RULE_ID = {
   cardinalityMaxLessThanMin: "constraint/cardinality-max-less-than-min",
   cardinalityNonUnary: "constraint/cardinality-non-unary",
   disjunctiveMandatoryTooFewRoles: "constraint/disjunctive-mandatory-too-few-roles",
+  duplicateRoleInConstraint: "constraint/duplicate-role",
   equalityArityMismatch: "constraint/equality-arity-mismatch",
   exclusionTooFewRoles: "constraint/exclusion-too-few-roles",
   subtypeConstraintTooFewSubtypes: "constraint/subtype-constraint-too-few-subtypes",
@@ -82,6 +83,7 @@ export const RULE_ID = {
   subsetArityMismatch: "constraint/subset-arity-mismatch",
   valueComparisonInvalidRole: "constraint/value-comparison-invalid-role",
   valueConstraintInvalidRole: "constraint/value-constraint-invalid-role",
+  valueTypeAdmitsNothing: "constraint/value-type-admits-nothing",
   derivedWithPopulation: "derivation/derived-with-population",
   missingRule: "derivation/missing-rule",
   danglingFactType: "population/dangling-fact-type",
@@ -97,6 +99,7 @@ export const RULE_ID = {
   subsetViolation: "population/subset-violation",
   unaryRoleCardinalityViolation: "population/unary-role-cardinality-violation",
   uniquenessViolation: "population/uniqueness-violation",
+  unknownRoleKey: "population/unknown-role-key",
   valueComparisonViolation: "population/value-comparison-violation",
   valueConstraintViolation: "population/value-constraint-violation",
   valueTypeDomainViolation: "population/value-type-domain-violation",
@@ -371,6 +374,17 @@ const RULE_DESCRIPTORS = {
         `Exclusive-or constraint over ${span} must reference at least 2 roles.`,
     },
   },
+  [RULE_ID.duplicateRoleInConstraint]: {
+    severity: "error",
+    description:
+      "A constraint's list of roles names one role more than once, so its reading names that role's player twice and states something the constraint does not.",
+    messages: {
+      default: (kind: string, ftName: string, roleId: string): string =>
+        `${kind} constraint in fact type "${ftName}" names role id "${roleId}" more than once in one list of roles.`,
+      acrossFactTypes: (kind: string, span: string, roleId: string): string =>
+        `${kind} constraint over ${span} names role id "${roleId}" more than once in one list of roles.`,
+    },
+  },
   [RULE_ID.externalUniquenessAllLocal]: {
     severity: "warning",
     description:
@@ -586,6 +600,15 @@ const RULE_DESCRIPTORS = {
         `Value constraint in fact type "${ftName}" references role id "${constraintRoleId}" which does not belong to this fact type.`,
     },
   },
+  [RULE_ID.valueTypeAdmitsNothing]: {
+    severity: "error",
+    description:
+      "A value type's value constraint holds nothing its own data type admits, so no population can play it.",
+    messages: {
+      default: (otName: string, dataTypeName: string): string =>
+        `Value type "${otName}" declares data type ${dataTypeName}, and no value or range in its value constraint is one that type admits, so no value can play it.`,
+    },
+  },
   [RULE_ID.derivedWithPopulation]: {
     severity: "warning",
     description:
@@ -686,6 +709,17 @@ const RULE_DESCRIPTORS = {
     messages: {
       default: (instId: string, ftName: string, names: string): string =>
         `Population instance "${instId}" of fact type "${ftName}" has no value for role(s) played by: ${names}. Every instance must fill every role of its fact type.`,
+    },
+  },
+  [RULE_ID.unknownRoleKey]: {
+    severity: "error",
+    description:
+      "A population instance holds a value under a key that is no role of its fact type, so no constraint ever reads it.",
+    messages: {
+      default: (instId: string, ftName: string, keys: string): string =>
+        `Population instance "${instId}" of fact type "${ftName}" has a value under ${keys}, which is no role of that fact type. Every key of an instance must be one of its fact type's role ids.`,
+      several: (instId: string, ftName: string, keys: string): string =>
+        `Population instance "${instId}" of fact type "${ftName}" has values under ${keys}, which are no roles of that fact type. Every key of an instance must be one of its fact type's role ids.`,
     },
   },
   [RULE_ID.mandatoryViolation]: {

@@ -24,6 +24,14 @@ describe("barwise diagram", () => {
     expect(result.stdout).toContain("<svg");
   });
 
+  it("prints no deprecation notice, since no exporter replaces it", async () => {
+    // The notice used to send users to 'export --format svg', a format no
+    // connector registers (barwise-zir). Deprecating diagram again needs a
+    // replacement to name first.
+    const result = await runCli(["diagram", `${fixtures}/simple.orm.yaml`]);
+    expect(result.stderr).not.toMatch(/deprecated/i);
+  });
+
   it("marks needs-attention elements from model annotations by default", async () => {
     // simple.orm.yaml's Name value type has no data type, a TODO
     // annotation on the Customer table's column; the owning node

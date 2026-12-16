@@ -297,6 +297,55 @@ model:
   });
 });
 
+describe("migrate's derivedAt (barwise-7jq)", () => {
+  const unstated = `orm_version: "2.0"
+model:
+  name: Shop
+  object_types:
+    - { id: ot-c, name: Customer, kind: entity, reference_mode: nr }
+    - { id: ot-nr, name: CustomerNr, kind: value }
+    - { id: ot-e, name: Email, kind: value }
+  fact_types:
+    - id: ft-nr
+      name: Customer has CustomerNr
+      roles:
+        - { id: r-c, player: ot-c, role_name: has }
+        - { id: r-nr, player: ot-nr, role_name: is of }
+      readings: ["{0} has {1}"]
+      constraints:
+        - { id: u-nr, type: internal_uniqueness, roles: [r-nr] }
+    - id: ft-e
+      name: Customer has Email
+      roles:
+        - { id: r-ce, player: ot-c, role_name: has }
+        - { id: r-e, player: ot-e, role_name: is of }
+      readings: ["{0} has {1}"]
+      constraints:
+        - { id: u-e, type: internal_uniqueness, roles: [r-e] }
+        - { type: internal_uniqueness, roles: [r-ce] }
+        - { type: subset, subset_roles: [r-ce], superset_roles: [r-c] }
+`;
+
+  it("places each constraint the file gave no id, by the id its load derived", () => {
+    const result = yaml.migrate(unstated);
+    const at = new Map([...result.derivedAt].map(([id, path]) => [path.join("."), id]));
+    // The stated ones are found by their own id, so they are not here.
+    expect([...at.keys()]).toEqual([
+      "model.fact_types.1.constraints.1",
+      "model.fact_types.1.constraints.2",
+    ]);
+    // Each key is the id the model's replay remembers its constraint by.
+    const prior = new Set(result.model.priorIds!.values());
+    for (const id of result.derivedAt.keys()) expect(prior.has(id)).toBe(true);
+    expect(prior.has("u-e")).toBe(true);
+    expect(result.derivedAt.has("u-e")).toBe(false);
+  });
+
+  it("is empty for a 3.0 file", () => {
+    expect(yaml.migrate(text30(shop())).derivedAt.size).toBe(0);
+  });
+});
+
 describe("migrate on a file that names what it does not define", () => {
   it("judges no flag, and names every missing id, a population's fact type included", () => {
     const fragment = `orm_version: "2.0"

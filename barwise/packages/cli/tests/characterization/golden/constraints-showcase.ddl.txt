@@ -1,26 +1,3 @@
--- Constraint (not expressible in SQL DDL): Each Person either drives some Car or rides some Bus but not both.
--- Constraint (not expressible in SQL DDL): If Person in Person purchases Ticket then Person in Person rides Bus.
--- Table: person
--- Source: Person (Person)
--- TODO(barwise): No model description. Add a definition to the entity type.
--- barwise:v1 {"kind":"table","table":"person","entity":"Person","referenceMode":"person_id","supertypes":[]}
-CREATE TABLE person (
-  -- TODO(barwise): No column description. Add a definition to the value type.
-  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
-  person_id TEXT NOT NULL,
-  -- TODO(barwise): No column description. Add a definition to the value type.
-  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
-  -- barwise:v1 {"kind":"column","table":"person","column":"vin","factType":"Person drives Car","readings":["{0} drives {1}","{1} is driven by {0}"],"roles":[{"name":"drives","player":"Person"},{"name":"is driven by","player":"Car"}],"rowRole":0}
-  vin TEXT,
-  -- TODO(barwise): No column description. Add a definition to the value type.
-  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
-  -- barwise:v1 {"kind":"column","table":"person","column":"bus_number","factType":"Person rides Bus","readings":["{0} rides {1}","{1} is ridden by {0}"],"roles":[{"name":"rides","player":"Person"},{"name":"is ridden by","player":"Bus"}],"rowRole":0}
-  bus_number TEXT,
-  PRIMARY KEY (person_id),
-  FOREIGN KEY (vin) REFERENCES car (vin),
-  FOREIGN KEY (bus_number) REFERENCES bus (bus_number)
-);
-
 -- Table: car
 -- Source: Car (Car)
 -- TODO(barwise): No model description. Add a definition to the entity type.
@@ -43,6 +20,29 @@ CREATE TABLE bus (
   PRIMARY KEY (bus_number)
 );
 
+-- Constraint (not expressible in SQL DDL): If Person in Person purchases Ticket then Person in Person rides Bus.
+-- Table: person
+-- Source: Person (Person)
+-- TODO(barwise): No model description. Add a definition to the entity type.
+-- barwise:v1 {"kind":"table","table":"person","entity":"Person","referenceMode":"person_id","supertypes":[]}
+CREATE TABLE person (
+  -- TODO(barwise): No column description. Add a definition to the value type.
+  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
+  person_id TEXT NOT NULL,
+  -- TODO(barwise): No column description. Add a definition to the value type.
+  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
+  -- barwise:v1 {"kind":"column","table":"person","column":"vin","factType":"Person drives Car","readings":["{0} drives {1}","{1} is driven by {0}"],"roles":[{"name":"drives","player":"Person"},{"name":"is driven by","player":"Car"}],"rowRole":0}
+  vin TEXT,
+  -- TODO(barwise): No column description. Add a definition to the value type.
+  -- TODO(barwise): Data type was not declared; exported as TEXT. Add a data type to the value type.
+  -- barwise:v1 {"kind":"column","table":"person","column":"bus_number","factType":"Person rides Bus","readings":["{0} rides {1}","{1} is ridden by {0}"],"roles":[{"name":"rides","player":"Person"},{"name":"is ridden by","player":"Bus"}],"rowRole":0}
+  bus_number TEXT,
+  PRIMARY KEY (person_id),
+  FOREIGN KEY (vin) REFERENCES car (vin),
+  FOREIGN KEY (bus_number) REFERENCES bus (bus_number),
+  CHECK (CASE WHEN vin IS NULL THEN 0 ELSE 1 END + CASE WHEN bus_number IS NULL THEN 0 ELSE 1 END = 1)
+);
+
 -- Table: ticket
 -- Source: Ticket (Ticket)
 -- TODO(barwise): No model description. Add a definition to the entity type.
@@ -60,7 +60,7 @@ CREATE TABLE ticket (
 );
 
 -- Constraint (not expressible in SQL DDL): No Person is parent of that same Person.
--- Constraint (not expressible in SQL DDL): If Person1 is parent of Person2 then Person2 does not is parent of Person1.
+-- Constraint (not expressible in SQL DDL): If Person1 is parent of Person2 then it is impossible that Person2 is parent of Person1.
 -- Table: person_is_parent_of_person
 -- Source: Person is parent of Person (Person_is_parent_of_Person)
 -- NOTE(barwise): Composite primary key (person_id, is_child_of_person_id): unique as a combination.

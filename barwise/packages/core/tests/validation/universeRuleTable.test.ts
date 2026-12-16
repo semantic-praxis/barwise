@@ -23,6 +23,7 @@ import {
   ABSENT_DATA_RULES,
   UNIVERSE_RULES,
 } from "../../src/validation/rules/populationValidation.js";
+import { withoutComments } from "../helpers/sourceText.js";
 
 const RULES_DIR = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -34,14 +35,18 @@ const ALLOWED = new Set(["shared.ts", "mandatory.ts"]);
 
 describe("the universe-rule table", () => {
   it("is the only way a population rule gets the object universe", () => {
-    // A CALL, not a mention. The scan matched any occurrence of the
-    // name until a rule that deliberately does NOT use the universe
-    // said so in its header and was reported as an offender for the
-    // sentence explaining why (barwise-945). A guard that makes the
-    // correct comment unwritable is training the wrong habit.
+    // Any reference in code, not a mention in a comment. The scan matched
+    // any occurrence of the name until a rule that deliberately does NOT
+    // use the universe said so in its header and was reported as an
+    // offender for the sentence explaining why (barwise-945); matching only
+    // a call then let `export const universeOf = buildObjectUniverse`
+    // through (barwise-1000). Comments are stripped, and every reference
+    // left counts, an import included.
     const offenders = readdirSync(RULES_DIR)
       .filter((f) => f.endsWith(".ts") && !ALLOWED.has(f))
-      .filter((f) => /\bbuildObjectUniverse\s*\(/.test(readFileSync(join(RULES_DIR, f), "utf8")));
+      .filter((f) =>
+        /\bbuildObjectUniverse\b/.test(withoutComments(readFileSync(join(RULES_DIR, f), "utf8")))
+      );
 
     assert.deepEqual(
       offenders,

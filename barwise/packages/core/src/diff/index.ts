@@ -5,6 +5,7 @@ export {
   describeChange,
   type RoleSummary,
 } from "./changeDescription.js";
+export { sameConstraint } from "./constraintKey.js";
 export {
   type BreakingLevel,
   type ConstraintDelta,
