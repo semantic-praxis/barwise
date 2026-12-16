@@ -7,10 +7,9 @@
  * so `import.meta` never reaches the CJS bundle.
  */
 
-import { commandNameIn, createProgram } from "./cli.js";
+import { main } from "./cli.js";
 
-// A CJS bundle has no top-level await, hence the promise chain.
-void createProgram(
-  process.env.BARWISE_CLI_VERSION ?? "0.0.0-dev",
-  commandNameIn(process.argv.slice(2)),
-).then((program) => program.parse());
+// A CJS bundle has no top-level await, hence `void`. A rejection that is
+// not commander's is rethrown by main and ends the process unhandled, as
+// before (docs/specs/cli-usage-exit-code.spec.md).
+void main(process.env.BARWISE_CLI_VERSION ?? "0.0.0-dev");

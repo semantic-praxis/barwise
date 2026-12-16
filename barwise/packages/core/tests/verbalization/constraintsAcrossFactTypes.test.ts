@@ -58,7 +58,8 @@ function rooms(keyed: "key" | "none", extra: ExternalConstraint[] = []): OrmMode
   return model;
 }
 
-const KEY_TEXT = "The combination of Building and RoomNumber is unique across fact types.";
+const KEY_TEXT =
+  "For each Building and RoomNumber, at most one Room is in that Building and has that RoomNumber.";
 
 describe("verbalizeModel", () => {
   it("says a constraint across fact types once, after a section heading", () => {

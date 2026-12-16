@@ -114,7 +114,7 @@ describe("describe over constraints across fact types", () => {
     const d = describeDomain(rooms("ft-in"), { focus: "uniqueness" });
     expect(d.factTypes.map((ft) => ft.id)).toEqual(["ft-in", "ft-nr"]);
     expect(d.summary).toContain(
-      "[Room is in Building, Room has RoomNumber] The combination of Building and RoomNumber",
+      "[Room is in Building, Room has RoomNumber] For each Building and RoomNumber, at most one Room",
     );
   });
 

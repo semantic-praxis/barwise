@@ -31,8 +31,18 @@ const { version } = JSON.parse(
  * hook that first test takes about 1.2s alone. Only the import is warmed:
  * work an action does on each call, such as loading the eval suite, stays
  * in the test. Every test file that runs `prompt` calls this once, at top
- * level (tests/promptWarmup.test.ts checks). Why the import costs
- * what it does is barwise-xlw.
+ * level (tests/promptWarmup.test.ts checks).
+ *
+ * What the import costs, measured on 2026-12-11 (barwise-xlw): vitest runs
+ * the workspace packages' `dist` through its own module runner, since the
+ * packages are links outside node_modules, so a file's first import of
+ * core, llm and promptlab took about 0.6s here against about 0.15s for Node
+ * alone (about 1.0s at #689's commit). Coverage made no difference, since
+ * it instruments only this package's src. Two other suites running beside
+ * it tripled the cost, and the pre-push gate runs every package's suite at
+ * once on four cores: that oversubscription, not the work, was the 8x.
+ * Marking those dists external halved the import but left the whole suite
+ * no faster, so the warm-up stays the fix.
  */
 export function warmPromptCommand(): void {
   beforeAll(async () => {
@@ -80,19 +90,19 @@ export async function runCli(args: string[]): Promise<RunResult> {
   }) as typeof process.stderr.write;
 
   try {
+    // createProgram installs the exit override on every command, so commander
+    // throws here instead of exiting, with the code the binary exits with
+    // (docs/specs/cli-usage-exit-code.spec.md). This used to add its own
+    // override to the root only, which reached no subcommand: a subcommand's
+    // rejected command line called process.exit, and read below as 1.
     const program = await createProgram(version, commandNameIn(args));
-    // Prevent Commander from calling process.exit on errors.
-    program.exitOverride();
     await program.parseAsync(["node", "barwise", ...args]);
   } catch (err) {
-    // Commander throws on exitOverride -- capture the code.
-    const exitErr = err as { exitCode?: number; code?: string; };
-    if (
-      exitErr.code === "commander.helpDisplayed"
-      || exitErr.code === "commander.version"
-    ) {
-      // Help and version are not errors.
-    } else if (exitErr.exitCode !== undefined) {
+    // A thrown CommanderError carries its exit code, 0 for help and
+    // version; anything else is 1. Help and version used to be read as 0
+    // by their codes, which would hide an override that sent them to 2.
+    const exitErr = err as { exitCode?: number; };
+    if (exitErr.exitCode !== undefined) {
       process.exitCode = exitErr.exitCode;
     } else {
       process.exitCode = 1;

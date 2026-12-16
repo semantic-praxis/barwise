@@ -17,6 +17,7 @@ import {
   mapEqualityConstraint,
   mapExclusionConstraint,
   mapJoinRing,
+  mapNormaConstraint,
   mapSubsetConstraint,
   mapValueComparisonConstraint,
   withModality,
@@ -31,6 +32,10 @@ export function runConstraintPasses(ctx: NormaMappingContext): void {
   // simple mandatory constraints from the top-level that weren't applied
   // as part of a fact type's internalConstraintRefs.
   addSimpleMandatoryConstraints(ctx);
+
+  // Internal uniqueness and frequency constraints declared at model level
+  // that no fact's InternalConstraints lists.
+  addUnreferencedInternalConstraints(ctx);
 
   // External uniqueness constraints span multiple fact types and are never
   // listed in any fact type's InternalConstraints section. Process them
@@ -65,26 +70,39 @@ export function runConstraintPasses(ctx: NormaMappingContext): void {
  * from within a fact type's InternalConstraints section.
  */
 function addSimpleMandatoryConstraints(ctx: NormaMappingContext): void {
-  const { doc, model, processedRefs } = ctx;
+  const { doc, processedRefs } = ctx;
   // Process unprocessed simple mandatory constraints.
   // Skip implied constraints -- they are NORMA auto-generated.
   for (const nc of doc.constraints) {
     if (nc.type !== "mandatory" || !nc.isSimple || nc.isImplied) continue;
     if (processedRefs.has(nc.id)) continue;
+    for (const roleRef of nc.roleRefs) addAsListed(ctx, nc, [roleRef]);
+  }
+}
 
-    // Find which fact type contains this role.
-    for (const roleRef of nc.roleRefs) {
-      for (const nft of doc.factTypes) {
-        const role = nft.roles.find((r) => r.id === roleRef);
-        if (!role) continue;
-
-        // Find the corresponding Barwise fact type.
-        const ft = model.factTypes.find((f) => f.roles.some((r) => r.id === roleRef));
-        if (!ft) continue;
-
-        addUnlessHeld(ctx, ft, nc, { type: "mandatory", roleId: roleRef });
-      }
-    }
+/**
+ * Attach the internal uniqueness and frequency constraints a file declares
+ * at model level without listing them in any fact's InternalConstraints.
+ *
+ * The constraint element names its own roles, so the fact type is the one
+ * holding all of them, exactly as the mandatory pass above finds it. Only
+ * the per-fact reference used to attach these, so a file without it lost
+ * every one, with exit 0 and no warning, while the mandatory on the same
+ * role survived (barwise-nm4). A constraint whose roles no single fact type
+ * holds is still dropped, and still without a warning: the importer has no
+ * path from here to ImportResult.warnings.
+ */
+function addUnreferencedInternalConstraints(ctx: NormaMappingContext): void {
+  const { doc, model, processedRefs } = ctx;
+  for (const nc of doc.constraints) {
+    const internal = (nc.type === "uniqueness" && nc.isInternal) || nc.type === "frequency";
+    if (!internal || processedRefs.has(nc.id) || nc.roleRefs.length === 0) continue;
+    const holds = (roles: readonly { id: string; }[]) =>
+      nc.roleRefs.every((ref) => roles.some((r) => r.id === ref));
+    const nft = doc.factTypes.find((f) => holds(f.roles));
+    const ft = model.factTypes.find((f) => holds(f.roles));
+    if (!nft || !ft) continue;
+    for (const mapped of mapNormaConstraint(nc, nft, false)) addUnlessHeld(ctx, ft, nc, mapped);
   }
 }
 
@@ -98,16 +116,11 @@ function addSimpleMandatoryConstraints(ctx: NormaMappingContext): void {
  * to the first fact type that contains one of the referenced roles.
  */
 function addExternalUniquenessConstraints(ctx: NormaMappingContext): void {
-  const { doc, model, processedRefs } = ctx;
+  const { doc, processedRefs } = ctx;
   for (const nc of doc.constraints) {
     if (nc.type !== "uniqueness" || nc.isInternal) continue;
     if (processedRefs.has(nc.id)) continue;
-
-    // Find the first fact type that contains any of the referenced roles.
-    const ft = model.factTypes.find((f) => nc.roleRefs.some((roleRef) => f.hasRole(roleRef)));
-    if (!ft) continue;
-
-    addUnlessHeld(ctx, ft, nc, { type: "external_uniqueness", roleIds: [...nc.roleRefs] });
+    addAsListed(ctx, nc, nc.roleRefs);
   }
 }
 
@@ -121,23 +134,11 @@ function addExternalUniquenessConstraints(ctx: NormaMappingContext): void {
  * InternalConstraints section depending on the NORMA version and editor.
  */
 function addRoleLevelValueConstraints(ctx: NormaMappingContext): void {
-  const { doc, model, processedRefs } = ctx;
+  const { doc, processedRefs } = ctx;
   for (const nc of doc.constraints) {
     if (nc.type !== "value_constraint") continue;
     if (processedRefs.has(nc.id)) continue;
-    if (nc.values.length === 0 && (nc.ranges?.length ?? 0) === 0) continue;
-
-    for (const roleRef of nc.roleRefs) {
-      const ft = model.factTypes.find((f) => f.hasRole(roleRef));
-      if (!ft) continue;
-
-      addUnlessHeld(ctx, ft, nc, {
-        type: "value_constraint",
-        roleId: roleRef,
-        values: [...nc.values],
-        ...(nc.ranges && nc.ranges.length > 0 ? { ranges: [...nc.ranges] } : {}),
-      });
-    }
+    for (const roleRef of nc.roleRefs) addAsListed(ctx, nc, [roleRef]);
   }
 }
 
@@ -260,6 +261,33 @@ function addMultiFactTypeConstraints(ctx: NormaMappingContext): void {
 }
 
 /**
+ * Map `nc` exactly as phase 1 would had the first NORMA fact type holding
+ * one of `roleRefs` listed it, and add it there unless held. The shape
+ * comes from `mapNormaConstraint`, the one builder per kind, so a
+ * constraint maps to the same barwise constraint whether or not a fact type
+ * lists it (barwise-vq7). The fact types are tried in file order and the
+ * first the builder accepts owns it: a ring needs two of its roles there.
+ */
+function addAsListed(
+  ctx: NormaMappingContext,
+  nc: NormaConstraint,
+  roleRefs: readonly string[],
+): void {
+  for (const nft of ctx.doc.factTypes) {
+    if (!nft.roles.some((r) => roleRefs.includes(r.id))) continue;
+    const mapped = mapNormaConstraint(nc, nft, false);
+    if (mapped.length === 0) continue;
+    // One per part for a ring of combined type (barwise-vc3).
+    for (const c of mapped) {
+      const firstRole = roleIdsOf(c)[0];
+      const ft = ctx.model.factTypes.find((f) => firstRole !== undefined && f.hasRole(firstRole));
+      if (ft) addUnlessHeld(ctx, ft, nc, c);
+    }
+    return;
+  }
+}
+
+/**
  * Add `mapped`, with `nc`'s modality and its claimed id, unless the model
  * already holds a constraint saying exactly the same thing (`holdsSame`):
  * `ft` for a constraint of one fact type, and anywhere for one across fact
@@ -273,16 +301,17 @@ function addUnlessHeld(
   mapped: Constraint,
 ): void {
   const candidate = withModality(nc, mapped);
+  // A duplicate an entity names as its identifier, or that NORMA marks
+  // IsPreferred, stays, as phase 1 spares one: dropping it would drop the
+  // identifier with it. That holds for an internal uniqueness too, which
+  // reaches here when no fact lists it (barwise-nm4).
+  const identifies = ctx.namedIdentifiers.has(nc.id)
+    || (nc.type === "uniqueness" && nc.isPreferred);
   if (isExternalConstraint(candidate)) {
-    // A duplicate an entity names as its identifier, or that NORMA marks
-    // IsPreferred, stays, as the internal pass spares one: dropping it
-    // would drop the identifier with it.
-    const identifies = ctx.namedIdentifiers.has(nc.id)
-      || (nc.type === "uniqueness" && nc.isPreferred);
     if (!identifies && holdsSame(ctx.model.constraints, candidate)) return;
     ctx.model.addConstraint({ ...candidate, id: ctx.constraintIds.claim(nc) });
   } else {
-    if (holdsSame(ft.internalConstraints, candidate)) return;
+    if (!identifies && holdsSame(ft.internalConstraints, candidate)) return;
     ft.addConstraint({ ...candidate, id: ctx.constraintIds.claim(nc) });
   }
 }
@@ -302,25 +331,18 @@ function addRingConstraints(ctx: NormaMappingContext): void {
     // other than its hop's still lands on its hop's. The fact type passed
     // is the first hop's, which `addUnlessHeld` uses only for a plain ring.
     if (nc.joinPath || nc.unreadableJoin) {
-      const mapped = nc.joinPath && mapJoinRing(nc, joinDecoder);
-      if (!mapped) continue;
-      const firstRole = roleIdsOf(mapped)[0];
-      const ft = model.factTypes.find((f) => firstRole !== undefined && f.hasRole(firstRole));
-      if (ft) addUnlessHeld(ctx, ft, nc, mapped);
+      // One barwise ring per part of a combined NORMA type (barwise-vc3).
+      for (const ringType of nc.ringTypes) {
+        const mapped = nc.joinPath && mapJoinRing(nc, ringType, joinDecoder);
+        if (!mapped) continue;
+        const firstRole = roleIdsOf(mapped)[0];
+        const ft = model.factTypes.find((f) => firstRole !== undefined && f.hasRole(firstRole));
+        if (ft) addUnlessHeld(ctx, ft, nc, mapped);
+      }
       continue;
     }
 
     if (processedRefs.has(nc.id)) continue;
-    if (nc.roleRefs.length < 2) continue;
-
-    const ft = model.factTypes.find((f) => nc.roleRefs.every((roleRef) => f.hasRole(roleRef)));
-    if (!ft) continue;
-
-    addUnlessHeld(ctx, ft, nc, {
-      type: "ring",
-      roleId1: nc.roleRefs[0]!,
-      roleId2: nc.roleRefs[1]!,
-      ringType: nc.ringType,
-    });
+    addAsListed(ctx, nc, nc.roleRefs);
   }
 }

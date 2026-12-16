@@ -4,6 +4,7 @@
  * constraint type, and CHECK predicate rendering. All pure -- no python,
  * no filesystem.
  */
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import {
   routeConstraints,
@@ -816,5 +817,269 @@ describe("constraints over subtypes", () => {
       undefined,
       "every instance of the supertype is an instance of at most one of: sf-gone-1, sf-gone-2",
     ]]);
+  });
+});
+
+describe("a choice between roles stored in one table (ddl-role-choice-check.spec.md)", () => {
+  type ChoiceKind = "exclusive_or" | "disjunctive_mandatory" | "exclusion";
+  const shipped = "Order is shipped to Address";
+  const collected = "Order is collected from Store";
+  const couriered = "Order is carried by Courier";
+
+  /** An order with up to three optional handovers, each a column of `order`. */
+  function handover(): ModelBuilder {
+    return new ModelBuilder("Test")
+      .withEntityType("Order", { referenceMode: "order_nr" })
+      .withEntityType("Address", { referenceMode: "address_id" })
+      .withEntityType("Store", { referenceMode: "store_id" })
+      .withEntityType("Courier", { referenceMode: "courier_id" })
+      .withBinaryFactType(shipped, {
+        role1: { player: "Order", name: "is shipped to" },
+        role2: { player: "Address", name: "receives" },
+        uniqueness: "role1",
+      })
+      .withBinaryFactType(collected, {
+        role1: { player: "Order", name: "is collected from" },
+        role2: { player: "Store", name: "hands over" },
+        uniqueness: "role1",
+      })
+      .withBinaryFactType(couriered, {
+        role1: { player: "Order", name: "is carried by" },
+        role2: { player: "Courier", name: "carries" },
+        uniqueness: "role1",
+      });
+  }
+
+  function routeChoice(
+    model: OrmModel,
+    type: ChoiceKind,
+    roleIds: string[],
+    dialect = "postgres",
+  ) {
+    model.addConstraint({ id: "choice", type, roleIds });
+    const schema = new RelationalMapper().map(model);
+    return {
+      schema,
+      routing: routeConstraints(model, schema, resolveDialectProfile(dialect), dialect),
+    };
+  }
+
+  /**
+   * Which rows a CHECK lets in: a table of `columns` with the clause, and
+   * one insert per null/non-null combination. The database decides, so a
+   * predicate that only reads right is not enough.
+   */
+  function accepted(columns: readonly string[], clause: string): boolean[] {
+    const db = new DatabaseSync(":memory:");
+    db.exec(`CREATE TABLE t (${columns.join(", ")}, ${clause})`);
+    const results: boolean[] = [];
+    for (let mask = 0; mask < 1 << columns.length; mask++) {
+      const values = columns.map((_, i) => (mask & (1 << i) ? "1" : "NULL"));
+      try {
+        db.exec(`INSERT INTO t VALUES (${values.join(", ")})`);
+        results.push(true);
+      } catch {
+        results.push(false);
+      }
+    }
+    db.close();
+    return results;
+  }
+
+  /** What the rule allows, for each combination in the same order. */
+  function allowed(count: number, type: ChoiceKind): boolean[] {
+    return Array.from({ length: 1 << count }, (_, mask) => {
+      const played = mask.toString(2).split("").filter((b) => b === "1").length;
+      return type === "exclusive_or"
+        ? played === 1
+        : type === "exclusion"
+        ? played <= 1
+        : played >= 1;
+    });
+  }
+
+  for (const type of ["exclusive_or", "disjunctive_mandatory", "exclusion"] as const) {
+    for (const facts of [[shipped, collected], [shipped, collected, couriered]]) {
+      it(`routes a ${type} over ${facts.length} roles as a CHECK the database enforces`, () => {
+        const { schema, routing } = routeChoice(
+          handover().build(),
+          type,
+          facts.map((f) => roleId(f, 1)),
+        );
+        expect(routing.spilled).toEqual([]);
+        const checks = routing.clauses.filter((c) => c.sql.startsWith("CHECK"));
+        expect(checks).toHaveLength(1);
+        expect(checks[0]!.tableName).toBe("order");
+        const columns = facts.map((f) =>
+          schema.tables.find((t) => t.name === "order")!.columns.find((c) =>
+            c.sourceRoleId === roleId(f, 1)
+          )!.name
+        );
+        expect(accepted(columns, checks[0]!.sql)).toEqual(allowed(columns.length, type));
+      });
+    }
+  }
+
+  it("writes the exclusive-or in the count form", () => {
+    const { routing } = routeChoice(handover().build(), "exclusive_or", [
+      roleId(shipped, 1),
+      roleId(collected, 1),
+    ]);
+    expect(routing.clauses.find((c) => c.sql.startsWith("CHECK"))!.sql).toBe(
+      "CHECK (CASE WHEN address_id IS NULL THEN 0 ELSE 1 END"
+        + " + CASE WHEN store_id IS NULL THEN 0 ELSE 1 END = 1)",
+    );
+  });
+
+  it("spills at the common player's table on a dialect without CHECK", () => {
+    // The first spanned fact type names Address first, so the spill that
+    // `nearestTable` places would sit at `address`; the rule is about an
+    // order's columns, and the comment goes where the CHECK would have.
+    const model = new ModelBuilder("Test")
+      .withEntityType("Order", { referenceMode: "order_nr" })
+      .withEntityType("Address", { referenceMode: "address_id" })
+      .withEntityType("Store", { referenceMode: "store_id" })
+      .withBinaryFactType("Address receives Order", {
+        role1: { player: "Address", name: "receives" },
+        role2: { player: "Order", name: "is shipped to" },
+        uniqueness: "role2",
+      })
+      .withBinaryFactType(collected, {
+        role1: { player: "Order", name: "is collected from" },
+        role2: { player: "Store", name: "hands over" },
+        uniqueness: "role1",
+      })
+      .build();
+    const { routing } = routeChoice(
+      model,
+      "exclusive_or",
+      [roleId("Address receives Order", 2), roleId(collected, 1)],
+      "snowflake",
+    );
+    expect(routing.clauses.filter((c) => c.sql.startsWith("CHECK"))).toEqual([]);
+    expect(routing.spilled.map((s) => [s.tableName, s.reason])).toEqual([
+      ["order", "CHECK is not supported by snowflake"],
+    ]);
+  });
+
+  describe("keeps the spill it always had", () => {
+    const asToday = (model: OrmModel, roleIds: string[], table: string) => {
+      const { routing } = routeChoice(model, "exclusive_or", roleIds);
+      expect(routing.clauses.filter((c) => c.sql.startsWith("CHECK"))).toEqual([]);
+      expect(routing.spilled.map((s) => [s.tableName, s.reason])).toEqual([
+        [table, "not expressible in SQL DDL"],
+      ]);
+    };
+
+    it("for a role stored in another table", () => {
+      const model = handover()
+        .withBinaryFactType("Order is gifted to Address", {
+          role1: { player: "Order", name: "is gifted to" },
+          role2: { player: "Address", name: "is given" },
+          uniqueness: "spanning",
+        })
+        .build();
+      // `nearestTable` names the first spanned fact type in model order,
+      // which is the collection, so the comment sits at `order`.
+      asToday(model, [roleId("Order is gifted to Address", 1), roleId(collected, 1)], "order");
+    });
+
+    it("for a role whose column is a composite key", () => {
+      const model = handover()
+        .withEntityType("Party", { referenceMode: "party_id" })
+        .withEntityType("Deal", { referenceMode: "deal_id" })
+        .withEntityType("Signing", { referenceMode: "signing_id" })
+        .withBinaryFactType("Party signs Deal", {
+          role1: { player: "Party", name: "signs" },
+          role2: { player: "Deal", name: "is signed by" },
+          uniqueness: "spanning",
+        })
+        .withObjectifiedFactType("Party signs Deal", "Signing")
+        .withBinaryFactType("Order is covered by Signing", {
+          role1: { player: "Order", name: "is covered by" },
+          role2: { player: "Signing", name: "covers" },
+          uniqueness: "role1",
+        })
+        .build();
+      const schema = new RelationalMapper().map(model);
+      expect(
+        schema.tables.find((t) => t.name === "order")!.columns.filter((c) =>
+          c.sourceRoleId === roleId("Order is covered by Signing", 1)
+        ),
+      ).toHaveLength(2);
+      asToday(model, [roleId("Order is covered by Signing", 1), roleId(collected, 1)], "order");
+    });
+
+    it("for a unary role, whose flag is never null", () => {
+      const model = handover().build();
+      const order = model.getObjectTypeByName("Order")!;
+      model.addFactType({
+        name: "Order is a gift",
+        roles: [{ id: "gift", name: "is a gift", playerId: order.id }],
+        readings: ["{0} is a gift"],
+      });
+      asToday(model, ["gift", roleId(collected, 1)], "order");
+    });
+
+    it("for a single role", () => {
+      asToday(handover().build(), [roleId(shipped, 1)], "order");
+    });
+
+    it("for a role whose column sits in another player's table", () => {
+      // Both columns are in `signing`, one each, but `party_id` there
+      // is the key of the objectified fact, not a fact the party stores.
+      const model = handover()
+        .withEntityType("Party", { referenceMode: "party_id" })
+        .withEntityType("Deal", { referenceMode: "deal_id" })
+        .withEntityType("Signing", { referenceMode: "signing_id" })
+        .withEntityType("Witness", { referenceMode: "witness_id" })
+        .withBinaryFactType("Party signs Deal", {
+          role1: { player: "Party", name: "signs" },
+          role2: { player: "Deal", name: "is signed by" },
+          uniqueness: "spanning",
+        })
+        .withObjectifiedFactType("Party signs Deal", "Signing")
+        .withBinaryFactType("Signing is witnessed by Witness", {
+          role1: { player: "Signing", name: "is witnessed by" },
+          role2: { player: "Witness", name: "witnesses" },
+          uniqueness: "role1",
+        })
+        .build();
+      const schema = new RelationalMapper().map(model);
+      const signing = schema.tables.find((t) => t.name === "signing")!;
+      for (
+        const r of [roleId("Party signs Deal", 1), roleId("Signing is witnessed by Witness", 1)]
+      ) {
+        expect(signing.columns.filter((c) => c.sourceRoleId === r)).toHaveLength(1);
+      }
+      asToday(
+        model,
+        [roleId("Party signs Deal", 1), roleId("Signing is witnessed by Witness", 1)],
+        "party",
+      );
+    });
+
+    it("for a role named twice", () => {
+      asToday(handover().build(), [roleId(shipped, 1), roleId(shipped, 1)], "order");
+    });
+
+    it("for roles stored in two different tables", () => {
+      // Each role is a column of its own player's table, so only the
+      // one-table test refuses it.
+      const model = handover()
+        .withEntityType("City", { referenceMode: "city_id" })
+        .withBinaryFactType("Store is in City", {
+          role1: { player: "Store", name: "is in" },
+          role2: { player: "City", name: "has" },
+          uniqueness: "role1",
+        })
+        .build();
+      asToday(model, [roleId(shipped, 1), roleId("Store is in City", 1)], "order");
+    });
+
+    it("for a role played by the row itself", () => {
+      // The Store side of the collection is the store, not a column.
+      asToday(handover().build(), [roleId(shipped, 1), roleId(collected, 2)], "order");
+    });
   });
 });

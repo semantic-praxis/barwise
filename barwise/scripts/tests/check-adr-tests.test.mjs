@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -339,6 +339,41 @@ test("vitest.shared.ts keeps vitest's computed reporters and adds json", () => {
   assert.ok(reporters.includes("github-actions"), JSON.stringify(reporters));
   assert.equal(reporters.at(-1), "json");
   assert.deepEqual(outputFile, { json: "test-results/vitest.json" });
+});
+
+test("vitest.shared.ts points the run's TMPDIR at one directory, removed when the run exits", () => {
+  // Tests make temporary directories and leave them; a session's disk
+  // allowance filled with about 10,800 (barwise-64k). Loading the config is
+  // what moves TMPDIR, so a child loads it twice, as vitest can, makes a
+  // directory, and exits.
+  const parent = mkdtempSync(join(tmpdir(), "barwise-vitest-tmp-"));
+  try {
+    const r = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const { mkdtempSync } = await import("node:fs");
+         const { tmpdir } = await import("node:os");
+         const { join } = await import("node:path");
+         const { barwiseVitestConfig } = await import(${
+          JSON.stringify(join(BARWISE, "vitest.shared.ts"))
+        });
+         const shape = { coverage: { kind: "default" }, thresholds: {} };
+         barwiseVitestConfig("core", shape);
+         barwiseVitestConfig("core", shape);
+         mkdtempSync(join(tmpdir(), "left-"));
+         console.log(process.env.TMPDIR);`,
+      ],
+      { encoding: "utf8", env: { ...process.env, TMPDIR: parent } },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout.trim(), /\/barwise-vitest-[^/]+$/);
+    assert.ok(r.stdout.trim().startsWith(parent), r.stdout);
+    assert.deepEqual(readdirSync(parent), [], "one directory, removed with what was left in it");
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
 });
 
 test("turbo hashes the vitest configs for test and test:coverage, and keeps the report", () => {
