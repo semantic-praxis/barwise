@@ -5,7 +5,7 @@
  * uv or curl would answer for the stand-in. No test touches the network.
  */
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -20,7 +20,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { installerVersion } from "../check-pins.mjs";
-import { toolPath } from "./tool-path.mjs";
+import { spawnBounded, toolPath } from "./tool-path.mjs";
 
 const SCRIPTS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const INSTALLER = join(SCRIPTS, "install-uv.sh");
@@ -77,7 +77,7 @@ function standIns(t, { served = null, sha256sum = null } = {}) {
 }
 
 function install(t, bin, target, tools) {
-  return spawnSync("/bin/bash", [INSTALLER, target], {
+  return spawnBounded("/bin/bash", [INSTALLER, target], {
     encoding: "utf8",
     env: cleanEnv({ PATH: `${bin}:${toolPath(t, tools)}` }),
   });

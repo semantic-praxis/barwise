@@ -362,6 +362,34 @@ const cases: { name: string; ddl: string; dbt: string; }[] = [
     }`,
   },
   {
+    // A foreign key unique by itself beside the composite key: a one-to-one
+    // from the objectifier, read the same on both sides (barwise-u0e). It
+    // is nullable for the reason line_id is above: unique and not_null
+    // together would make it the dbt model's key.
+    name: "a foreign key column unique by itself beside the key",
+    ddl: `CREATE TABLE orders (order_id INT PRIMARY KEY);
+      CREATE TABLE product_variant (variant_id INT PRIMARY KEY);
+      CREATE TABLE gift_card (card_id INT PRIMARY KEY);
+      CREATE TABLE order_line (
+        order_id INT NOT NULL REFERENCES orders (order_id),
+        variant_id INT NOT NULL REFERENCES product_variant (variant_id),
+        card_id INT UNIQUE REFERENCES gift_card (card_id),
+        PRIMARY KEY (order_id, variant_id));`,
+    dbt: `models:\n${dbtModel("orders", "order_id", "")}${
+      dbtModel("product_variant", "variant_id", "")
+    }${dbtModel("gift_card", "card_id", "")}${
+      keyed(
+        "order_line",
+        ["order_id", "variant_id"],
+        ref("order_id", "orders", "order_id") + ref("variant_id", "product_variant", "variant_id")
+          + ref("card_id", "gift_card", "card_id", false).replace(
+            "        data_tests:\n",
+            () => "        data_tests:\n          - unique\n",
+          ),
+      )
+    }`,
+  },
+  {
     name: "a key of one reference and one value",
     ddl: `CREATE TABLE meter (meter_id INT PRIMARY KEY);
       CREATE TABLE meter_reading_time (
