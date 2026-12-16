@@ -129,6 +129,21 @@ describe("reading a format 4.0 document", () => {
     );
   });
 
+  it("refuses a fact instance id two populations state (barwise-wcg.ezo)", () => {
+    const instance = {
+      id: "Person_smokes.population.1",
+      role_values: { "Person_smokes.smokes": "1" },
+    };
+    const populations = [
+      { id: "Person_smokes.population", fact_type: "Person_smokes", instances: [instance] },
+      { id: "Person_smokes.population_2", fact_type: "Person_smokes", instances: [instance] },
+    ];
+    expect(() => readDocument40(doc({ populations }))).toThrow(DeserializationError);
+    expect(() => readDocument40(doc({ populations }))).toThrow(
+      /"Person_smokes\.population\.1" is held by a fact instance of population "Person_smokes\.population"/,
+    );
+  });
+
   // Each kind the reader collects stated ids from, as the second holder of
   // an id another kind states, so dropping any kind from the collection
   // fails here. Role and population ids hold a dot, so they meet each other.
