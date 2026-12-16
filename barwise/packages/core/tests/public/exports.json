@@ -31,6 +31,7 @@
     "Role",
     "SchemaValidator",
     "SemanticConflict",
+    "SerializationError",
     "SubtypeFact",
     "ValidationEngine",
     "absorbedReferenceModes",
@@ -44,9 +45,11 @@
     "constraintConsistencyRules",
     "constraintRef",
     "containedRelations",
+    "countComments",
     "createObjectType",
     "dataTypeOf",
     "derivedId",
+    "describeMigrationNote",
     "evaluateConstraintEnforcement",
     "expandReading",
     "externalIdentifies",
@@ -127,6 +130,7 @@
     "suffixed",
     "surrogateKeyFormats",
     "surrogateKeysRefusal",
+    "unmergeableReason",
     "validateReadingTemplate",
     "valueConstraintOf",
     "viewMembership",
@@ -169,7 +173,8 @@
     "mergeAndValidate",
     "mergeModels",
     "pairingNote",
-    "renamePairing"
+    "renamePairing",
+    "sameConstraint"
   ],
   "./lineage": [
     "LINEAGE_MANIFEST_VERSION",
@@ -184,8 +189,10 @@
     "hashModel",
     "manifestPath",
     "parseManifest",
+    "recordExport",
     "renameInManifest",
     "resolveArtifactInManifest",
+    "resolveImpactElement",
     "serializeManifest",
     "updateManifest",
     "upgradeManifest"

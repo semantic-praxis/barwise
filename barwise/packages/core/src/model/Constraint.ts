@@ -625,6 +625,45 @@ export function roleIdsOf(c: Constraint): string[] {
   }
 }
 
+/**
+ * The role lists a constraint reads, each of which should name a role
+ * once. A subset's or an equality's two sides are separate lists: the
+ * same role on both sides states a tautology, which is what is stored. A
+ * ring's or a value comparison's two roles are one list. A join
+ * constraint has none: its operands are paths, which may pass through one
+ * role twice, and are checked as paths.
+ */
+export function roleListsOf(c: Constraint): readonly (readonly string[])[] {
+  switch (c.type) {
+    case "subset":
+      return [c.subsetRoleIds, c.supersetRoleIds];
+    case "equality":
+      return [c.roleIds1, c.roleIds2];
+    default:
+      return joinOperandsOf(c).length > 0 ? [] : [roleIdsOf(c)];
+  }
+}
+
+/**
+ * The roles some list of `roleListsOf` names more than once, each once,
+ * in the order they repeat. A list naming one role twice reads as two of
+ * its player ("each combination of Person and Person"), or as a ring over
+ * positions the constraint does not name (barwise-ik3). Validation
+ * reports each (`constraint/duplicate-role`), and the mint guard refuses
+ * a constraint that has any.
+ */
+export function repeatedRoleIds(c: Constraint): string[] {
+  const repeated = new Set<string>();
+  for (const ids of roleListsOf(c)) {
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (seen.has(id)) repeated.add(id);
+      seen.add(id);
+    }
+  }
+  return [...repeated];
+}
+
 /** Role ids a join operand references: both ends of every hop in its path. */
 export function operandRoleIds(o: JoinOperand): string[] {
   return o.path.steps.flatMap((s) => [s.entry, s.exit]);
