@@ -43,12 +43,12 @@ import {
   type SourceInput,
   sourcePath,
 } from "@barwise/mcp";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import * as vscode from "vscode";
 import { getAnthropicApiKey } from "../llm/anthropicKey.js";
 import { CopilotLlmClient } from "../llm/CopilotLlmClient.js";
 import { getOpenModelSource } from "./openModel.js";
-import { resolveWriteDir } from "./resolveModelSource.js";
+import { resolveWriteDir, transcriptText } from "./resolveModelSource.js";
 
 const serializer = new OrmYamlSerializer();
 
@@ -235,7 +235,12 @@ async function runImportTranscript(
   input: ImportTranscriptInput,
   secrets: vscode.SecretStorage,
 ): Promise<vscode.LanguageModelToolResult> {
-  const { transcript, modelName = "Extracted Model" } = input;
+  const { modelName = "Extracted Model" } = input;
+  const transcript = transcriptText(
+    input.transcript,
+    vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+    readTextFile,
+  );
   const client = await resolveLlmClient(secrets);
 
   let existingModelContext: string | undefined;
@@ -260,6 +265,15 @@ async function runImportTranscript(
   return new vscode.LanguageModelToolResult([
     new vscode.LanguageModelTextPart(annotated.yaml),
   ]);
+}
+
+/** A file's text, or undefined when there is no file at `path`. */
+function readTextFile(path: string): string | undefined {
+  try {
+    return statSync(path).isFile() ? readFileSync(path, "utf-8") : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** export_model: forwards only the options the caller actually set. */
