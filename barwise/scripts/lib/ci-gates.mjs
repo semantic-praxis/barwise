@@ -34,6 +34,8 @@ export const MATRIX_EXCEPTIONS = Object.freeze({
     "a runner of gate tests, not a gate; the matrix reads the gates its cases spawn directly, and a runner's loud skip on a shallow clone reads as a false green (owner, 2026-11-06)",
   audit:
     "npm audit calls the registry, so one registry error across the cwd axis's runs reads as a moved reading on a change that did not cause it; it stays in the on-demand run",
+  "check:test-types":
+    "it runs tsc over eleven packages, 19s in parallel on four cores, and the matrix runs it in full five times: 99s measured, which would take the matrix past the three minutes gate-refusal-contract states; its git faults are pinned in gates-contract.test.mjs, and an --only reading on 2026-12-11 found 0 findings on every axis (test-type-ratchet.spec.md)",
 });
 
 /**
