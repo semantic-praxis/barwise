@@ -7,11 +7,18 @@
  * prints.
  */
 import { CURRENT_ORM_VERSION } from "@barwise/core";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runCli } from "../workspace/run.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../fixtures");
@@ -153,5 +160,100 @@ model:
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain('share the id "ot0" ("Dog" and "Cat")');
     expect(result.stdout).toBe("");
+  });
+});
+
+describe("barwise merge with a 2.0 fragment that carries is_preferred flags (barwise-n9n.f06)", () => {
+  // A 2.0 flag names a uniqueness, and whom it identifies turns on the
+  // players, which a fragment leaves to the base. Read leniently, the
+  // fragment cannot place it, so the flag was dropped and the merge
+  // exited 0. barwise migrate refuses the same file; so does merge now.
+  const base20 = `orm_version: "2.0"
+model:
+  name: Shop
+  object_types:
+    - { id: ot-c, name: Customer, kind: entity, reference_mode: nr }
+    - { id: ot-nr, name: CustomerNr, kind: value }
+  fact_types:
+    - id: ft-nr
+      name: Customer has CustomerNr
+      roles:
+        - { id: r-c, player: ot-c, role_name: has }
+        - { id: r-nr, player: ot-nr, role_name: is of }
+      readings: ["{0} has {1}"]
+      constraints:
+        - { id: u-nr, type: internal_uniqueness, roles: [r-nr], is_preferred: true }
+`;
+  const fragment20 = `orm_version: "2.0"
+model:
+  name: Shop
+  object_types:
+    - { id: ot-e, name: Email, kind: value }
+  fact_types:
+    - id: ft-e
+      name: Customer has Email
+      roles:
+        - { id: r-ce, player: ot-c, role_name: has }
+        - { id: r-e, player: ot-e, role_name: is of }
+      readings: ["{0} has {1}"]
+      constraints:
+        - { id: u-e, type: internal_uniqueness, roles: [r-e], is_preferred: true }
+`;
+
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "barwise-merge-n9n-"));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const files = (fragment: string) => {
+    const basePath = join(dir, "base.orm.yaml");
+    const fragmentPath = join(dir, "fragment.orm.yaml");
+    writeFileSync(basePath, base20);
+    writeFileSync(fragmentPath, fragment);
+    return { basePath, fragmentPath };
+  };
+
+  it("refuses, naming the elements the flags need, and writes nothing", async () => {
+    const { basePath, fragmentPath } = files(fragment20);
+    const out = join(dir, "out.orm.yaml");
+    const result = await runCli(["merge", basePath, fragmentPath, "--output", out]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(fragmentPath);
+    expect(result.stderr).toContain('"ot-c"');
+    expect(result.stderr).toContain("is_preferred");
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("refuses in JSON too, with the reason on stdout", async () => {
+    const { basePath, fragmentPath } = files(fragment20);
+    const result = await runCli(["merge", basePath, fragmentPath, "--format", "json"]);
+    expect(result.exitCode).toBe(1);
+    const parsed = JSON.parse(result.stdout);
+    expect(parsed.valid).toBe(false);
+    expect(parsed.refused).toContain('"ot-c"');
+  });
+
+  it("merges the same fragment once it carries no flag", async () => {
+    const { basePath, fragmentPath } = files(fragment20.replace(", is_preferred: true", ""));
+    const result = await runCli(["merge", basePath, fragmentPath]);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain("Email");
+  });
+
+  it("names on stderr what reading an older base changed (barwise-pwn)", async () => {
+    // A flag on a uniqueness over the entity's own role identifies no
+    // entity, so reading the 2.0 base drops it.
+    const { basePath, fragmentPath } = files(fragment20.replace(", is_preferred: true", ""));
+    writeFileSync(
+      basePath,
+      base20.replace("roles: [r-nr], is_preferred: true", "roles: [r-c], is_preferred: true"),
+    );
+    const result = await runCli(["merge", basePath, fragmentPath]);
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toContain(
+      `Note: reading ${basePath} (2.0) dropped the is_preferred flag on constraint "u-nr"`,
+    );
   });
 });

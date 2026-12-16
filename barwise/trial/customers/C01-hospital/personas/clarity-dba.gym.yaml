@@ -74,7 +74,7 @@ checks:
       flattened onto the encounter the inpatient extracts lose a row per
       transfer.
   - kind: requires_verbalization
-    sentence: "The combination of MedicalRecordNumber and Facility is unique across fact types."
+    sentence: "For each MedicalRecordNumber and Facility, at most one Patient has that MedicalRecordNumber and is registered at that Facility."
     hint: "The legacy composite key: MRN is unique only within the facility that issued it."
     diagnosis: >-
       If the model says MRN alone is unique it has believed the FHIR facade
