@@ -483,7 +483,7 @@
     },
     "hooks-in-worktrees::9c1bd42b7f59": {
       "spec": "hooks-in-worktrees.spec.md",
-      "excerpt": "the nodemodules check lives in the hook scripts, at the first point that needs npm, rather than in the runner.",
+      "excerpt": "the nodemodules check lives in the hook scripts, at the first point that needs npm, rather than in the runner. a runner-level check would refuse a clean git mer",
       "caught_by": "reasoning",
       "note": "Plan review (code-review on the draft): pre-merge-commit and a deletion-only pre-push call no npm, so a runner-level node_modules refusal would have blocked a clean merge and a branch deletion."
     },
