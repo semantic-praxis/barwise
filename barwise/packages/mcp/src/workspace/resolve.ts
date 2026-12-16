@@ -4,7 +4,12 @@
  * OrmModel, and resolve a project manifest into its domains.
  */
 
-import { type OrmModel, OrmYamlSerializer, type PreferredIdentifierStrategy } from "@barwise/core";
+import {
+  type OrmModel,
+  type OrmProject,
+  OrmYamlSerializer,
+  type PreferredIdentifierStrategy,
+} from "@barwise/core";
 import { existsSync, readFileSync } from "node:fs";
 import { loadProject } from "./projectLoader.js";
 
@@ -119,6 +124,11 @@ export interface ResolvedDomains {
    * a single model (identifier-strategy-in-exports.spec.md).
    */
   readonly preferredIdentifierStrategy?: PreferredIdentifierStrategy;
+  /**
+   * The whole project, when the source is a manifest and no `domain` was
+   * chosen: what the cross-domain rules read (barwise-0wa.qh3).
+   */
+  readonly project?: OrmProject;
 }
 
 /**
@@ -187,7 +197,7 @@ function resolveProject(
   for (const dm of project.domains) {
     if (dm.model) resolved.push({ context: dm.context, model: dm.model });
   }
-  return { resolved, problems, ...strategy };
+  return { resolved, problems, ...strategy, project };
 }
 
 /**
