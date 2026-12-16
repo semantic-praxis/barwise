@@ -341,13 +341,30 @@ export class DiagramSession {
     for (const id of contained.subtypeFactIds) filter.subtypeFactIds.add(id);
   }
 
-  private computeGhostRenderIds(): readonly string[] {
+  /**
+   * The ids drawn dimmed: each ghost object type, each fact type one plays
+   * in, and each constraint node whose every edge reaches one of those fact
+   * types. A constraint across fact types is drawn only when a fact type it
+   * spans is in view, so one that only ghosts bring in would otherwise sit
+   * solid beside its dimmed fact types (barwise-ejs). Read from the drawn
+   * graph, since the graph alone knows the node id it gave the constraint
+   * and which of its fact types got a node.
+   */
+  private computeGhostRenderIds(graph: PositionedGraph): readonly string[] {
     if (this.ghostObjectTypeIds.size === 0) return [];
     const ids = new Set(this.ghostObjectTypeIds);
     for (const ft of this.model.factTypes) {
       if (ft.roles.some((r) => this.ghostObjectTypeIds.has(r.playerId))) {
         ids.add(ft.id);
       }
+    }
+    const reaches = new Map<string, boolean>();
+    for (const e of graph.constraintEdges) {
+      const ghost = ids.has(e.factTypeNodeId);
+      reaches.set(e.constraintNodeId, (reaches.get(e.constraintNodeId) ?? true) && ghost);
+    }
+    for (const [constraintNodeId, allGhost] of reaches) {
+      if (allGhost) ids.add(constraintNodeId);
     }
     return [...ids];
   }
@@ -484,7 +501,7 @@ export class DiagramSession {
   private buildPresentation(graph: PositionedGraph): DiagramPresentation {
     return {
       graph,
-      ghostNodeIds: this.computeGhostRenderIds(),
+      ghostNodeIds: this.computeGhostRenderIds(graph),
       focus: this.buildFocus(),
       view: this.activeViewName
         ? { viewName: this.activeViewName, hasGhosts: this.ghostObjectTypeIds.size > 0 }
