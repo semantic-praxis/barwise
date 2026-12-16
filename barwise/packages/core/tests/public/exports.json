@@ -45,6 +45,7 @@
     "constraintConsistencyRules",
     "constraintRef",
     "containedRelations",
+    "countComments",
     "createObjectType",
     "dataTypeOf",
     "derivedId",
