@@ -1256,7 +1256,9 @@ test("the Copilot workflow reads its allow-list from main, never from the pull r
   // pull_request would check out the PR's tree, and a PR could widen the
   // allow-list and exempt itself. This pins the trigger and the checkout.
   const wf = readFileSync(join(REPO, ".github/workflows/copilot-review.yml"), "utf8");
-  assert.match(wf, /^\s*pull_request_target:/m, "must run in the base branch's context");
+  // The trigger is commented out while the job is paused (2026-12-16);
+  // live or paused, the PR trigger it names must be pull_request_target.
+  assert.match(wf, /^\s*(?:# )?pull_request_target:/m, "must run in the base branch's context");
   assert.doesNotMatch(wf, /^\s*pull_request:/m, "plain pull_request would read the PR's own table");
   assert.doesNotMatch(
     wf,
@@ -2229,6 +2231,63 @@ test("check-plan-review fails an unreviewed implementation on a side line merged
     const out = r.run();
     assert.equal(out.status, 1, out.stdout + out.stderr);
     assert.match(out.stderr, new RegExp(`does not precede ${side.slice(0, 8)}`));
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test("check-plan-review does not count main's change brought in by a merge (barwise-nhk)", () => {
+  // The branch merges main after main changed a Touches: path, records the
+  // review, and merges main again, which moves the merge base past the
+  // first merge. git then lists that merge as changing the path, since the
+  // parent it matches is outside the range; it implements nothing.
+  const r = planRepo();
+  try {
+    r.spec();
+    r.commit("spec");
+    r.g("checkout", "-q", "main");
+    r.implement(9);
+    r.commit("main changes a");
+    r.g("checkout", "-q", "feature");
+    r.g("merge", "-q", "--no-edit", "main");
+    const merged = r.g("rev-parse", "HEAD");
+    r.spec({ reviewed: merged });
+    r.commit("record the review");
+    r.g("checkout", "-q", "main");
+    writeFileSync(join(r.dir, "src", "c.ts"), "export const c = 1;\n");
+    const base = r.commit("main changes something else");
+    r.g("checkout", "-q", "feature");
+    r.g("merge", "-q", "--no-edit", "main");
+    r.implement(10);
+    const first = r.commit("implement");
+    const out = r.run({ BASE_SHA: base });
+    assert.equal(out.status, 0, out.stdout + out.stderr);
+    assert.match(out.stdout, new RegExp(`first change ${first.slice(0, 8)}`));
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test("check-plan-review counts a merge that writes its own content to a Touches: path", () => {
+  // A merge that writes what neither parent held (a conflict resolution,
+  // or an edit made while merging) is the branch's own change, made here
+  // before the review.
+  const r = planRepo();
+  try {
+    r.spec();
+    r.commit("spec");
+    r.g("checkout", "-q", "-b", "side", r.base);
+    writeFileSync(join(r.dir, "src", "c.ts"), "export const c = 1;\n");
+    r.commit("side changes c");
+    r.g("checkout", "-q", "feature");
+    r.g("merge", "-q", "--no-ff", "--no-commit", "side");
+    r.implement(8);
+    const resolved = r.commit("merge side, editing a while merging");
+    r.spec({ reviewed: resolved });
+    r.commit("record the review");
+    const out = r.run();
+    assert.equal(out.status, 1, out.stdout + out.stderr);
+    assert.match(out.stderr, new RegExp(`does not precede ${resolved.slice(0, 8)}`));
   } finally {
     rmSync(r.dir, { recursive: true, force: true });
   }
@@ -3470,6 +3529,84 @@ test("audit-spec-status reads Touches: instead of every cited path, and ignores 
  * verdict never recorded, without failing on them, and --write reopens the
  * note so the refresh cannot stand in for a re-read.
  */
+test("audit-spec-status --write --only adds one row and leaves a grown verdict closed (barwise-8t8)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "barwise-specaudit-only-"));
+  const g = (...args) =>
+    execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
+      .trim();
+  const run = (...args) =>
+    spawnSync(process.execPath, [join(SCRIPTS, "audit-spec-status.mjs"), ...args], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+  const baselineFile = join(dir, "barwise", "spec-status-baseline.json");
+  const specs = join(dir, "barwise", "docs", "specs");
+  const touch = (file, n) => {
+    writeFileSync(join(dir, "barwise", "src", file), `${n}\n`);
+    g("add", "-A");
+    g("commit", "-qm", `touch ${file} ${n}`);
+    return g("rev-parse", "HEAD");
+  };
+  try {
+    g("init", "-q");
+    g("config", "user.email", "test@example.com");
+    g("config", "user.name", "test");
+    mkdirSync(join(dir, "barwise", "src"), { recursive: true });
+    mkdirSync(specs, { recursive: true });
+    mkdirSync(join(dir, ".beads"), { recursive: true });
+    writeFileSync(join(dir, ".beads", "issues.jsonl"), "");
+    touch("a.ts", 0);
+    touch("b.ts", 0);
+    writeFileSync(join(specs, "s.spec.md"), "# S\n\nStatus: Draft\n\nBuilds `barwise/src/a.ts`.\n");
+    writeFileSync(join(specs, "t.spec.md"), "# T\n\nStatus: Draft\n\nBuilds `barwise/src/b.ts`.\n");
+    g("add", "-A");
+    g("commit", "-qm", "specs");
+    const first = touch("a.ts", 1);
+    const verdict = {
+      status: "Draft",
+      commits: [first.slice(0, 7)],
+      note: "Reviewed: the commit is unrelated to this spec.",
+    };
+    writeFileSync(baselineFile, JSON.stringify({ specs: { "s.spec.md": verdict } }));
+    touch("a.ts", 2);
+    touch("b.ts", 1);
+
+    let r = run("--check");
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /NEW: t\.spec\.md[\s\S]*--write --only t\.spec\.md/);
+
+    r = run("--write", "--only", "t.spec.md");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /wrote t\.spec\.md only -- added; 1 other row\(s\) left as they were/);
+    const rows = JSON.parse(readFileSync(baselineFile, "utf8")).specs;
+    assert.deepEqual(rows["s.spec.md"], verdict, "the grown verdict is left as it was");
+    assert.deepEqual(Object.keys(rows), ["s.spec.md", "t.spec.md"]);
+    assert.match(rows["t.spec.md"].note, /^TODO: classify/);
+
+    r = run("--check");
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /UNCLASSIFIED: t\.spec\.md/);
+    assert.doesNotMatch(r.stderr, /s\.spec\.md/, "only the one row asks for a note");
+
+    // Refused rather than read as a plain --write or ignored.
+    const before = readFileSync(baselineFile, "utf8");
+    for (
+      const args of [["--write", "--only"], ["--only", "t.spec.md"], [
+        "--write",
+        "--only",
+        "nope.spec.md",
+      ]]
+    ) {
+      r = run(...args);
+      assert.equal(r.status, 2, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stderr, /nothing written/);
+    }
+    assert.equal(readFileSync(baselineFile, "utf8"), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("audit-spec-status reports commits a verdict never covered, and --write reopens the note [adr:baselines-merge-on-write#merge-not-regenerate]", () => {
   const dir = mkdtempSync(join(tmpdir(), "barwise-specaudit-"));
   const g = (...args) =>
