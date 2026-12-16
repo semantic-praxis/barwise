@@ -138,10 +138,10 @@
     },
     {
       "id": "acceptance-edit-distance-norma",
-      "issue": "barwise-nm4",
+      "issue": "barwise-76l",
       "severity": "S5",
       "step": "^acceptance:.*:(?!kernel).*-norma$",
-      "note": "barwise-nm4: the NORMA importer drops every internal uniqueness constraint that no fact references, while keeping the mandatory ones, so the imported model allows what the source forbids. Exit 0, confidence high, no warning. A consequence row; closes with that importer issue."
+      "note": "barwise-76l: the trial NORMA generator writes no external uniqueness, ring or deontic constraint, so the persona checks that need them cannot pass over legacy-norma, whatever the importer does. A harness defect, not barwise. (barwise-nm4 was the one importer check these rows held; it is fixed.)"
     },
     {
       "id": "avro-no-read-back",
