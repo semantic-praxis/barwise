@@ -46,7 +46,9 @@ describe("--api-key is refused", () => {
     it(`refuses it on \`${argv.join(" ")}\` [adr:keyless-model-access#no-key-in-argv]`, async () => {
       const r = await runCli([...argv, "--api-key", KEY]);
 
-      expect(r.exitCode).toBe(1);
+      // 2, could not answer: on `import batch` 1 means a combination failed
+      // (docs/specs/cli-usage-exit-code.spec.md).
+      expect(r.exitCode).toBe(2);
       expect(r.stderr).toMatch(/--api-key was removed/);
       // The replacement has to be named, or a user with a working script
       // learns only that it broke.
@@ -70,7 +72,7 @@ describe("--api-key is refused", () => {
     // empty string rather than `undefined`, and the guard tests for
     // `undefined` precisely so this case is refused rather than waved past.
     const r = await runCli(["review", "/dev/null", "--api-key", ""]);
-    expect(r.exitCode).toBe(1);
+    expect(r.exitCode).toBe(2);
     expect(r.stderr).toMatch(/--api-key was removed/);
   });
 
@@ -80,7 +82,7 @@ describe("--api-key is refused", () => {
     // firing is fine; the key reaching a command body would not be. Neither
     // the value nor a completed action may result.
     const r = await runCli(["import", "batch", "/dev/null", "--api-key", KEY]);
-    expect(r.exitCode).toBe(1);
+    expect(r.exitCode).toBe(2);
     expect(r.stderr).toMatch(/required option/);
     expect(r.stderr).not.toContain(KEY);
     expect(r.stdout).not.toContain(KEY);

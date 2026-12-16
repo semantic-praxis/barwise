@@ -370,6 +370,10 @@ const plan = ciSteps().map((s) => {
   return { ...s, ...shouldRun(s.condition, change.cls) };
 });
 const list = plan.filter((p) => p.run).map((p) => p.args);
+// A step ci.yml runs with `continue-on-error: true` is reported, not
+// failed on: CI tolerates it, so a red one here blocked a push CI would
+// have passed (barwise-4vj). It still runs, and its log is kept.
+const tolerated = new Set(plan.filter((p) => p.continueOnError).map((p) => p.args));
 const skipped = plan.filter((p) => !p.run);
 const unread = plan.filter((p) => !p.understood);
 
@@ -382,7 +386,10 @@ if (process.argv.includes("--list")) {
   console.log(classLine);
   for (const p of plan) {
     const verdict = p.run ? (p.understood ? "run " : "run?") : "skip";
-    console.log(`  ${verdict}  npm ${p.args}${p.condition ? `   [if: ${p.condition}]` : ""}`);
+    const advisory = p.continueOnError ? "   (advisory: CI continues on failure)" : "";
+    console.log(
+      `  ${verdict}  npm ${p.args}${p.condition ? `   [if: ${p.condition}]` : ""}${advisory}`,
+    );
   }
   console.log(`${list.length} run, ${skipped.length} skipped.`);
   process.exit(0);
@@ -430,6 +437,7 @@ const failed = [];
 // container, and both read as "gates failed", indistinguishable from a real
 // shellcheck finding or a staged credential (barwise-1012).
 const refused = [];
+const advised = [];
 for (const g of list) {
   process.stdout.write(`  ${g.padEnd(34)} `);
   const started = Date.now();
@@ -446,6 +454,11 @@ for (const g of list) {
     const log = join(LOG_DIR, logName(g));
     writeFileSync(log, `${r.stdout ?? ""}${r.stderr ?? ""}`);
     refused.push({ gate: g, out: `${r.stdout ?? ""}${r.stderr ?? ""}`, log });
+  } else if (tolerated.has(g)) {
+    console.log(`ADVISORY  ${secs}s`);
+    const log = join(LOG_DIR, logName(g));
+    writeFileSync(log, `${r.stdout ?? ""}${r.stderr ?? ""}`);
+    advised.push({ gate: g, log });
   } else {
     console.log(`FAIL  ${secs}s`);
     const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
@@ -478,6 +491,12 @@ for (const f of [...failed, ...refused]) {
  * first, so a docs-only run with one failing gate did not say what it had
  * skipped (Copilot, PR #602).
  */
+function reportAdvisory(write) {
+  if (advised.length === 0) return;
+  write(`${advised.length} advisory step(s) failed, which CI tolerates (continue-on-error):`);
+  for (const a of advised) write(`  npm ${a.gate}   log: ${a.log}`);
+}
+
 function reportSkipped(write) {
   if (skipped.length === 0) return;
   write(`${skipped.length} skipped for this change, as CI skips them (--all runs them):`);
@@ -492,6 +511,7 @@ if (failed.length > 0) {
   if (refused.length > 0) {
     console.error(`${refused.length} could not answer: ${refused.map((r) => r.gate).join(", ")}`);
   }
+  reportAdvisory(console.error);
   reportSkipped(console.error);
   console.error(`Logs: ${LOG_DIR}`);
   process.exit(1);
@@ -502,10 +522,17 @@ if (refused.length > 0) {
   );
   console.error(`  ${refused.map((r) => r.gate).join("\n  ")}`);
   console.error(`Install what they name, or accept that much is unchecked.`);
+  reportAdvisory(console.error);
   reportSkipped(console.error);
   console.error(`Logs: ${LOG_DIR}`);
   process.exit(2);
 }
-rmSync(RUN_DIR, { recursive: true, force: true });
-console.log(`\nAll ${list.length} gates passed.`);
+if (advised.length === 0) rmSync(RUN_DIR, { recursive: true, force: true });
+const passed = list.length - advised.length;
+console.log(
+  advised.length === 0
+    ? `\nAll ${list.length} gates passed.`
+    : `\nAll ${passed} blocking gates passed.`,
+);
+reportAdvisory(console.log);
 reportSkipped(console.log);

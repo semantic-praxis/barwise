@@ -159,7 +159,7 @@ describe("constraint sentences place a lead after the quantifier", () => {
     };
     expect(ring("irreflexive")).toEqual(["No Item has that same child Item."]);
     expect(ring("asymmetric")[0]).toContain(
-      "If Item1 has child Item2 then Item2 does not has child Item1",
+      "If Item1 has child Item2 then it is impossible that Item2 has child Item1",
     );
   });
 

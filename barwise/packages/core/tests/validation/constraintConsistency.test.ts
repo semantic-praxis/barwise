@@ -265,4 +265,77 @@ describe("constraintConsistencyRules", () => {
       expect(diags.filter((d) => d.ruleId.startsWith("constraint/cardinality"))).toHaveLength(0);
     });
   });
+  describe("a list naming one role twice (barwise-ik3)", () => {
+    const repeats = (constraints: Array<Record<string, unknown>>) =>
+      constraintConsistencyRules(buildModelWithConstraints(constraints))
+        .filter((d) => d.ruleId === "constraint/duplicate-role");
+
+    it.each([
+      ["Ring", { type: "ring", roleId1: "r1", roleId2: "r1", ringType: "irreflexive" }],
+      ["Internal uniqueness", { type: "internal_uniqueness", roleIds: ["r1", "r1"] }],
+      ["Frequency", { type: "frequency", roleIds: ["r1", "r1"], min: 2, max: 2 }],
+      ["Value comparison", {
+        type: "value_comparison",
+        roleId1: "r1",
+        roleId2: "r1",
+        operator: "<",
+      }],
+    ])("reports a %s constraint in its fact type", (kind, constraint) => {
+      const found = repeats([constraint]);
+      expect(found).toHaveLength(1);
+      expect(found[0]!.severity).toBe("error");
+      expect(found[0]!.message).toBe(
+        `${kind} constraint in fact type "Widget has Color" names role id "r1" more than once in one list of roles.`,
+      );
+    });
+
+    it.each([
+      ["Exclusion", { type: "exclusion", roleIds: ["r1", "r1"] }],
+      ["External uniqueness", { type: "external_uniqueness", roleIds: ["r1", "r1"] }],
+    ])("reports a %s constraint across fact types", (kind, constraint) => {
+      const found = repeats([constraint]);
+      expect(found.map((d) => d.message)).toEqual([
+        `${kind} constraint over fact type "Widget has Color" names role id "r1" more than once in one list of roles.`,
+      ]);
+    });
+
+    it("reports each role repeated once, however often it repeats", () => {
+      const found = repeats([
+        { type: "frequency", roleIds: ["r1", "r1", "r1", "r2", "r2"], min: 2, max: 2 },
+      ]);
+      expect(found.map((d) => d.message.match(/role id "(\w+)"/)![1])).toEqual(["r1", "r2"]);
+    });
+
+    it("reads a subset's two sides as separate lists", () => {
+      expect(repeats([{ type: "subset", subsetRoleIds: ["r1"], supersetRoleIds: ["r1"] }]))
+        .toEqual([]);
+      expect(
+        repeats([{ type: "subset", subsetRoleIds: ["r1", "r1"], supersetRoleIds: ["r1", "r2"] }]),
+      )
+        .toHaveLength(1);
+      expect(repeats([{ type: "equality", roleIds1: ["r1", "r2"], roleIds2: ["r2", "r1"] }]))
+        .toEqual([]);
+      expect(repeats([{ type: "equality", roleIds1: ["r1", "r2"], roleIds2: ["r2", "r2"] }]))
+        .toHaveLength(1);
+    });
+
+    it("leaves a join path passing through one role twice alone", () => {
+      const operand = {
+        path: { root: "x", steps: [{ entry: "r1", exit: "r2" }] },
+        projection: [0, 1],
+      };
+      expect(repeats([{ type: "join_exclusion", operands: [operand, operand] }])).toEqual([]);
+    });
+
+    it("says nothing of distinct roles", () => {
+      expect(repeats([{ type: "internal_uniqueness", roleIds: ["r1", "r2"] }])).toEqual([]);
+    });
+
+    it("does not call a uniqueness spanning when it names one role twice", () => {
+      const spanning = constraintConsistencyRules(
+        buildModelWithConstraints([{ type: "internal_uniqueness", roleIds: ["r1", "r1"] }]),
+      ).filter((d) => d.ruleId === "constraint/spanning-all-roles");
+      expect(spanning).toEqual([]);
+    });
+  });
 });

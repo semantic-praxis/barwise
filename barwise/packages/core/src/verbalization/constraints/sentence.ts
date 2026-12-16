@@ -113,11 +113,18 @@ const UNKNOWN_RING_READING: RingReading = {
 };
 
 /**
- * "{subject} [does not] <the reading's rest>", the subject's placeholder
+ * "[it is impossible that] {subject} <the reading's rest>", the subject's placeholder
  * written `subject` wherever it recurs and the other `object` after
  * `determiner`. A word is spaced from a placeholder; punctuation the
  * reading put flush against one is not ("{1}'s deputy"). The reading's
  * closing whitespace and period are dropped, as the sentence ends itself.
+ *
+ * A negated clause is FORML's "it is impossible that" in front of the
+ * whole clause, not "does not" after the subject. The reading's own verb
+ * comes first in its rest ("is parent of", "reports to", "has child"),
+ * and "does not" before it read "does not is parent of" (barwise-gzk);
+ * negating the verb in place would mean inflecting English the reading
+ * did not write, which a fixed prefix avoids.
  */
 export function ringClause(
   reading: RingReading,
@@ -125,8 +132,11 @@ export function ringClause(
   object: VerbalizationSegment,
   options: { readonly negated?: boolean; readonly determiner?: string; } = {},
 ): VerbalizationSegment[] {
-  const segments: VerbalizationSegment[] = [...leadSegs(reading.subjectLead), subject];
-  if (options.negated) segments.push(textSeg(" does not"));
+  const segments: VerbalizationSegment[] = [
+    ...(options.negated ? [kwSeg("it is impossible that ")] : []),
+    ...leadSegs(reading.subjectLead),
+    subject,
+  ];
   const endsInSpace = () => /\s$/.test(segments[segments.length - 1]?.text ?? " ");
   const last = reading.rest.length - 1;
   reading.rest.forEach((part, i) => {
