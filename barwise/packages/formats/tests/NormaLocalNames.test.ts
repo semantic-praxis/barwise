@@ -106,7 +106,7 @@ describe("a NORMA import's ids", () => {
     const model = load("employeeProject.orm");
     const external = model.constraints.filter((c) => c.type === "external_uniqueness");
     expect(external.map((c) => c.id)).toEqual([
-      "The_combination_of_FirstName_and_LastName_is_unique_across_fact_types",
+      "For_each_FirstName_and_LastName,_at_most_one_Employee_has_that_FirstName_and_has_that_LastName",
     ]);
     expect(model.preferredIdentifierOf("Employee")).toBe(external[0]!.id);
   });

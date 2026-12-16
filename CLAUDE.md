@@ -268,6 +268,14 @@ The `--artifacts` row hides a boundary within the CLI: `prompt eval`,
 run sent stays recoverable (`docs/adr/production-prompt-resolution.md`).
 Trying a candidate against a live model is `barwise prompt run`.
 
+`schema`'s DDL is deprecated on the CLI and MCP in favour of export with
+format `ddl` and annotations and examples left out, which prints the same DDL
+(`docs/specs/schema-ddl-routing.spec.md`). Its JSON mapping has no
+replacement, and VS Code's tool carries no notice, since its export tool
+cannot yet leave out annotations (the `--surrogate-keys` row). `diagram`
+is not deprecated on any surface: no exporter writes SVG, so there is
+nothing to point a user to (barwise-zir).
+
 One name collision worth stating, because it looks like a gap and is
 not: VS Code's `barwise.newProject` scaffolds a `.orm.yaml` **model**,
 while the CLI's `project` command manages `.orm-project.yaml`
@@ -342,6 +350,12 @@ replacing it unloads the recorder for that process.
 `npm run build`, `test`, and `lint` fan out via Turborepo in dependency
 order; per-package runs use `npx vitest run` / `npx tsc --noEmit` from
 the package directory.
+A turbo filter reads in one direction: `--filter=<pkg>...` is the
+package and what it depends on, `--filter=...<pkg>` is the package and
+what depends on it. After a change to `core`, the second is the one that
+rebuilds the vscode bundle, which inlines core; the first left a stale
+bundle behind a revert (barwise-r7j, pinned by
+`scripts/tests/turbo-filter.test.mjs`).
 
 **A per-package `tsc --noEmit` reads its dependencies' `dist`, not
 their source.** After changing an exported type in `core` or `llm`, a

@@ -3,7 +3,7 @@
 Scope: process
 Date: 2026-11-06
 Tracking: barwise-ubc, barwise-1026, barwise-qs8, barwise-eu6, barwise-5ij,
-barwise-tko, barwise-rh3, barwise-80d,
+barwise-tko, barwise-rh3, barwise-80d, barwise-v93,
 docs/specs/baseline-write-preserves-verdicts.spec.md,
 docs/specs/audit-finding-reader.spec.md
 Enforced-by: tests (merge-not-regenerate, one-merge-owner, specs-write-on-ask, findings-order,
@@ -52,7 +52,12 @@ note, was decided when barwise-qs8 closed.
 4. **Row order depends only on the findings.**{#findings-order} Rows are sorted by id,
    so rewriting an unchanged baseline changes nothing. The writer says
    how many verdicts it kept, how many rows are new, and which rows
-   are no longer detected.
+   are no longer detected. For `audit-corrections`, whose rows derive
+   from the spec text alone, that holds for the committed file too:
+   `--write` over the committed tree changes no byte of it, so the
+   baseline never disagrees with its writer while `--check` passes
+   (barwise-v93). `audit-spec-status` derives its commits from
+   history, so it is held only to a second write changing nothing.
 5. **`audit-duplication` has no writer.**{#duplication-no-writer} Its baseline is edited by
    hand.
 
