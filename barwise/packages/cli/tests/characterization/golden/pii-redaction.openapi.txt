@@ -2080,7 +2080,7 @@
             "x-barwise-annotations": [
               {
                 "severity": "note",
-                "message": "Value constraint available: ['full-name', 'email-address', 'phone-number', 'date-of-birth', 'social-security-number', 'credit-card-number', 'mailing-address', 'ip-address', 'passport-number', 'drivers-license-number']. Consider adding an accepted_values test."
+                "message": "Value constraint available: ['full-name', 'email-address', 'phone-number', 'date-of-birth', 'social-security-number', 'credit-card-number', 'mailing-address', 'ip-address', 'passport-number']. Consider adding an accepted_values test."
               }
             ]
           },
