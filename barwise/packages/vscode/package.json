@@ -460,7 +460,7 @@
           "properties": {
             "transcript": {
               "type": "string",
-              "description": "The transcript text content, or a file path to a text/markdown file containing the transcript"
+              "description": "The transcript text content, or a path to a text/markdown file containing the transcript (a relative path is taken against the workspace folder)"
             },
             "modelName": {
               "type": "string",

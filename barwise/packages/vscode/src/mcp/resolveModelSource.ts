@@ -70,3 +70,45 @@ export function resolveWriteDir(dir: string, workspaceRoot: string | undefined):
   }
   return resolve(workspaceRoot, dir);
 }
+
+/**
+ * The transcript text `barwise_import_transcript` was given: the text
+ * itself, or the contents of the file it names (barwise-0wa.pte). The
+ * tool's declaration has always said a file path works, and MCP reads one
+ * with `readSource`, but this tool passed the argument straight to
+ * extraction, so a path was extracted as a one-line transcript.
+ *
+ * A relative path is taken against the workspace folder, not the
+ * extension host's working directory, for the reason `resolveWriteDir`
+ * gives. An argument that names an existing file is that file. Anything
+ * else is text, unless it is one word ending like a transcript file's name
+ * (`.md`, `.txt` and the like): that is a path that is missing, and
+ * extracting a model from the path's own words is the defect this guards,
+ * so it is refused by name.
+ */
+export function transcriptText(
+  input: string,
+  workspaceRoot: string | undefined,
+  readFile: (path: string) => string | undefined,
+): string {
+  const trimmed = input.trim();
+  const path = isAbsolute(trimmed)
+    ? trimmed
+    : workspaceRoot !== undefined
+    ? resolve(workspaceRoot, trimmed)
+    : undefined;
+  const contents = path !== undefined ? readFile(path) : undefined;
+  if (contents !== undefined) return contents;
+  if (TRANSCRIPT_FILE.test(trimmed)) {
+    throw new Error(
+      path !== undefined
+        ? `No transcript file at ${path}. Pass the transcript text, or a path to an existing file.`
+        : `"${trimmed}" is a relative path and no workspace folder is open to resolve it against. `
+          + "Pass an absolute path, or the transcript text.",
+    );
+  }
+  return input;
+}
+
+/** A single line ending like a transcript file's name. */
+const TRANSCRIPT_FILE = /^\S+\.(md|markdown|txt|text|vtt|srt)$/i;
