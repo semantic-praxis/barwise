@@ -351,6 +351,21 @@ built rather than from the brief.
   The target was untracked at the time, which is the case the
   instrument this replaces could not have reported.
 
+- **A mutant that does not parse is refused (2026-12-11, barwise-iyi).**
+  A syntax error fails the command before any test reads the file, with
+  the same exit 1 a failing assertion gives, so CAUGHT was a false kill.
+  Before writing anything, the helper reads the original and the mutated
+  text by extension (`scripts/lib/parse-errors.mjs`): JavaScript through
+  `node --check`, which also reports the early errors a parser alone
+  passes, such as `await` outside an async function; TypeScript and JSX
+  through the TypeScript transpiler and then `node --check` on its
+  output; JSON strictly, except tsconfig, jsconfig and `.vscode` files,
+  which are JSONC; JSONL line by line; and YAML. It refuses when the
+  original reads clean and the mutant does not. Any other kind of file is
+  not read. A type error stays a reading, since a command that
+  type-checks may claim it, and `--parse-check off` takes the reading
+  for a probe whose point is the syntax error.
+
 - **WS3 is unchanged and still ungrounded.** Nothing in WS1 measured
   how many mutations are worth pinning permanently, so the Open
   decision stands as written.
