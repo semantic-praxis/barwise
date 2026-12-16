@@ -4,9 +4,10 @@ import type { JSX } from "react";
 
 export function ConstraintNode(props: {
   node: PositionedConstraintNode;
+  ghost: boolean;
   opacity: number | undefined;
 }): JSX.Element {
-  const { node, opacity } = props;
+  const { node, ghost, opacity } = props;
   const cx = node.x + node.width / 2;
   const cy = node.y + node.height / 2;
   const r = t.CONSTRAINT_RADIUS;
@@ -19,7 +20,8 @@ export function ConstraintNode(props: {
       data-id={node.id}
       data-kind="constraint"
       data-constraint-kind={node.constraintKind}
-      style={{ opacity }}
+      data-ghost={ghost ? "true" : undefined}
+      style={{ opacity: ghost ? 0.45 : opacity }}
     >
       <circle
         cx={cx}
