@@ -18,7 +18,7 @@
     "check-pins.test.mjs": 16,
     "check-schema-bump.test.mjs": 11,
     "check-source-sites.test.mjs": 28,
-    "ci-conditions.test.mjs": 22,
+    "ci-conditions.test.mjs": 23,
     "credential-handling.test.mjs": 7,
     "gates-adr-architecture.test.mjs": 14,
     "gates-architecture.test.mjs": 3,
