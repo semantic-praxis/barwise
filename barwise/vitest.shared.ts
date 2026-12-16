@@ -14,7 +14,9 @@
  * config wraps the returned object in that package's own `defineConfig`,
  * which is where it gets type-checked.
  */
+import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -127,6 +129,28 @@ function testReport(pkg: string): { reporters: unknown[]; outputFile: { json: st
 }
 
 /**
+ * Point the run's temporary files at one directory, removed when the run
+ * ends.
+ *
+ * Dozens of tests make a directory with `mkdtempSync(tmpdir(), ...)` and
+ * never remove it, and one promptlab run left 49 behind. A session's disk
+ * allowance filled with about 10,800 of them, and the pre-push check then
+ * failed with ENOSPC (barwise-64k). Cleaning each test up would be a fix per
+ * call site, with nothing to stop the next one; moving TMPDIR covers every
+ * test, and every program a test starts, at once.
+ *
+ * Set here, while the config loads in vitest's main process, so the workers
+ * it starts afterwards inherit it. The directory is removed when that process
+ * exits. A second load nests its directory inside the first, which goes
+ * with it.
+ */
+function useRunScopedTmpdir(): void {
+  const dir = mkdtempSync(join(tmpdir(), "barwise-vitest-"));
+  process.env["TMPDIR"] = dir;
+  process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+}
+
+/**
  * The vitest configuration for one package.
  *
  * `pkg` names the directory under a run-scoped coverage root; it is a
@@ -135,6 +159,7 @@ function testReport(pkg: string): { reporters: unknown[]; outputFile: { json: st
  * for a config it loaded from elsewhere.
  */
 export function barwiseVitestConfig(pkg: string, shape: PackageTestShape) {
+  useRunScopedTmpdir();
   const coverageFiles = shape.coverage.kind === "named-files"
     ? { include: [...shape.coverage.include] }
     : {

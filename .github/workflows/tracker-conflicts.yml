@@ -7,7 +7,9 @@ name: Tracker conflicts
 # conflicted although the tracker merge driver resolves it locally, and
 # nothing else tells its owner.
 #
-# WHY pull_request_target, and why that is safe here:
+# WHY pull_request_target, and why that was safe here (the trigger was
+# removed on 2026-12-16, see the note in `on:`; this stays as the record a
+# restore would need):
 #   - The trigger that conflicts a PR is main moving (push), but a PR's own
 #     push can make or clear the conflict too, and a stacked PR retargeted
 #     to main fires `edited`. Fork PRs get a read-only token under plain
@@ -34,10 +36,13 @@ name: Tracker conflicts
 on:
   push:
     branches: [main]
-  # No branches filter: a PR retargeted AWAY from main, or closed, must
-  # still have its open comment closed.
-  pull_request_target:
-    types: [opened, synchronize, reopened, edited, closed]
+  # pull_request_target was removed on 2026-12-16 (owner-directed): GitHub
+  # began blocking it by default in public repositories in December 2026,
+  # so every pull request event failed this workflow at startup and emailed
+  # the owner. Each push to main scans every open PR into main, so a PR's
+  # tracker conflict with main is still found; what is lost is a comment
+  # updated on the PR's own push, and the comment on a PR that is closed or
+  # retargeted away from main, which stays until someone deletes it.
   workflow_dispatch:
 
 permissions:
