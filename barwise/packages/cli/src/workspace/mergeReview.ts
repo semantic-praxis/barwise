@@ -209,7 +209,9 @@ function mergeAccepted(
   if (result.model && result.isValid) {
     return { kind: "merged", model: result.model, applied: accepted.size };
   }
-  const reasons = result.diagnostics.map((d) => d.message).join("; ");
+  // Diagnostic messages end in a full stop, and every caller ends the
+  // reason with one of its own; drop the message's so none prints "..".
+  const reasons = result.diagnostics.map((d) => d.message.replace(/\.+$/, "")).join("; ");
   const what = result.model
     ? `produced ${result.diagnostics.length} structural error(s)`
     : "was refused";
