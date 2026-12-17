@@ -46,3 +46,4 @@ export {
   mergeModels,
   type MergeValidationResult,
 } from "./ModelMerge.js";
+export { reviewOrder } from "./reviewOrder.js";
