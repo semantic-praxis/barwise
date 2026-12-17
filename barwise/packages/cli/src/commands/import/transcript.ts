@@ -1,6 +1,4 @@
-import type { OrmModel } from "@barwise/core";
 import { annotateOrmYaml } from "@barwise/core/annotation";
-import { diffModels, MERGE_DIFF_OPTIONS } from "@barwise/core/diff";
 import {
   buildReasoningTrail,
   createLlmClient,
@@ -14,13 +12,13 @@ import {
 import type { ProviderName } from "@barwise/llm";
 import type { Command } from "commander";
 import { randomUUID } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { basename, extname } from "node:path";
 import { callLogSink } from "../../workspace/callLogSink.js";
+import { mergeImport, openImportTarget } from "../../workspace/importTarget.js";
 import { readFile, writeOutput } from "../../workspace/io.js";
-import { noTerminalReason, reviewMerge, terminalIo } from "../../workspace/mergeReview.js";
 import { API_KEY_FLAG, API_KEY_FLAG_DESCRIPTION } from "../apiKeyFlag.js";
-import { formatAlternativeFramings, serializer } from "./shared.js";
+import { formatAlternativeFramings, MERGE_YES_HELP, serializer } from "./shared.js";
 
 export function addTranscriptSubcommand(importCmd: Command): void {
   importCmd
@@ -48,11 +46,7 @@ export function addTranscriptSubcommand(importCmd: Command): void {
       "--trail",
       "Write a <model>.trail.json reasoning-trail sidecar (requires --output)",
     )
-    .option(
-      "--yes",
-      "When --output exists, merge without asking: apply each addition and "
-        + "modification, skip each removal",
-    )
+    .option("--yes", MERGE_YES_HELP)
     .option(
       "--samples <n>",
       `Extract n times (${MIN_SAMPLES}-${MAX_SAMPLES}) and report run-to-run disagreement `
@@ -94,31 +88,14 @@ export function addTranscriptSubcommand(importCmd: Command): void {
           }
 
           // An existing --output is the user's model, and the extraction will
-          // merge into it. Read it before any model call: an unreadable file
-          // refuses the import, and finding that out after n paid
-          // extractions would throw all of them away.
-          let existingModel: OrmModel | undefined;
-          if (opts.output && existsSync(opts.output)) {
-            try {
-              existingModel = serializer.deserialize(readFile(opts.output));
-            } catch (err) {
-              process.stderr.write(
-                `Error: ${opts.output} exists but is not a readable ORM model `
-                  + `(${(err as Error).message}). It was left unchanged and nothing was extracted; `
-                  + "choose another --output or move the file aside.\n",
-              );
-              process.exitCode = 1;
-              return;
-            }
-          }
-
-          // A merge asks about each change (import-merge-review.spec.md).
-          // With nobody to ask and no --yes, refuse now: after the
-          // extraction, the refusal would throw away n paid calls.
-          const io = existingModel ? terminalIo(opts.yes === true) : undefined;
-          if (io && !io.interactive && !io.assumeYes) {
-            process.stderr.write(`Error: ${noTerminalReason(opts.output!)}\n`);
-            process.exitCode = 2;
+          // merge into it, asking about each change (import-merge-review.spec.md).
+          // Read it before any model call: an unreadable file, or a merge
+          // with nobody to ask and no --yes, refuses the import, and finding
+          // that out after n paid extractions would throw all of them away.
+          const target = openImportTarget(opts.output, opts.yes === true);
+          if (target.kind === "refused") {
+            process.stderr.write(`${target.message}\n`);
+            process.exitCode = target.exitCode;
             return;
           }
 
@@ -166,41 +143,16 @@ export function addTranscriptSubcommand(importCmd: Command): void {
           // `barwise merge` does.
           let finalModel = result.model;
           let unchanged = false;
-          if (existingModel && io) {
-            const diff = diffModels(existingModel, result.model, MERGE_DIFF_OPTIONS);
-            let outcome;
-            try {
-              outcome = await reviewMerge(existingModel, result.model, diff, io, opts.output!);
-            } finally {
-              io.close();
+          if (target.kind === "merge") {
+            const merged = await mergeImport(target, result.model);
+            if (merged.kind === "stop") {
+              if (merged.exitCode !== 0) process.exitCode = merged.exitCode;
+              return;
             }
-
-            switch (outcome.kind) {
-              case "merged":
-                finalModel = outcome.model;
-                break;
-              case "unchanged":
-                // Nothing to write, but the rest still runs: --trail describes
-                // this extraction whether or not it changed the model.
-                process.stderr.write(
-                  outcome.reason === "no-changes"
-                    ? "No changes detected -- existing model is up to date.\n"
-                    : `No change applied -- ${opts.output} was left unchanged.\n`,
-                );
-                unchanged = true;
-                break;
-              case "quit":
-                process.stderr.write("Nothing written.\n");
-                return;
-              case "refused":
-                process.stderr.write(
-                  outcome.exitCode === 1
-                    ? `Error: ${outcome.reason}. The file was left unchanged and nothing was written.\n`
-                    : `Error: ${outcome.reason}\n`,
-                );
-                process.exitCode = outcome.exitCode;
-                return;
-            }
+            // Unchanged: nothing to write, but the rest still runs; --trail
+            // describes this extraction whether or not it changed the model.
+            if (merged.kind === "write") finalModel = merged.model;
+            else unchanged = true;
           }
 
           // Serialize.
