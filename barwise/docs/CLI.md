@@ -708,6 +708,8 @@ Options:
   structural fork
 - `--trail` -- write a `<model>.trail.json` reasoning-trail file beside
   the model; needs `--output`, and without it no trail is written
+- `--yes` -- when `--output` names an existing model, take the review's
+  defaults without asking (see below)
 
 Provider auto-detection checks environment variables in order:
 
@@ -715,15 +717,37 @@ Provider auto-detection checks environment variables in order:
 2. `OPENAI_API_KEY` set -- uses OpenAI
 3. Neither set -- uses Ollama (local, no key required)
 
-When `--output` targets an existing `.orm.yaml` file, the command runs
-a non-interactive merge: additions and modifications are accepted,
-removals are rejected. Use `barwise diff` to review changes first.
+When `--output` targets an existing `.orm.yaml` file, the command asks
+about each change before it writes anything, one at a time, the way
+`git add -p` does. Breaking changes come first, then caution, then
+safe. Each prompt reads `Apply this change [Y,n,a,d,q,?]?`:
+
+- `y` applies the change and `n` skips it. Enter takes the default,
+  which is yes for an addition or a modification and no for a removal
+  (the prompt then reads `[y,N,a,d,q,?]`).
+- `a` applies the remaining additions and modifications, and still
+  asks about each removal.
+- `d` skips every remaining change.
+- `q`, or the end of input (Ctrl-D), quits and writes nothing.
+- `?` prints this list.
+
+If the changes you accepted would leave structural errors, the command
+names them and asks whether to review again, with your answers as the
+new defaults, or quit.
+
+`--yes` skips the questions and takes the defaults: every addition and
+modification, no removal. With no terminal (a pipe or CI) and no
+`--yes`, the command refuses with exit 2 before any model call, so a
+script never waits on a prompt or pays for an extraction it cannot
+write.
+
 Every path that cannot merge cleanly leaves the existing file as it
 is, writes nothing, and exits 1 with the reason: a file that does not
 read as a model (checked before any model call), a merge that is
-refused, and a merge that would leave structural errors, as
-`barwise merge` does. When the extraction changes nothing, the file
-is left alone and the command exits 0; `--trail` is still written.
+refused, and, under `--yes`, a merge that would leave structural
+errors, as `barwise merge` does. When the extraction changes nothing,
+or every change is skipped, the file is left alone and the command
+exits 0; `--trail` is still written.
 
 ### import batch
 
