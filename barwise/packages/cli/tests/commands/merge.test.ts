@@ -27,7 +27,7 @@ const incoming = join(fixtures, "simple-modified.orm.yaml");
 
 describe("barwise merge", () => {
   it("writes the merged model to stdout, carrying the added type", async () => {
-    const result = await runCli(["merge", base, incoming]);
+    const result = await runCli(["merge", "--yes", base, incoming]);
     expect(result.exitCode).toBe(0);
     // simple-modified adds an Email value type; the merge must take it.
     expect(result.stdout).toContain("Email");
@@ -42,7 +42,7 @@ describe("barwise merge", () => {
     // carried into the merged model now, so the rule that already
     // existed for it fires and the command refuses to write.
     const fragment = join(fixtures, "fragment-typo-population.orm.yaml");
-    const result = await runCli(["merge", base, fragment]);
+    const result = await runCli(["merge", "--yes", base, fragment]);
 
     expect(result.exitCode).not.toBe(0);
     expect(`${result.stdout}${result.stderr}`).toContain("population/dangling-fact-type");
@@ -57,7 +57,7 @@ describe("barwise merge", () => {
     // would leave them untouched too.
     const before = [readFileSync(base, "utf8"), readFileSync(incoming, "utf8")];
     expect(before.every((text) => text.startsWith('orm_version: "1.0"'))).toBe(true);
-    const result = await runCli(["merge", base, incoming]);
+    const result = await runCli(["merge", "--yes", base, incoming]);
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain(`orm_version: "${CURRENT_ORM_VERSION}"`);
     expect([readFileSync(base, "utf8"), readFileSync(incoming, "utf8")]).toEqual(before);
@@ -66,21 +66,48 @@ describe("barwise merge", () => {
   it("writes to --output when asked", async () => {
     const dir = mkdtempSync(join(tmpdir(), "barwise-merge-"));
     const out = join(dir, "merged.orm.yaml");
-    const result = await runCli(["merge", base, incoming, "--output", out]);
+    const result = await runCli(["merge", "--yes", base, incoming, "--output", out]);
     expect(result.exitCode).toBe(0);
     expect(readFileSync(out, "utf8")).toContain("Email");
     // Output went to the file, not also to stdout.
     expect(result.stdout).toBe("");
   });
 
-  it("reports no changes when a model is merged with itself", async () => {
+  it("reports no changes when a model is merged with itself, needing no --yes", async () => {
     const result = await runCli(["merge", base, base]);
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("No changes");
   });
 
+  it("refuses with exit 2 and writes nothing when no terminal can answer and --yes is absent", async () => {
+    // Under vitest neither stdin nor stderr is a terminal: the CI case.
+    const dir = mkdtempSync(join(tmpdir(), "barwise-merge-"));
+    const out = join(dir, "merged.orm.yaml");
+    const result = await runCli(["merge", base, incoming, "--output", out]);
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain("Pass --yes");
+    expect(result.stdout).toBe("");
+    expect(existsSync(out)).toBe(false);
+
+    const json = await runCli(["merge", base, incoming, "--format", "json"]);
+    expect(json.exitCode).toBe(2);
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      valid: false,
+      refused: expect.stringContaining("--yes"),
+    });
+  });
+
+  it("skips a removal under --yes", async () => {
+    // The other direction: simple-modified's Email is a removal from it.
+    const dir = mkdtempSync(join(tmpdir(), "barwise-merge-"));
+    const out = join(dir, "merged.orm.yaml");
+    const result = await runCli(["merge", "--yes", incoming, base, "--output", out]);
+    expect(result.exitCode).toBe(0);
+    expect(readFileSync(out, "utf8")).toContain("Email");
+  });
+
   it("emits a machine-readable result under --format json", async () => {
-    const result = await runCli(["merge", base, incoming, "--format", "json"]);
+    const result = await runCli(["merge", "--yes", base, incoming, "--format", "json"]);
     expect(result.exitCode).toBe(0);
     const parsed = JSON.parse(result.stdout);
     expect(parsed.hasChanges).toBe(true);
@@ -93,6 +120,7 @@ describe("barwise merge", () => {
     const out = join(dir, "merged.orm.yaml");
     const result = await runCli([
       "merge",
+      "--yes",
       join(dir, "nope.orm.yaml"),
       incoming,
       "--output",
@@ -111,7 +139,7 @@ describe("barwise merge", () => {
     const dir = mkdtempSync(join(tmpdir(), "barwise-merge-"));
     const copy = join(dir, "base.orm.yaml");
     copyFileSync(base, copy);
-    const result = await runCli(["merge", copy, incoming]);
+    const result = await runCli(["merge", "--yes", copy, incoming]);
     expect(result.exitCode).toBe(0);
   });
 });
@@ -141,7 +169,7 @@ model:
     const b = join(dir, "b.orm.yaml");
     writeFileSync(a, supplierShop("a", "Vendor"), "utf-8");
     writeFileSync(b, supplierShop("b", "Supplier"), "utf-8");
-    const result = await runCli(["merge", a, b, "--format", "json"]);
+    const result = await runCli(["merge", "--yes", a, b, "--format", "json"]);
     expect(result.exitCode).toBe(0);
     const parsed = JSON.parse(result.stdout);
     expect(parsed.valid).toBe(true);
@@ -154,6 +182,7 @@ model:
     // before the refusal ot0 turned Dog into Cat and exited 0.
     const result = await runCli([
       "merge",
+      "--yes",
       join(fixtures, "pets-3x.orm.yaml"),
       join(fixtures, "pets-3x-swapped.orm.yaml"),
     ]);
@@ -218,7 +247,7 @@ model:
   it("refuses, naming the elements the flags need, and writes nothing", async () => {
     const { basePath, fragmentPath } = files(fragment20);
     const out = join(dir, "out.orm.yaml");
-    const result = await runCli(["merge", basePath, fragmentPath, "--output", out]);
+    const result = await runCli(["merge", "--yes", basePath, fragmentPath, "--output", out]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(fragmentPath);
     expect(result.stderr).toContain('"ot-c"');
@@ -228,7 +257,7 @@ model:
 
   it("refuses in JSON too, with the reason on stdout", async () => {
     const { basePath, fragmentPath } = files(fragment20);
-    const result = await runCli(["merge", basePath, fragmentPath, "--format", "json"]);
+    const result = await runCli(["merge", "--yes", basePath, fragmentPath, "--format", "json"]);
     expect(result.exitCode).toBe(1);
     const parsed = JSON.parse(result.stdout);
     expect(parsed.valid).toBe(false);
@@ -237,7 +266,7 @@ model:
 
   it("merges the same fragment once it carries no flag", async () => {
     const { basePath, fragmentPath } = files(fragment20.replace(", is_preferred: true", ""));
-    const result = await runCli(["merge", basePath, fragmentPath]);
+    const result = await runCli(["merge", "--yes", basePath, fragmentPath]);
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("Email");
   });
@@ -250,7 +279,7 @@ model:
       basePath,
       base20.replace("roles: [r-nr], is_preferred: true", "roles: [r-c], is_preferred: true"),
     );
-    const result = await runCli(["merge", basePath, fragmentPath]);
+    const result = await runCli(["merge", "--yes", basePath, fragmentPath]);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toContain(
       `Note: reading ${basePath} (2.0) dropped the is_preferred flag on constraint "u-nr"`,
