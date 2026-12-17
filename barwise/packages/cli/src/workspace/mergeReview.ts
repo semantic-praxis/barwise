@@ -15,7 +15,7 @@
  * file first (the spec's fourth open decision).
  */
 
-import type { OrmModel } from "@barwise/core";
+import type { Diagnostic, OrmModel } from "@barwise/core";
 import {
   type BreakingLevel,
   deltaLabel,
@@ -40,7 +40,7 @@ export interface ReviewIo {
 
 export type MergeOutcome =
   /** The accepted changes merged into a valid model, ready to write. */
-  | { readonly kind: "merged"; readonly model: OrmModel; }
+  | { readonly kind: "merged"; readonly model: OrmModel; readonly applied: number; }
   /** Nothing to write: no change was found, or every change was skipped. */
   | { readonly kind: "unchanged"; readonly reason: "no-changes" | "all-skipped"; }
   /** The user quit. Nothing is written, and that is not an error. */
@@ -50,7 +50,13 @@ export type MergeOutcome =
    * asked and `--yes` was absent, 1 when the accepted changes did not
    * merge into a valid model.
    */
-  | { readonly kind: "refused"; readonly exitCode: 1 | 2; readonly reason: string; };
+  | {
+    readonly kind: "refused";
+    readonly exitCode: 1 | 2;
+    readonly reason: string;
+    /** For exit 1: the merge's own diagnostics, for a command that reports them. */
+    readonly diagnostics?: readonly Diagnostic[];
+  };
 
 /** The answer Enter gives: yes for an addition or modification, no for a removal. */
 export function defaultAnswer(delta: ModelDelta): boolean {
@@ -100,7 +106,7 @@ export async function reviewMerge(
     const accepted = new Set(order.filter((i) => defaultAnswer(diff.deltas[i]!)));
     const result = mergeAccepted(existing, incoming, diff, accepted, target);
     return result.kind === "failed"
-      ? { kind: "refused", exitCode: 1, reason: result.reason }
+      ? { kind: "refused", exitCode: 1, reason: result.reason, diagnostics: result.diagnostics }
       : result;
   }
   if (!io.interactive) {
@@ -191,13 +197,17 @@ function mergeAccepted(
   target: string,
 ):
   | Extract<MergeOutcome, { kind: "merged" | "unchanged"; }>
-  | { readonly kind: "failed"; readonly reason: string; }
+  | {
+    readonly kind: "failed";
+    readonly reason: string;
+    readonly diagnostics: readonly Diagnostic[];
+  }
 {
   if (accepted.size === 0) return { kind: "unchanged", reason: "all-skipped" };
 
   const result = mergeAndValidate(existing, incoming, diff, accepted);
   if (result.model && result.isValid) {
-    return { kind: "merged", model: result.model };
+    return { kind: "merged", model: result.model, applied: accepted.size };
   }
   const reasons = result.diagnostics.map((d) => d.message).join("; ");
   const what = result.model
@@ -206,6 +216,7 @@ function mergeAccepted(
   return {
     kind: "failed",
     reason: `the merge into ${target} ${what}${reasons ? `: ${reasons}` : ""}`,
+    diagnostics: result.diagnostics,
   };
 }
 
