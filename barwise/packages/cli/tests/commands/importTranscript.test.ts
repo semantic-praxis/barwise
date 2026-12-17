@@ -404,6 +404,8 @@ describe("barwise import transcript (merge into existing --output)", () => {
       hasChanges: true,
       synonymCandidates: [],
       deltas: [objectTypeDelta("removed", "Gone")],
+      matching: "id-first",
+      recognizeRenames: false,
     };
 
     const before = readFileSync(outFile, "utf8");
