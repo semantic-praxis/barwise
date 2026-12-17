@@ -3,7 +3,7 @@
 Status: Draft -- no workstream implemented
 
 Created: 2026-12-16
-Last-updated: 2026-12-16
+Last-updated: 2026-12-17
 Tracking: barwise-pks
 Touches: barwise/packages/cli/src/commands/import/transcript.ts,
 barwise/packages/cli/src/commands/import/model.ts,
@@ -18,6 +18,7 @@ barwise/packages/core/src/diff/index.ts,
 barwise/packages/vscode/src/commands/ImportTranscriptCommand.ts,
 barwise/packages/cli/tests/commands/, barwise/packages/core/tests/diff/,
 barwise/docs/CLI.md, CLAUDE.md
+Plan-reviewed: 9649b90c (code-review, pr-review)
 
 ## Principle
 
