@@ -1,6 +1,6 @@
 # Import onto an existing model asks about each change, like `git add -p`
 
-Status: Draft -- no workstream implemented
+Status: In progress -- workstream 1 implemented (shared review order)
 
 Created: 2026-12-16
 Last-updated: 2026-12-17
