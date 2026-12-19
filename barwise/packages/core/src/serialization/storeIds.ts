@@ -14,6 +14,7 @@
 import { isMap, isScalar, isSeq, type Pair, parseDocument, stringify, type YAMLMap } from "yaml";
 import type { OrmModel } from "../model/OrmModel.js";
 import { OrmYamlSerializer, writeDocument40 } from "./OrmYamlSerializer.js";
+import { linesAfter } from "./yamlSplice.js";
 
 /** An id the file did not state, now written at `path`. */
 export interface StoredId {
@@ -135,14 +136,7 @@ function insertion(
   }
   // After the anchor's value, at the end of its last line, so a comment on
   // that line stays with it.
-  const valueEnd = endOf(anchor);
-  if (text[valueEnd - 1] === "\n") {
-    return { offset: valueEnd, text: lines.map((l) => `${indent}${l}${eol}`).join("") };
-  }
-  let lineEnd = text.indexOf("\n", valueEnd);
-  if (lineEnd === -1) lineEnd = text.length;
-  else if (text[lineEnd - 1] === "\r") lineEnd -= 1;
-  return { offset: lineEnd, text: lines.map((l) => `${eol}${indent}${l}`).join("") };
+  return linesAfter(text, endOf(anchor), lines.map((l) => `${indent}${l}`), eol);
 }
 
 /** Where a pair's value ends; its key's end when it has no value (`role:`). */

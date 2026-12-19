@@ -135,6 +135,7 @@
     "valueConstraintOf",
     "viewMembership",
     "withoutSubtypeFacts",
+    "writeDiagramLayout",
     "writeDocument",
     "writeDocument40"
   ],
