@@ -289,6 +289,12 @@
       "caught_by": "not-a-correction",
       "note": "The spec's Status line, which says two things the draft had wrong are recorded below and points at them. It records no correction of its own -- both are detected separately, as this spec's other two rows -- so giving it a verdict would count one finding twice. The detector over-matched on the pointer, which is what an over-inclusive detector is built to do."
     },
+    "diagram-save-splice::d79cac71f731": {
+      "spec": "diagram-save-splice.spec.md",
+      "excerpt": "status: workstreams 1 and 2 implemented (barwise-1062). one deviation from the plan: diagrams: with no value or ~ does not load (the 4.0 format wants a list), s",
+      "caught_by": "execution",
+      "note": "Writing the test for an empty `diagrams:` key showed the file does not load (the 4.0 format wants a list), so the planned block-list case is unreachable and the save refuses instead. Found by running the test."
+    },
     "diff-cross-fact-type-role-keys::a9313ea638ad": {
       "spec": "diff-cross-fact-type-role-keys.spec.md",
       "excerpt": "- measured over the 12 kernels' ddl round trip: 535 deltas to 520. of the 23 external uniquenesses, 15 now read as unchanged. the other 8 are real differences t",
