@@ -46,31 +46,46 @@ wrong is the comments inside one saved entry.
 
 In scope:
 
-- When a layout or view is saved from the diagram panel of a 4.0 file,
+- When a layout or view is saved from the diagram panel of a file the
+  current reader reads with no migration step (a 4.0 file today),
   the system shall change only the text of that layout's entry in
   `model.diagrams`, or add the entry (and the `diagrams` key when
   absent or empty), and leave every other byte of the file as it was. A
   block entry is replaced from its first key to the end of its last
-  value, so a comment after it stays; a flow entry (`- {name: A}`) is
-  replaced whole, braces included.
+  value, so a comment on the lines after it stays (a comment on the same
+  line as that last value is part of the entry and goes with it); a flow
+  entry (`- {name: A}`) is replaced whole, braces included. A new entry
+  goes after the last item's last value, before any comment lines that
+  follow it. A new `diagrams` key goes after the last key of `model`,
+  which is where the 4.0 writer puts it, so a later whole-file save does
+  not move it.
+- When the matched entry or the `diagrams` node holds an anchor, an
+  alias or a merge key, or when the spliced text does not read back to
+  the saved layout, the system shall take the rewrite path instead of
+  splicing.
 - When the file is open in an editor with unsaved changes, the system
   shall refuse, asking the user to save or revert the file first, and
-  write nothing.
+  write nothing. The check runs again after the last question (the view
+  name box, the rewrite question), just before the read, since the user
+  can type while either is up.
 - When the change can only be made by rewriting the whole file (a file
   older than 4.0, or a 4.0 file whose `model` is a flow map), the
   system shall ask first, naming the file's version and how many
   comments the rewrite drops, whatever that count is. Cancel writes
-  nothing.
+  nothing. The rewrite updates the layout by name (or adds it) and
+  refuses when its 4.0 text does not load strictly, so it never writes a
+  file the strict reader rejects.
 - When the file's version is newer than 4.0 or missing, or its text
-  does not parse, the system shall refuse with a message and write
-  nothing.
+  does not parse, or does not load (two layouts with one name are a load
+  error), the system shall refuse with a message and write nothing.
 - The file is read from disk and written back with no wait in between.
   When the save asked a question, the file is read again after the
   answer, so the edit is always computed from the text it replaces.
 - "Add to view" (`addGhostToView`) uses the same path. The promotion
-  in the open diagram stands either way, as today; when the file was
-  not changed, the message says the entity is in the view for this
-  session only.
+  in the open diagram stands either way, as today. When the view needed
+  a write and it was refused or cancelled, the message says the entity is
+  in the view for this session only; a show-all view needs no write and
+  keeps today's message.
 - The panel keeps building the layout as today, from the model read
   from the file: it keeps an existing layout's `elements` on Save
   layout and appends the ghost on Add to view. It reads leniently, as
@@ -152,7 +167,10 @@ list (`[]` and `[{name: A}]`) replaced as a block list; a flow entry in
 a block list (`- {name: A}`) replaced whole; `diagrams:` with no value
 or `~` given a block list, not a second key; an older file and
 a flow-map model reported as a rewrite with the comment count; a newer
-or missing version and unparseable text refused. Exported from
+or missing version, unparseable text and a duplicate layout name
+refused; an anchored or aliased entry taken to the rewrite path; a
+same-line comment on the last value and a comment after the last item
+placed as Scope says. Exported from
 `@barwise/core` and listed in `exports.json`.
 
 ### 2. The diagram panel uses it
@@ -193,8 +211,8 @@ without the second.
   item's own column, and tests cover both.
 - `diagrams:` with no value or `~`: replaced by a block list, never a
   second `diagrams` key.
-- A `diagrams` entry with a duplicate name: the first match is replaced,
-  as `getDiagramLayout` returns the first.
+- A `diagrams` entry with a duplicate name: the file does not load, so
+  the save is refused with the load error.
 - A file whose `model` mapping is a flow map: reported as a rewrite,
   which asks first.
 
