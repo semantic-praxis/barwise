@@ -16,7 +16,11 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { writeImport } from "./mergeImport.js";
 
-const DBT_SOURCE = { name: "the dbt project", changes: "imported changes" } as const;
+const DBT_SOURCE = {
+  name: "the dbt project",
+  changes: "imported changes",
+  output: "the import",
+} as const;
 
 export class ImportDbtCommand {
   async execute(): Promise<void> {
@@ -120,7 +124,8 @@ export class ImportDbtCommand {
       const summary = this.buildSummary(result.model, result.report);
       vscode.window.showInformationMessage(
         outcome === "merged"
-          ? `Merged into ${path.basename(outputUri.fsPath)}. ${summary}`
+          // The summary's counts are the whole import's, not what was accepted.
+          ? `Merged the accepted changes into ${path.basename(outputUri.fsPath)}.`
           : summary,
       );
     }

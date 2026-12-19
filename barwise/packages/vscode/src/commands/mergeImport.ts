@@ -34,10 +34,12 @@ export interface ImportSource {
   readonly name: string;
   /** What the review lists: "extracted changes", "imported changes". */
   readonly changes: string;
+  /** What the stop messages call the text not written: "the draft", "the import". */
+  readonly output: string;
 }
 
 /** The merge left the existing model as it was. */
-export const NOTHING_TO_WRITE = Symbol("nothing to write");
+const NOTHING_TO_WRITE = Symbol("nothing to write");
 
 /**
  * What sits where the draft will be written. An unreadable target's
@@ -87,7 +89,7 @@ export async function readExistingTarget(uri: vscode.Uri): Promise<ExistingTarge
  * missing file and an empty one are one state on purpose: neither holds
  * anything a write could lose.
  */
-export function sameTarget(before: ExistingTarget, after: ExistingTarget): boolean {
+function sameTarget(before: ExistingTarget, after: ExistingTarget): boolean {
   if (before.kind === "model" && after.kind === "model") return before.text === after.text;
   return before.kind === "absent" && after.kind === "absent";
 }
@@ -155,7 +157,7 @@ function buildSynonymNotes(
  * re-serialized over the user's file, dropping its comments and adding
  * the draft's annotations; the CLI already skips that write.
  */
-export async function mergeIntoExisting(
+async function mergeIntoExisting(
   existing: { readonly model: OrmModel; readonly text: string; },
   incomingModel: OrmModel,
   source: ImportSource,
@@ -317,7 +319,7 @@ async function reviewDeltas(
  * the current one and every comment goes (the CLI's merge does the same).
  * Said in the review, so accepting is a choice made knowing it.
  */
-export function writeCost(text: string): string | undefined {
+function writeCost(text: string): string | undefined {
   const comments = countComments(text);
   const version = /^orm_version:\s*["']?([^"'\s]+)/m.exec(text)?.[1];
   const older = version !== undefined && version !== CURRENT_ORM_VERSION;
@@ -334,20 +336,28 @@ export function writeCost(text: string): string | undefined {
  * merged through the review when a model is, and not at all when the
  * target cannot be read, the review is cancelled or leaves the model as it
  * was, or the file changed while the review was open. Opens the target
- * unless the import stopped. The transcript import has its own copy of
- * these steps around its annotation and paid model call; the dbt and code
- * imports have neither.
+ * unless the import stopped. Every palette import writes through here.
+ *
+ * @param options.existing - The target as the caller already read it: the
+ *   transcript import reads it before its paid model call, so a file it
+ *   must leave alone stops the import before the call is made.
+ * @param options.render - The text to write for a model; the serializer's
+ *   when absent. The transcript import annotates the draft.
  */
 export async function writeImport(
   outputUri: vscode.Uri,
   imported: OrmModel,
   source: ImportSource,
+  options: {
+    readonly existing?: ExistingTarget;
+    readonly render?: (model: OrmModel) => string;
+  } = {},
 ): Promise<"written" | "merged" | "unchanged" | "stopped"> {
   const name = path.basename(outputUri.fsPath);
-  const existing = await readExistingTarget(outputUri);
+  const existing = options.existing ?? await readExistingTarget(outputUri);
   if (existing.kind === "unreadable") {
     vscode.window.showErrorMessage(
-      `${name} ${existing.reason}, so it was left unchanged and the import was not written. `
+      `${name} ${existing.reason}, so it was left unchanged and ${source.output} was not written. `
         + "Save, fix or move the file, then import again.",
     );
     return "stopped";
@@ -364,16 +374,16 @@ export async function writeImport(
     if (!sameTarget(existing, current)) {
       vscode.window.showErrorMessage(
         current.kind === "unreadable"
-          ? `${name} ${current.reason}, so it was left unchanged and the import was not written.`
+          ? `${name} ${current.reason}, so it was left unchanged and ${source.output} was not written; import again.`
+          : current.kind === "absent"
+          ? `${name} was removed while ${source.name} was being imported, so the merge was not written; import again.`
           : `${name} changed while ${source.name} was being imported. `
-            + "It was left unchanged and the import was not written; import again.",
+            + `It was left unchanged and ${source.output} was not written; import again.`,
       );
       return "stopped";
     }
-    await vscode.workspace.fs.writeFile(
-      outputUri,
-      Buffer.from(serializer.serialize(final), "utf-8"),
-    );
+    const text = options.render ? options.render(final) : serializer.serialize(final);
+    await vscode.workspace.fs.writeFile(outputUri, Buffer.from(text, "utf-8"));
   }
 
   const doc = await vscode.workspace.openTextDocument(outputUri);

@@ -6,18 +6,16 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { getAnthropicApiKey } from "../llm/anthropicKey.js";
 import { CopilotLlmClient } from "../llm/CopilotLlmClient.js";
-import {
-  type ImportSource,
-  mergeIntoExisting,
-  NOTHING_TO_WRITE,
-  readExistingTarget,
-  sameTarget,
-} from "./mergeImport.js";
+import { type ImportSource, readExistingTarget, writeImport } from "./mergeImport.js";
 
 // Kept for the tests and callers that read the target through this module.
 export { readExistingTarget };
 
-const TRANSCRIPT_SOURCE: ImportSource = { name: "the transcript", changes: "extracted changes" };
+const TRANSCRIPT_SOURCE: ImportSource = {
+  name: "the transcript",
+  changes: "extracted changes",
+  output: "the draft",
+};
 
 const serializer = new OrmYamlSerializer();
 
@@ -120,52 +118,26 @@ export class ImportTranscriptCommand {
       return;
     }
 
-    // Step 5: Merge into the existing model, if there is one.
-    const finalModel = existing.kind === "model"
-      ? await mergeIntoExisting(existing, result.model, TRANSCRIPT_SOURCE)
-      : result.model;
-    if (finalModel === undefined) return; // Cancelled, or the merge failed.
-
-    // Step 6 runs only when there is something to write. When the merge
-    // left the model as it was, the summary and the log still report what
-    // the extraction found, as the CLI does.
+    // Steps 5 to 7: merge into the model already there, if any, through the
+    // review; annotate the draft; write it over the file the merge was
+    // computed from and no other, then open it. The extraction and the
+    // review can take minutes, and a target created or edited meanwhile
+    // would be replaced by a draft or a merge that never saw it, so the
+    // write re-reads the target first. When the merge left the model as it
+    // was, the summary and the log still report what the extraction found,
+    // as the CLI does.
     let todoCount = 0;
     let noteCount = 0;
-    if (finalModel !== NOTHING_TO_WRITE) {
-      // Step 6: Serialize and annotate, then write over the file the merge
-      // was computed from and no other. The extraction and the review can
-      // take minutes, and a target created or edited meanwhile would be
-      // replaced by a draft or a merge that never saw it. The re-read
-      // narrows that window to the one await before the write; it does
-      // not close it.
-      const rawYaml = serializer.serialize(finalModel);
-      const annotated = annotateOrmYaml(rawYaml, result);
-      const current = await readExistingTarget(outputUri);
-      if (!sameTarget(existing, current)) {
-        const name = path.basename(outputUri.fsPath);
-        vscode.window.showErrorMessage(
-          current.kind === "unreadable"
-            ? `${name} ${current.reason}, so it was left unchanged and the draft was not written; import again.`
-            : current.kind === "absent"
-            ? `${name} was removed while the transcript was being imported, so the merge was not written; import again.`
-            : `${name} changed while the transcript was being imported. `
-              + "It was left unchanged and the draft was not written; import again.",
-        );
-        return;
-      }
-      await vscode.workspace.fs.writeFile(
-        outputUri,
-        Buffer.from(annotated.yaml, "utf-8"),
-      );
-      todoCount = annotated.todoCount;
-      noteCount = annotated.noteCount;
-    }
-
-    // Step 7: Open the model, written or left as it was.
-    if (finalModel !== NOTHING_TO_WRITE || existing.kind === "model") {
-      const doc = await vscode.workspace.openTextDocument(outputUri);
-      await vscode.window.showTextDocument(doc);
-    }
+    const outcome = await writeImport(outputUri, result.model, TRANSCRIPT_SOURCE, {
+      existing,
+      render: (model) => {
+        const annotated = annotateOrmYaml(serializer.serialize(model), result);
+        todoCount = annotated.todoCount;
+        noteCount = annotated.noteCount;
+        return annotated.yaml;
+      },
+    });
+    if (outcome === "stopped") return;
 
     // Step 8: Report results.
     const summary = buildSummary(result, todoCount, noteCount);

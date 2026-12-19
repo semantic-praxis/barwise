@@ -162,7 +162,10 @@ describe.each(commands)("the %s import onto its target", (_label, run) => {
     // Supplier is a removal, unselected by default, so it stays.
     expect(typesIn(state.written.get(TARGET)!)).toEqual(["Customer", "Order", "Supplier"]);
     expect(state.reviewTitles).toEqual(["Review imported changes (uncheck to reject)"]);
-    expect(state.infos.some((m) => m.startsWith("Merged into shop.orm.yaml."))).toBe(true);
+    expect(state.infos.some((m) => m.startsWith("Merged the accepted changes into shop.orm.yaml.")))
+      .toBe(
+        true,
+      );
   });
 
   it("says in the review that a target's comments are dropped", async () => {
@@ -201,6 +204,14 @@ describe.each(commands)("the %s import onto its target", (_label, run) => {
     await run();
     expect(state.written.has(TARGET)).toBe(false);
     expect(state.errors[0]).toContain("has unsaved changes in an editor");
+  });
+
+  it("writes nothing when the target is removed during the review, and says so", async () => {
+    state.files.set(TARGET, modelYaml("Supplier"));
+    state.duringReview = () => state.files.delete(TARGET);
+    await run();
+    expect(state.written.has(TARGET)).toBe(false);
+    expect(state.errors[0]).toContain("was removed while the");
   });
 
   it("writes nothing when the target changes during the review", async () => {

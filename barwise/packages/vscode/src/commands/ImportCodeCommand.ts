@@ -103,6 +103,7 @@ export class ImportCodeCommand {
     const outcome = await writeImport(outputUri, result.model, {
       name: `the ${displayName} project`,
       changes: "imported changes",
+      output: "the import",
     });
     if (outcome === "stopped") return;
 
@@ -115,7 +116,11 @@ export class ImportCodeCommand {
       if (result.warnings.length > 0) {
         msg += ` ${result.warnings.length} warning(s).`;
       }
-      if (outcome === "merged") msg = `Merged into ${path.basename(outputUri.fsPath)}. ${msg}`;
+      // The counts are the whole import's, not what the review accepted.
+      if (outcome === "merged") {
+        msg = `Merged the accepted changes into ${path.basename(outputUri.fsPath)}.`
+          + ` Confidence: ${result.confidence}.`;
+      }
       vscode.window.showInformationMessage(msg);
     }
 
