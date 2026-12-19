@@ -35,14 +35,17 @@ stays. This spec does the same for a diagram layout.
 ## Should the edit be finer than one diagram entry? (resolved: no)
 
 A layout is machine-written: a list of element ids and an x and y for
-each. Across the 164 tracked `.orm.yaml` files in the repository, one has
-a `diagrams` section, and it holds no comment (measured 2026-12-19 with
-the `yaml` lexer over each section's range). Replacing the one entry
-being saved keeps every comment outside that entry, which is where people
-write them. A key-by-key edit of `positions` would keep comments inside
-the entry too, at the cost of a diff engine for maps; nothing in the
-corpus needs it. If one appears, the entry-level edit is still correct,
-and only that entry's comments are at stake.
+each. People write comments about the model, above and beside the
+elements they describe, not inside a block of coordinates the panel
+rewrites on every save. Replacing the one entry being saved keeps every
+comment outside that entry. A key-by-key edit of `positions` would keep
+comments inside the entry too, at the cost of a diff engine for maps.
+The repository has no evidence either way: of the 164 tracked
+`.orm.yaml` files, the only one with a `diagrams` section is a
+malformed test fixture
+(`core/tests/fixtures/malformed/3.0/diagram-excess-property.orm.yaml`,
+measured 2026-12-19). So this rests on reasoning, and the cost of being
+wrong is the comments inside one saved entry.
 
 ## Scope
 
@@ -50,16 +53,34 @@ In scope:
 
 - When a layout or view is saved from the diagram panel of a 4.0 file,
   the system shall change only the text of that layout's entry in
-  `model.diagrams`, or add the entry (and the `diagrams` key when absent),
-  and leave every other byte of the file as it was.
-- When the file is open in an editor, the system shall read the editor's
-  text, apply the change as an editor edit (so it can be undone), and
-  save the document only if it had no unsaved changes before the edit.
-- When the file is older than 4.0 and holds comments, the system shall
-  ask before saving, naming the version and the comment count, because
-  the save rewrites it as 4.0 and drops them. When it holds none, the
-  save rewrites it as today.
-- "Add to view" (`addGhostToView`) uses the same path.
+  `model.diagrams`, or add the entry (and the `diagrams` key when
+  absent), and leave every other byte of the file as it was. The
+  replaced text ends at the entry's last value, so a comment after it
+  stays.
+- When the file is open in an editor, the system shall read the
+  editor's text, apply the change as an editor edit (so it can be
+  undone), and save the document only if it had no unsaved changes
+  before the edit. When it had, the layout stays in the unsaved buffer,
+  the panel says so, and the panel marks the layout saved only when the
+  document is next saved.
+- When the change can only be made by rewriting the whole file (a file
+  older than 4.0, or a 4.0 file whose `model` is a flow map), the
+  system shall ask first, naming the file's version and how many
+  comments the rewrite drops, whatever that count is. Cancel writes
+  nothing.
+- When the file's version is newer than 4.0 or missing, or its text
+  does not parse, the system shall refuse with a message and write
+  nothing.
+- When the editor's text changes between reading it and applying the
+  edit (the user typed while the question was up), the system shall
+  compute the edit again from the current text, so an edit is always
+  applied to the text it was computed from.
+- "Add to view" (`addGhostToView`) uses the same path. On Cancel it
+  says nothing was added.
+- The panel keeps building the layout as today: it reads the model from
+  the editor's text, keeps an existing layout's `elements` on Save
+  layout, and appends the ghost on Add to view. `writeDiagramLayout`
+  writes the finished layout it is given.
 
 Out of scope:
 
@@ -83,19 +104,23 @@ Out of scope:
 @barwise/core (pure)
   writeDiagramLayout(yaml, layout) ->
     | { kind: "splice", text, start, end, insert }   // 4.0 file
-    | { kind: "rewrite", text, version, comments }   // older file
+    | { kind: "rewrite", text, version, comments }   // older file, or 4.0 flow-map model
+    | { kind: "refuse", reason }                     // newer or missing version, unparseable
   - parses with `yaml` parseDocument, finds model.diagrams[name == layout.name]
-  - replaces that item's range with the entry written by serializeDiagramLayout,
-    at the item's own indentation and line ending; or appends an item; or adds
-    `diagrams:` at the end of `model`
-  - an older file: the whole-file 4.0 rewrite, with the comment count
+  - replaces that item from its first key to the end of its last value
+    with the entry written by serializeDiagramLayout, at the item's own
+    column and line ending; or appends an item after the last one; or adds
+    `diagrams:` after the last key of `model`, adding a final newline the
+    file lacks first
+  - a rewrite: the whole-file 4.0 serialization, with the comment count
 
 barwise-vscode
-  applyLayoutEdit(uri, edit) -> WorkspaceEdit.replace on the open document,
-    then document.save() only when it was clean before
-  DiagramPanel: saveLayout, saveView, addGhostToView read the document's
-    text (openTextDocument), build the layout, call writeDiagramLayout,
-    confirm a "rewrite" that would drop comments, then applyLayoutEdit
+  applyLayoutEdit(document, result) -> WorkspaceEdit.replace on the document,
+    then document.save() only when it was clean before; reports whether it saved
+  DiagramPanel: saveLayout, saveView, addGhostToView read document.getText()
+    and document.version, build the layout from that text as today, call
+    writeDiagramLayout, ask before a rewrite, recompute when the version moved,
+    then applyLayoutEdit; markSaved now, or on the document's next save
 ```
 
 ## Alternatives considered
@@ -113,22 +138,27 @@ barwise-vscode
   editor save already writes 4.0, so the older file takes the same path,
   with a question when it would lose comments.
 
-## Workstreams (each independently shippable)
+## Workstreams
 
 ### 1. `writeDiagramLayout` in core
 
-The pure function and its tests: replace an existing entry, add one to an
-existing list, add the `diagrams` key, CRLF files, a comment before and
-after the entry kept, a flow `diagrams: []` replaced as a block list, and
-an older file reported as a rewrite with its comment count. Exported from
+The pure function and its tests: replace an existing entry (block list
+at column 2, column 4, and at the key's own column); add one to an
+existing list; add the `diagrams` key, also to a file with no final
+newline; CRLF files; a comment before the entry, after its last value at
+the item's indentation, and at the list's indentation, all kept; a flow
+list (`[]` and `[{name: A}]`) replaced as a block list; an older file and
+a flow-map model reported as a rewrite with the comment count; a newer
+or missing version and unparseable text refused. Exported from
 `@barwise/core` and listed in `exports.json`.
 
 ### 2. The diagram panel uses it
 
-`applyLayoutEdit` and the three call sites. Tests cover the clean and
-dirty document cases with the extension's existing `vscode` test double,
-where one exists; otherwise the decision about saving is a pure helper
-tested directly.
+`applyLayoutEdit` and the three call sites. `applyLayoutEdit` takes the
+document and the result, so its tests use a small fake document
+(`getText`, `version`, `isDirty`, `save`) and a fake edit applier,
+covering a clean document (saved), a dirty one (not saved), and a
+version that moved (recomputed).
 
 Both workstreams ship in one pull request: the first has no caller
 without the second.
@@ -147,10 +177,13 @@ without the second.
   edits; (c) refuse until they save. Recommended: (a), because (b)
   saves work the user did not ask to save and (c) adds a step for no
   safety gain.
-- **An older file with comments.** Options: ask (a modal naming the
+- **A whole-file rewrite.** Options: ask every time (a modal naming the
   version and the comment count, with "Rewrite as 4.0" and "Cancel"),
-  refuse outright, or rewrite silently as today. Recommended: ask,
-  because it is the user's file and the loss is theirs to accept.
+  ask only when comments would be lost, refuse outright, or rewrite
+  silently as today. Recommended: ask every time, because the rewrite
+  reformats every line, and a 2.0 file also loses the flags its read
+  drops (barwise-pwn), which this spec does not count. Reporting those
+  flags in the question is out of scope here.
 
 ## Risks and testing
 
@@ -159,8 +192,8 @@ without the second.
   item's own column, and tests cover both.
 - A `diagrams` entry with a duplicate name: the first match is replaced,
   as `getDiagramLayout` returns the first.
-- A file whose `model` mapping is a flow map: reported as a rewrite
-  rather than spliced.
+- A file whose `model` mapping is a flow map: reported as a rewrite,
+  which asks first.
 
 ## Non-goals
 
