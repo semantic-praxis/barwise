@@ -38,6 +38,7 @@ const state = vi.hoisted(() => ({
   logged: [] as string[],
   opened: [] as string[],
   shown: [] as { label: string; description?: string; picked?: boolean; }[],
+  placeholders: [] as string[],
 }));
 
 vi.mock("vscode", () => ({
@@ -53,8 +54,12 @@ vi.mock("vscode", () => ({
     showInputBox: async (options: { value: string; }) => options.value,
     withProgress: async (_options: unknown, task: () => Promise<unknown>) => task(),
     // Accept the pre-selected changes, as a user pressing Enter would.
-    showQuickPick: async (items: { label: string; picked?: boolean; }[]) => {
+    showQuickPick: async (
+      items: { label: string; picked?: boolean; }[],
+      options?: { placeHolder?: string; },
+    ) => {
       state.shown = items;
+      state.placeholders.push(options?.placeHolder ?? "");
       return state.rejectAll ? [] : items.filter((i) => i.picked);
     },
     showTextDocument: async () => undefined,
@@ -114,9 +119,8 @@ vi.mock("@barwise/llm", async (importOriginal) => ({
   },
 }));
 
-const { ImportTranscriptCommand, readExistingTarget } = await import(
-  "../../src/commands/ImportTranscriptCommand.js"
-);
+const { ImportTranscriptCommand } = await import("../../src/commands/ImportTranscriptCommand.js");
+const { readExistingTarget } = await import("../../src/commands/mergeImport.js");
 
 function modelYaml(...types: string[]): string {
   return [
@@ -137,6 +141,7 @@ function run(): Promise<void> {
 
 beforeEach(() => {
   state.shown = [];
+  state.placeholders = [];
   state.files.clear();
   state.readErrors.clear();
   state.written.clear();
@@ -175,6 +180,15 @@ describe("a target the import cannot read", () => {
     expect(state.errors[0]).toContain("could not be read (is a directory)");
   });
 
+  it("stops when the target cannot be read for lack of permission", async () => {
+    state.readErrors.set(TARGET, { code: "NoPermissions", message: "permission denied" });
+    await run();
+
+    expect(state.configRead).toBe(0);
+    expect([...state.written.keys()]).toEqual([]);
+    expect(state.errors[0]).toContain("could not be read (permission denied)");
+  });
+
   it("stops when the target has unsaved changes in an editor", async () => {
     state.files.set(TARGET, modelYaml("Person"));
     state.dirty = [TARGET];
@@ -209,6 +223,16 @@ describe("a target the import can read", () => {
 
     expect(state.errors).toEqual([]);
     expect(state.written.get(TARGET)).toContain("name: Order");
+  });
+
+  it("says in the review that the merge adds the draft's comments", async () => {
+    state.files.set(TARGET, modelYaml("Person"));
+    state.extracted = modelYaml("Person", "Order");
+    await run();
+
+    expect(state.placeholders[0]).toContain(
+      "and adds the extraction's TODO and NOTE comments.",
+    );
   });
 
   it("lists the changes in review order, each level under its separator", async () => {
@@ -318,7 +342,7 @@ describe("readExistingTarget", () => {
   });
 
   it("gives a readable reason when the failure is not an Error", async () => {
-    vi.spyOn(OrmYamlSerializer.prototype, "deserialize").mockImplementationOnce(() => {
+    vi.spyOn(OrmYamlSerializer.prototype, "migrate").mockImplementationOnce(() => {
       throw "bad document";
     });
     state.files.set(TARGET, modelYaml("Person"));
