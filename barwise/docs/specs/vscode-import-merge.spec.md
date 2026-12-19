@@ -1,6 +1,7 @@
 # VS Code's dbt and code imports merge into a model already at their target
 
-Status: Draft -- no workstream implemented
+Status: Workstream 1 implemented (barwise-pks stays open for the review of
+the CLI half in #1171 to #1173).
 
 Created: 2026-12-19
 Last-updated: 2026-12-19
