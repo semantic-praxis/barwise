@@ -48,7 +48,8 @@ export type MergeOutcome =
   /**
    * Nothing is written, and the command fails: 2 when no one could be
    * asked and `--yes` was absent, 1 when the accepted changes did not
-   * merge into a valid model.
+   * merge into a valid model (under `--yes`, or when the user declined
+   * to review again after seeing why).
    */
   | {
     readonly kind: "refused";
@@ -65,7 +66,9 @@ export function defaultAnswer(delta: ModelDelta): boolean {
 
 /** The message a run with no terminal and no `--yes` refuses with. */
 export function noTerminalReason(target: string): string {
-  return `${target} exists, so this would merge into it, and merging asks about `
+  // Worded for both callers: an import merges into its target, and
+  // `barwise merge` merges onto its base but writes elsewhere.
+  return `merging onto ${target} asks about `
     + "each change, which needs a terminal. Pass --yes to apply the default answers "
     + "(additions and modifications applied, removals skipped).";
 }
@@ -131,7 +134,16 @@ export async function reviewMerge(
     // with this pass's answers as the defaults.
     io.say(`${result.reason[0]!.toUpperCase()}${result.reason.slice(1)}.\n`);
     const reply = await io.ask("Review again or quit [r,Q]? ");
-    if (reply?.trim().toLowerCase() !== "r") return { kind: "quit" };
+    // Declining is not a plain quit: the run ends on a failed merge, and a
+    // script running this must be able to tell it from a clean one.
+    if (reply?.trim().toLowerCase() !== "r") {
+      return {
+        kind: "refused",
+        exitCode: 1,
+        reason: result.reason,
+        diagnostics: result.diagnostics,
+      };
+    }
     defaults = new Map(order.map((i) => [i, accepted.has(i)]));
   }
 }

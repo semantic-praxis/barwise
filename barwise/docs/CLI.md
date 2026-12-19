@@ -275,8 +275,11 @@ nothing.
 Neither input file is modified. The merged model goes to stdout unless
 `--output` names a file. If the merge produces structural errors,
 nothing is written anywhere: under `--yes` the command exits 1, and in
-the review it names them and asks whether to review again or quit -- a
-broken model on disk is worse than no model.
+the review it names them and asks whether to review again or quit, and
+quitting there exits 1 -- a broken model on disk is worse than no model.
+When every change is skipped, the base model is written as it was, so
+output sent to a file is never left empty; an `--output` that names the
+base itself is left untouched.
 
 Merge never pairs elements by content. Its diff pairs by id and name
 only, so a new element of the same shape as one in the base (a
@@ -607,7 +610,8 @@ Options:
 The import summary (element counts, confidence, warnings) goes to
 stderr, keeping stdout a clean pipe for the YAML.
 
-Every import, this one and each below, merges into an `--output` that
+Every import, this one and each below but `import batch` (which writes
+new files under `--output-dir`), merges into an `--output` that
 already holds a model instead of replacing it, and asks about each
 change before it writes anything, one at a time, the way `git add -p`
 does. Breaking changes come first, then caution, then safe. Each prompt
@@ -616,8 +620,9 @@ reads `Apply this change [Y,n,a,d,q,?]?`:
 - `y` applies the change and `n` skips it. Enter takes the default,
   which is yes for an addition or a modification and no for a removal
   (the prompt then reads `[y,N,a,d,q,?]`).
-- `a` applies the remaining additions and modifications, and still
-  asks about each removal.
+- `a` applies this change, even when it is a removal, and every
+  remaining addition and modification; each remaining removal is still
+  asked about.
 - `d` skips every remaining change.
 - `q`, or the end of input (Ctrl-D), quits and writes nothing.
 - `?` prints this list.
@@ -626,7 +631,7 @@ A removal is something the file has and the import did not find, such
 as a table you added by hand, so its default is to keep it. If the
 changes you accepted would leave structural errors, the command names
 them and asks whether to review again, with your answers as the new
-defaults, or quit.
+defaults, or quit; quitting there writes nothing and exits 1.
 
 `--yes` skips the questions and takes the defaults: every addition and
 modification, no removal. Before the import runs, two cases refuse and

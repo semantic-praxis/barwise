@@ -196,14 +196,13 @@ describe("reviewMerge at a terminal", () => {
     expect(names(outcome)).toEqual(["Order", "Person"]);
   });
 
-  it("quits rather than writing when the user does not ask to review again", async () => {
+  it("fails with exit 1, writing nothing, when the user does not ask to review again", async () => {
     const first = scripted(["", "", ""]);
     await review(ordering(false), ordering(true), first.io);
     const order = first.shown().split("\n").filter((l) => l.startsWith("["));
     const answers = order.map((l) => (l.includes("Object type: Order") ? "n" : "y"));
-    expect(await review(ordering(false), ordering(true), scripted([...answers, ""]).io)).toEqual({
-      kind: "quit",
-    });
+    expect(await review(ordering(false), ordering(true), scripted([...answers, ""]).io))
+      .toMatchObject({ kind: "refused", exitCode: 1 });
   });
 });
 
