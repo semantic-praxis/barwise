@@ -7,9 +7,10 @@ found" and nothing of it is committed)
 Created: 2026-11-05
 Last-updated: 2026-11-05
 Tracking: barwise-cpc (barwise-5v9 is WS3's finding, barwise-yjo is WS4's;
-barwise-1008, barwise-1014 and barwise-1017 are the earlier pairwise
-findings this subsumes; `docs/specs/core-model-laws.spec.md` deferred the
-Alloy oracle this revisits)
+barwise-1008 is the earlier pairwise finding this subsumes, and
+barwise-1014 and barwise-1017, its siblings, were fixed on main in
+December 2026; `docs/specs/core-model-laws.spec.md` deferred the Alloy
+oracle this revisits)
 Touches: +barwise/reasoner/, barwise/pyproject.toml, barwise/uv.lock,
 barwise/package.json, package.json, .github/workflows/ci.yml,
 barwise/scripts/lib/changed-class.mjs, CLAUDE.md,
@@ -82,10 +83,12 @@ rather than editing the laws spec, whose conclusion was right.
 
 barwise-1008 asks for a rule reporting two frequency constraints on one
 role whose intervals do not meet, and two value constraints with disjoint
-sets; barwise-1017 asks for one reporting an enumeration no member of
-which its data type admits. Each is a decidable pairwise check that
-belongs in core as a pure rule, and the spike found five more of the
-kind (table below). Writing them one by one is the escape trail the laws
+sets; barwise-1017 asked for one reporting an enumeration no member of
+which its data type admits, and that one landed on 2026-12-11 as
+`constraint/value-type-admits-nothing`, at error severity, with no eval
+suite bump needed (no recorded payload tripped it). Each is a decidable
+pairwise check that belongs in core as a pure rule, and the spike found
+five more of the kind (table below). Writing them one by one is the escape trail the laws
 spec named as its revisit trigger -- and it is also the right fast path,
 because a rule in core runs on every surface with no Python installed.
 
@@ -171,16 +174,16 @@ bound-stable. The 141 uninstantiable object types are the same at both
 bounds. The cores, classified by the constraint kinds they name at
 `N = 5`:
 
-| Core shape (count of fact types)                             | What it means                                                                                  | Example                                                                   | Validator today                                            |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| one object-type cardinality, `0..0` (34)                     | a type declared empty, so every fact type it plays is empty                                    | gen-248: `ot3` is `0..0`, two fact types fall                             | silent                                                     |
-| one object-type cardinality, min above enumeration size (32) | a value type with 1 or 2 values and "at least 3 instances"                                     | `values=2`, cardinality `3..5`                                            | silent (barwise-1017's shape, one declaration over)        |
-| disjunctive mandatory over subtypes + two cardinalities (25) | the supertype needs `>= k`, every instance must be a subtype, the subtype allows fewer         | gen-194: `ot0` is `2..6`, exhaustive over `ot1`, `ot1` is `0..1`          | silent                                                     |
-| frequency alone (5)                                          | `min >= 2` over every role of its fact type: a set of tuples cannot repeat one                 | gen-241: unary fact type, frequency `2..6`                                | silent on the schema; errors only once a population exists |
-| equality + exclusion, sometimes + subset (3)                 | two role sequences that must be equal and disjoint are both empty, and a subset of them is too | gen-216: `ft3.r0 = ft1.r0`, `ft3.r0` excludes `ft1.r0`, `ft0.r0 ⊆ ft1.r0` | silent                                                     |
-| ring + value comparison (1)                                  | symmetric on `(r0, r1)` with `r0 > r1`: `(a, b)` forces `(b, a)`, and both cannot hold         | gen-071                                                                   | silent                                                     |
-| unary cardinality `0..0` (1)                                 | a fact type declared empty                                                                     | gen-039                                                                   | silent on the schema                                       |
-| other mixes of the above (9)                                 |                                                                                                |                                                                           |                                                            |
+| Core shape (count of fact types)                             | What it means                                                                                  | Example                                                                   | Validator today                                                                                                                          |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| one object-type cardinality, `0..0` (34)                     | a type declared empty, so every fact type it plays is empty                                    | gen-248: `ot3` is `0..0`, two fact types fall                             | silent                                                                                                                                   |
+| one object-type cardinality, min above enumeration size (32) | a value type with 1 or 2 values and "at least 3 instances"                                     | `values=2`, cardinality `3..5`                                            | silent; the neighbouring shape, enumeration against data type, is `constraint/value-type-admits-nothing` since 2026-12-11 (barwise-1017) |
+| disjunctive mandatory over subtypes + two cardinalities (25) | the supertype needs `>= k`, every instance must be a subtype, the subtype allows fewer         | gen-194: `ot0` is `2..6`, exhaustive over `ot1`, `ot1` is `0..1`          | silent                                                                                                                                   |
+| frequency alone (5)                                          | `min >= 2` over every role of its fact type: a set of tuples cannot repeat one                 | gen-241: unary fact type, frequency `2..6`                                | silent on the schema; errors only once a population exists                                                                               |
+| equality + exclusion, sometimes + subset (3)                 | two role sequences that must be equal and disjoint are both empty, and a subset of them is too | gen-216: `ft3.r0 = ft1.r0`, `ft3.r0` excludes `ft1.r0`, `ft0.r0 ⊆ ft1.r0` | silent                                                                                                                                   |
+| ring + value comparison (1)                                  | symmetric on `(r0, r1)` with `r0 > r1`: `(a, b)` forces `(b, a)`, and both cannot hold         | gen-071                                                                   | silent                                                                                                                                   |
+| unary cardinality `0..0` (1)                                 | a fact type declared empty                                                                     | gen-039                                                                   | silent on the schema                                                                                                                     |
+| other mixes of the above (9)                                 |                                                                                                |                                                                           |                                                                                                                                          |
 
 The ten models named here were run through `ValidationEngine`: every
 non-info diagnostic is `structural/id-not-from-name`, a completeness
@@ -195,7 +198,8 @@ Second, most of them are the **generator's**: `arbOrmModel` draws
 object-type cardinality `min 0..3, span 0..5`, so `0..0` arrives in 28 of
 848 object types, and it draws cardinality independently of the
 enumeration size and of subtyping. That is barwise-1014's finding
-(same-path join operands) at a larger scale: the laws run over models
+(same-path join operands, fixed in #1109 on 2026-12-16) at a larger
+scale: the laws run over models
 that admit no population, and a reader of a law failure may hunt a
 defect that is not there. Which of those draws are legitimate inputs the
 laws should tolerate, and which are generator defects, is WS4's question
@@ -269,18 +273,18 @@ Out of scope, deferred to a named place:
 
 ## Inventory
 
-| Module                                                        | Current state                                                                               | Verdict                                                              |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `packages/core/src/validation/rules/constraintConsistency.ts` | shape checks on one constraint at a time; no rule reads two constraints together (verified) | WS3 adds the pairwise rules the cores justify; nothing else changes  |
-| `packages/core/src/validation/rules/completenessWarnings.ts`  | `checkConflictingIdentification` is the one "conflict" rule, and it is about identifiers    | untouched                                                            |
-| `packages/core/src/counterexample/`                           | one population per constraint; unaware of the others (barwise-1015)                         | untouched; WS1's witness is the joint counterpart, not a replacement |
-| `packages/core/tests/arbitraries/model.ts`                    | draws cardinality `0..3 + span 0..5` independently of enumeration and subtyping             | WS4 decides which draws are defects, measured by the lane            |
-| `optimizer/`                                                  | the DSPy lane: Python, dev-time, shells out to the CLI                                      | untouched; the pattern, not the home (Open decision 1)               |
-| `pyproject.toml`, `uv.lock`                                   | one project, dependency groups `sqlglot` and `scripts`                                      | WS1 adds group `reasoner` with a pinned `z3-solver`                  |
-| `scripts/lib/changed-class.mjs`, `.github/workflows/ci.yml`   | the `optimizer` predicate gates `test:optimizer`                                            | WS1 adds a `reasoner` predicate and step on the same pattern         |
-| `docs/adr/governance.orm.yaml`, `scripts/check-adr-model.mjs` | the schema judges populations drawn from the repository                                     | untouched; WS2 checks the schema itself                              |
-| `docs/adr/probes.json`                                        | 14 gated decisions probed                                                                   | WS2 adds the row for the new gate                                    |
-| `packages/dbt/src/sql/SqlglotBridge.ts` (and formats' twin)   | a TS surface running `uv run --frozen --only-group sqlglot` with an embedded program        | untouched; the precedent any later surface would follow              |
+| Module                                                        | Current state                                                                                                                                       | Verdict                                                              |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `packages/core/src/validation/rules/constraintConsistency.ts` | shape checks on one constraint at a time; no rule reads two constraints together (verified)                                                         | WS3 adds the pairwise rules the cores justify; nothing else changes  |
+| `packages/core/src/validation/rules/completenessWarnings.ts`  | `checkConflictingIdentification` is the one "conflict" rule, and it is about identifiers                                                            | untouched                                                            |
+| `packages/core/src/counterexample/`                           | one population per constraint; unaware of the others (barwise-1015)                                                                                 | untouched; WS1's witness is the joint counterpart, not a replacement |
+| `packages/core/tests/arbitraries/model.ts`                    | draws cardinality `0..3 + span 0..5` independently of enumeration and subtyping                                                                     | WS4 decides which draws are defects, measured by the lane            |
+| `optimizer/`                                                  | the DSPy lane: Python, dev-time, shells out to the CLI                                                                                              | untouched; the pattern, not the home (Open decision 1)               |
+| `pyproject.toml`, `uv.lock`                                   | one project, dependency groups `sqlglot` and `scripts`                                                                                              | WS1 adds group `reasoner` with a pinned `z3-solver`                  |
+| `scripts/lib/changed-class.mjs`, `.github/workflows/ci.yml`   | the `optimizer` predicate gates `test:optimizer`                                                                                                    | WS1 adds a `reasoner` predicate and step on the same pattern         |
+| `docs/adr/governance.orm.yaml`, `scripts/check-adr-model.mjs` | the schema judges populations drawn from the repository                                                                                             | untouched; WS2 checks the schema itself                              |
+| `docs/adr/probes.json`                                        | 14 gated decisions probed                                                                                                                           | WS2 adds the row for the new gate                                    |
+| `packages/formats/src/sql/SqlglotBridge.ts`                   | a TS surface running `uv run --frozen --only-group sqlglot` with an embedded program (dbt's twin is gone; dbt composes formats' cascade since #942) | untouched; the precedent any later surface would follow              |
 
 `check:adr-model` looks affected and is not: it fills the governance
 schema's populations and asks core whether they obey it. WS2 asks the
@@ -364,9 +368,10 @@ at run time, it is rewritten in TypeScript one layer out (the optimizer rule).
   pursued.
 - **Do nothing; keep the deferral.** Supported by the shipped models,
   which show no conflict. Rejected because the generated models show
-  seven classes the validator cannot see, two of which are open issues
-  already (barwise-1008, barwise-1017), and because the cheapest form of
-  the lane (WS1) is a few hundred lines with one pinned dependency.
+  seven classes the validator cannot see, one of which is an open issue
+  already (barwise-1008) and one of whose neighbours has since been fixed
+  as a pure rule (barwise-1017), and because the cheapest form of the
+  lane (WS1) is a few hundred lines with one pinned dependency.
 
 ## Workstreams (each independently shippable)
 
@@ -427,7 +432,7 @@ after WS4 and keep only the shapes that still occur.
 barwise-yjo. A vitest script (not a law) writes `arbOrmModel`'s sample at `SEED` and
 `RUNS` as 4.0 files to a directory, and the lane reads them. From the
 report, decide per draw whether it is a generator defect, as
-barwise-1014 decided for same-path join operands: `0..0` cardinality,
+barwise-1014 did for same-path join operands (#1109): `0..0` cardinality,
 cardinality minimum above enumeration size, and a supertype minimum above
 an exhaustive subtype's maximum are the candidates. A draw kept as a
 legitimate input is recorded in the laws' baselines with the lane's
@@ -502,7 +507,9 @@ workstream delivers the query and a report.
    defensible) or warning (fires on models that import cleanly today,
    and `0..0` may be deliberate). Recommended: error for a conflict
    between constraints, warning for a single constraint that declares an
-   element empty. Either moves eval scores and bumps the suite.
+   element empty. Either may move eval scores and bump the suite;
+   barwise-1017's rule landed at error severity without a bump because
+   no recorded payload tripped it, which is the check to run first.
 7. **The default bound.** `N = 4` for the gate, derived from the shipped
    models' largest minimum plus one; the tool itself takes `--bound` and
    reports bound-limited findings. A bound is a threshold, and the number
@@ -536,7 +543,8 @@ workstream delivers the query and a report.
 - No existing behaviour changes before WS3, so nothing in the suite
   guards WS1 and WS2 but their own tests; WS3 is covered by the
   validator's fixture tests and the laws, and its baselines move as
-  barwise-1008 and barwise-1017 record.
+  barwise-1008 records and barwise-1017's fix showed (the counterexample
+  law's baseline went from 110 to 75 occurrences).
 - The Python tier is a second runtime in CI. The optimizer step's
   comments in `ci.yml` record every way that went wrong (an unpinned
   interpreter, a lock with two resolutions, a project that was not an

@@ -138,6 +138,39 @@
       ],
       "note": "Genuinely unimplemented, and the header is right. The spec names formats/tests/ and trial-baseline.json, so any formats fix counts. These are the 2026-12-15 landings of #1060, #1065, #1080, #1110, #1126, #1132, #1133 and #1135 (NORMA, DDL, composite keys, and Avro/OpenAPI component names) with their branch commits, plus 54962965, which updates two DDL import tests after #1053 and #1065 met on main. Only #1110 (barwise-2oq) touches the OpenAPI export, and it renames component keys; it writes none of the value-type keywords this spec plans. 5dd43a2a (barwise-hex, #1115) only repoints the C05 merge row of trial-baseline.json to a new issue and changes nothing this spec plans. Remove this row when workstream 1 ships and the Status says so."
     },
+    "schema-satisfiability.spec.md": {
+      "status": "Draft -- no workstream implemented (a throwaway spike ran on\n2026-11-05 in a scratch directory; its numbers are in \"What the spike\nfound\" and nothing of it is committed)",
+      "commits": [
+        "b9e67e82",
+        "33abd8a7",
+        "4dc36602",
+        "9e1408f4",
+        "f455e724",
+        "06e55273",
+        "c9e03c95",
+        "4ca10595",
+        "34120325",
+        "66ef2e62",
+        "cac1f000",
+        "da388f70",
+        "e7bf8439",
+        "bf0d5b40",
+        "788cd6bb",
+        "88dd1714",
+        "ffe86848",
+        "e6a5cb76",
+        "63d3f29c",
+        "aed87a86",
+        "4ab65227",
+        "52663c9c",
+        "35b1962e",
+        "5d964ec1",
+        "d183cb2b",
+        "47286c6e",
+        "0f2566bc"
+      ],
+      "note": "Genuinely unimplemented, and the header is right: no workstream of this spec has started (no barwise/reasoner/, no reasoner dependency group, no check:schema-satisfiable, no new rule in constraintConsistency.ts for the spike shapes). The 27 commits are unrelated work on files the Touches: names, read 2026-12-19: probe rows added to docs/adr/probes.json by the ADR enforcement batches; model.ts changes for the merge laws (model-merge-stages WS1-2) and the join-operand fix (barwise-1014, #1109); ruleId.ts and constraintConsistency.ts gaining constraint/value-type-admits-nothing (barwise-1017), constraint/duplicate-role (barwise-ik3) and the population-key rule (barwise-1001), each a single-constraint check and none of the joint shapes this spec names; changed-class.mjs classifier edits (barwise-esc) and dprint wraps; and the merges carrying them. Rows were not opened for the three re-edits of 2026-11-06 to 11-08 because --only did not exist then. Remove this row when WS1 ships and the Status says so."
+    },
     "subject-areas.spec.md": {
       "status": "Draft -- no workstream implemented",
       "commits": [
