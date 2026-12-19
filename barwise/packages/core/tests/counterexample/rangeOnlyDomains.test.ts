@@ -18,7 +18,9 @@ import type { Counterexample } from "../../src/counterexample/Counterexample.js"
 import { generateCounterexamples } from "../../src/counterexample/CounterexampleGenerator.js";
 import type { ValueRange } from "../../src/model/ObjectType.js";
 import { OrmModel } from "../../src/model/OrmModel.js";
+import { RULE_ID } from "../../src/validation/ruleId.js";
 import { populationValidationRules } from "../../src/validation/rules/populationValidation.js";
+import { ValidationEngine } from "../../src/validation/ValidationEngine.js";
 import { graphFor } from "../helpers/graphFor.js";
 
 interface Options {
@@ -251,11 +253,15 @@ describe("a probe fills its other roles with values those roles accept", () => {
     // non-integers admits nothing at all. The minter answers for the
     // narrowest layer and leaves the contradiction visible, rather than
     // choosing a value for no reason -- the model error is real and
-    // belongs in front of the modeller (barwise-1017).
-    expect(rulesTripped(makeModel({ playerContradiction: true }))).toEqual([
+    // belongs in front of the modeller (barwise-1017), which is where
+    // `constraint/value-type-admits-nothing` puts it, with no population.
+    const model = makeModel({ playerContradiction: true });
+    expect(rulesTripped(model)).toEqual([
       "population/uniqueness-violation",
       "population/value-type-data-type-violation",
     ]);
+    expect(new ValidationEngine().validate(model).map((d) => d.ruleId))
+      .toContain(RULE_ID.valueTypeAdmitsNothing);
   });
 });
 

@@ -33,9 +33,10 @@
     "dbt-round-trip-fixed-point.spec.md": {
       "status": "Draft -- no workstream implemented",
       "commits": [
-        "5c973a30"
+        "5c973a30",
+        "8efdede6"
       ],
-      "note": "Genuinely unimplemented, and the header is right. 5c973a30 is the merge of main into the barwise-tjg branch (#1075): the branch edits dbtMapping/testedReferences.ts for the dbt import, main had edited dbtMapping/factTypes.ts for barwise-ozl, and the merge only combines them. Neither touches the export or render paths this spec plans. Remove this row when workstream 1 ships and the Status says so."
+      "note": "Genuinely unimplemented, and the header is right. 5c973a30 is the merge of main into the barwise-tjg branch (#1075): the branch edits dbtMapping/testedReferences.ts for the dbt import, main had edited dbtMapping/factTypes.ts for barwise-ozl, and the merge only combines them. 8efdede6 is the merge of main into the barwise-hex branch (#1115); it touches trial-baseline.json only by combining main's rows with that branch's repoint of the C05 merge row. Neither touches the export or render paths this spec plans. Remove this row when workstream 1 ships and the Status says so."
     },
     "eval-difficulty-calibration.spec.md": {
       "status": "Draft for review (design only -- no transcript authored in this\nPR)",
@@ -130,9 +131,10 @@
         "f2278bc4",
         "44434ec5",
         "a15bce13",
-        "54962965"
+        "54962965",
+        "5dd43a2a"
       ],
-      "note": "Genuinely unimplemented, and the header is right. The spec names formats/tests/ and trial-baseline.json, so any formats fix counts. These are the 2026-12-15 landings of #1060, #1065, #1080, #1110, #1126, #1132, #1133 and #1135 (NORMA, DDL, composite keys, and Avro/OpenAPI component names) with their branch commits, plus 54962965, which updates two DDL import tests after #1053 and #1065 met on main. Only #1110 (barwise-2oq) touches the OpenAPI export, and it renames component keys; it writes none of the value-type keywords this spec plans. Remove this row when workstream 1 ships and the Status says so."
+      "note": "Genuinely unimplemented, and the header is right. The spec names formats/tests/ and trial-baseline.json, so any formats fix counts. These are the 2026-12-15 landings of #1060, #1065, #1080, #1110, #1126, #1132, #1133 and #1135 (NORMA, DDL, composite keys, and Avro/OpenAPI component names) with their branch commits, plus 54962965, which updates two DDL import tests after #1053 and #1065 met on main. Only #1110 (barwise-2oq) touches the OpenAPI export, and it renames component keys; it writes none of the value-type keywords this spec plans. 5dd43a2a (barwise-hex, #1115) only repoints the C05 merge row of trial-baseline.json to a new issue and changes nothing this spec plans. Remove this row when workstream 1 ships and the Status says so."
     },
     "subject-areas.spec.md": {
       "status": "Draft -- no workstream implemented",

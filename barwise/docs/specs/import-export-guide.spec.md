@@ -1,11 +1,12 @@
 # The import and export guide states what the registry holds, and what each export drops
 
-Status: Draft -- no workstream implemented; open decisions resolved
+Status: Accepted -- workstreams 1 and 2 implemented 2026-12-11; workstream 3 not started
 
 Created: 2026-12-11
 Last-updated: 2026-12-11
 Tracking: barwise-4hh
 Touches: barwise/docs/IMPORT_EXPORT.md, barwise/docs/NORMA_VS_ORM_YAML.md,
+barwise/docs/CLI.md,
 +barwise/packages/cli/tests/docs/importExportDocs.test.ts,
 barwise/packages/cli/tests/docs/gettingStartedDocs.test.ts,
 barwise/trial/loss-sets/ddl.json, barwise/trial/loss-sets/norma.json,
@@ -84,7 +85,8 @@ In scope:
 - The SQL import section shall document `barwise import sql --dialect`,
   which reads the same seven dialects.
 - The guide shall document `--domain` and `--surrogate-keys` for export,
-  `--infer-references` for `import model`, `import sql` and `import code`,
+  `--infer-references` for `import model` and `import sql` (the code
+  importers do not take it),
   and `--samples`, `--alternatives` and `--trail` for `import transcript`,
   each as a `barwise ...` code span that `gettingStartedDocs.test.ts`
   checks against the live command.
@@ -328,3 +330,86 @@ it shapes.
 - No new registry fields.
 - No rewrite of `docs/CLI.md` or `NORMA_VS_ORM_YAML.md` beyond the
   round-trip claims named in Scope.
+
+## Implementation notes
+
+Workstream 1, 2026-12-11:
+
+- The drift test checks the planted changes in Acceptance as test cases
+  that edit the guide in memory, so they stay checked after the PR; it
+  also fails when it can read no matrix at all, which is what the old
+  guide's five-column table gave it.
+- Adding the guide to `gettingStartedDocs.test.ts` found a stale command
+  in the Lineage section: `barwise lineage` and `barwise impact`, where
+  the CLI has `barwise lineage status` and `barwise lineage impact`.
+  Fixed.
+- The value-range limitation is removed on the strength of
+  `NormaToOrmMapper.test.ts` ("maps value types with value ranges",
+  one range with no upper bound and one with an exclusive upper bound).
+- The NORMA import Limitations also said diagram layout is not preserved.
+  The importer reads each NORMA diagram into a saved layout
+  (`norma/mapping/diagrams.ts`, `NormaDiagramScope.test.ts`), so the
+  guide now says positions come in and shape sizes and styling do not.
+  `NormaExportFormat.ts` and `NormaXmlSerializer.ts` still say in their
+  header comments that the export is semantic-only with no geometry; that
+  predates norma-export workstream 2 and is left for a code change
+  (barwise-xfh).
+- `NORMA_VS_ORM_YAML.md` made the round-trip claim in two more places
+  than the five Scope names: the opening of "Fidelity to the ORM 2
+  standard" and the closing line of "When to use which". Both now name
+  the open losses. RT-B now says the losses were found on RT-A and are
+  unchecked on RT-B.
+- The drift test also fails on a second section for one format and on a
+  matrix cell other than Yes or --, from the code review.
+
+Workstream 2, 2026-12-11:
+
+- Each "What it drops" list was read from the exporter's code and
+  checked by exporting probe models (a model with a ring, frequency,
+  exclusion, subset, a constraint over subtypes, deontic constraints,
+  derived fact types, a unary, an objectification, a range, a note, an
+  alias and populations; a fact type between two value types; learn's
+  order-fulfillment step-08; the auction-project domains; and for NORMA
+  an export, re-import and diff of all twelve trial kernels).
+- Drops that were neither a format limit nor tracked became issues, so
+  every entry can name one: barwise-l9o (deontic written as enforced, all
+  four relational exports), barwise-hyw (a fact type between two value
+  types dropped by the mapping), barwise-dqx (no rows for absorbed fact
+  types in DDL and dbt), barwise-f4e (OpenAPI and Avro drop what their
+  formats can carry), barwise-s0g (DDL and dbt drop readings, notes,
+  aliases and the model name), barwise-hdo (no dbt test for a value
+  constraint), barwise-uq9 (NORMA drops aliases, formality, a subtype's
+  defining rule and the model header), and barwise-pl9 (the Ossie round
+  trip and loss set this workstream was to file). barwise-vbt is
+  unrelated to the lists: `import model` on a directory path fails with
+  EISDIR before it can refuse a directory format, found while checking
+  the new CLI.md line.
+- The drift test now also requires every export section to have a list
+  whose entries each say "format limit" or name an issue the tracker has.
+  It does not require the issue to be open: closing an issue is a
+  tracker-only change (`check:tracker-closes`), so an open-issue check
+  would make every such close fail a CLI test.
+- barwise-ro8's constraint half did not reproduce: C02, the kernel the
+  issue names, now round-trips through NORMA with no constraint change,
+  and no other kernel showed one. Its definition half still holds, so
+  the guide cites ro8 for definitions only in the new list and leaves
+  the Round trip paragraph to workstream 3's re-grade.
+- The NORMA export writes diagram positions (writeDiagrams); the guide's
+  section already said so, and the stale code comment is barwise-xfh.
+- Scope said `docs/CLI.md` already documented every option. It did not:
+  `export` had no `--dialect`, and `import transcript` had none of
+  `--samples`, `--alternatives` and `--trail`. All four are added
+  there too, and `import model --format` now lists `sql`.
+- The shared export options were documented as read by every export.
+  Ossie reads none of them and runs no validation, NORMA reads only
+  `--strict`, and only DDL and dbt read `--no-examples`; the guide now
+  says which export reads each.
+- From the code review: the CLI.md lines this workstream added copy
+  registry values (the dialects for `export --dialect` and
+  `import sql --dialect`, the text importers for `import model --format`,
+  the `--samples` range), so the drift test reads them against
+  `SQL_DIALECTS`, the importers with `parse`, and `MIN_SAMPLES` and
+  `MAX_SAMPLES`. The drops check now also reads issue ids in a list's
+  lead-in, ends a list at its first blank line, and accepts "Format
+  limit" only at the start of a sentence. The NORMA `uuid` entry cites
+  barwise-ro8 because PR #1060, which fixes it, tracks it there.

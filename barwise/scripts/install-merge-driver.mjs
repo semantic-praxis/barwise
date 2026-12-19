@@ -26,8 +26,8 @@
  * Exit 0 installed, and also when there is nothing to install into: no git
  * repository (an unpacked archive), or a cwd that is not the top of the
  * work tree (barwise unpacked inside another project's checkout, whose
- * repository is not ours to configure). Like husky beside it in `prepare`,
- * it says so and lets the install go on. Exit 1 when installing fails.
+ * repository is not ours to configure). Like install-hooks.mjs beside it in
+ * `prepare`, it says so and lets the install go on. Exit 1 when installing fails.
  */
 import { execFileSync } from "node:child_process";
 import {

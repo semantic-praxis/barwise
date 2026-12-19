@@ -52,6 +52,7 @@ export const RULE_ID = {
   cardinalityMaxLessThanMin: "constraint/cardinality-max-less-than-min",
   cardinalityNonUnary: "constraint/cardinality-non-unary",
   disjunctiveMandatoryTooFewRoles: "constraint/disjunctive-mandatory-too-few-roles",
+  duplicateRoleInConstraint: "constraint/duplicate-role",
   equalityArityMismatch: "constraint/equality-arity-mismatch",
   exclusionTooFewRoles: "constraint/exclusion-too-few-roles",
   subtypeConstraintTooFewSubtypes: "constraint/subtype-constraint-too-few-subtypes",
@@ -82,6 +83,7 @@ export const RULE_ID = {
   subsetArityMismatch: "constraint/subset-arity-mismatch",
   valueComparisonInvalidRole: "constraint/value-comparison-invalid-role",
   valueConstraintInvalidRole: "constraint/value-constraint-invalid-role",
+  valueTypeAdmitsNothing: "constraint/value-type-admits-nothing",
   derivedWithPopulation: "derivation/derived-with-population",
   missingRule: "derivation/missing-rule",
   danglingFactType: "population/dangling-fact-type",
@@ -372,6 +374,17 @@ const RULE_DESCRIPTORS = {
         `Exclusive-or constraint over ${span} must reference at least 2 roles.`,
     },
   },
+  [RULE_ID.duplicateRoleInConstraint]: {
+    severity: "error",
+    description:
+      "A constraint's list of roles names one role more than once, so its reading names that role's player twice and states something the constraint does not.",
+    messages: {
+      default: (kind: string, ftName: string, roleId: string): string =>
+        `${kind} constraint in fact type "${ftName}" names role id "${roleId}" more than once in one list of roles.`,
+      acrossFactTypes: (kind: string, span: string, roleId: string): string =>
+        `${kind} constraint over ${span} names role id "${roleId}" more than once in one list of roles.`,
+    },
+  },
   [RULE_ID.externalUniquenessAllLocal]: {
     severity: "warning",
     description:
@@ -585,6 +598,15 @@ const RULE_DESCRIPTORS = {
     messages: {
       default: (ftName: string, constraintRoleId: string): string =>
         `Value constraint in fact type "${ftName}" references role id "${constraintRoleId}" which does not belong to this fact type.`,
+    },
+  },
+  [RULE_ID.valueTypeAdmitsNothing]: {
+    severity: "error",
+    description:
+      "A value type's value constraint holds nothing its own data type admits, so no population can play it.",
+    messages: {
+      default: (otName: string, dataTypeName: string): string =>
+        `Value type "${otName}" declares data type ${dataTypeName}, and no value or range in its value constraint is one that type admits, so no value can play it.`,
     },
   },
   [RULE_ID.derivedWithPopulation]: {
