@@ -11,6 +11,7 @@ barwise/packages/vscode/src/commands/ImportCodeCommand.ts,
 +barwise/packages/vscode/src/commands/mergeImport.ts,
 barwise/packages/vscode/tests/unit/importTranscriptTarget.test.ts,
 +barwise/packages/vscode/tests/unit/importOntoExisting.test.ts
+Plan-reviewed: ff94909e (code-review, pr-review)
 
 ## Principle
 
