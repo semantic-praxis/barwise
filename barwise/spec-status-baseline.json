@@ -33,9 +33,12 @@
     "dbt-round-trip-fixed-point.spec.md": {
       "status": "Draft -- no workstream implemented",
       "commits": [
+        "1257095f",
+        "fad62383",
+        "5c973a30",
         "8efdede6"
       ],
-      "note": "Genuinely unimplemented, and the header is right. 8efdede6 is the merge of main into the barwise-hex branch (#1115); it touches trial-baseline.json only by combining main's rows with that branch's repoint of the C05 merge row, and changes nothing this spec plans. Remove this row when workstream 1 ships and the Status says so."
+      "note": "Genuinely unimplemented, and the header is right. 5c973a30 is the merge of main into the barwise-tjg branch (#1075): the branch edits dbtMapping/testedReferences.ts for the dbt import, main had edited dbtMapping/factTypes.ts for barwise-ozl, and the merge only combines them. fad62383 merges main into the replacement branch (#1178) and brings in only main's tracker and Vite changes; 1257095f is that PR's review fix to the same fold (an unstated to_columns pairing, removing only the folded test). 8efdede6 is the merge of main into the barwise-hex branch (#1115); it touches trial-baseline.json only by combining main's rows with that branch's repoint of the C05 merge row. Neither touches the export or render paths this spec plans. Remove this row when workstream 1 ships and the Status says so."
     },
     "eval-difficulty-calibration.spec.md": {
       "status": "Draft for review (design only -- no transcript authored in this\nPR)",
@@ -50,6 +53,15 @@
         "58122dc1"
       ],
       "note": "Genuinely unimplemented, and the header is right. This spec's deliverables are five detectors -- invariant, escaping mutation, throw, law, api -- each with a baseline that ratchets. None exists: there is no detector script, no baseline file, and check-core-purity.mjs still checks exactly the four things it checked before (no I/O, clock, randomness, or LLM SDK). The commit below changed how that script RESOLVES THE REPOSITORY ROOT -- it now imports the guarded REPO_ROOT from lib/tracked.mjs instead of running its own git rev-parse, so it refuses rather than crashing when git answers emptily (barwise-989 WS2, docs/specs/gate-refusal-contract.spec.md). That is the gate-refusal contract reaching a file this spec happens to name; it measures nothing this spec plans. Same proxy false positive the gate's own header describes. Remove this row when the first detector ships and the Status says so."
+    },
+    "merge-queue.spec.md": {
+      "status": "Draft -- no workstream implemented",
+      "commits": [
+        "adb1bded",
+        "f2df2bbb",
+        "589cc7a9"
+      ],
+      "note": "Genuinely unimplemented, and the header is right. The three are merges of main into other branches (barwise-944 test-type ratchet, barwise-hig gh parser), which brought earlier merge-guard.mjs and merge-delegation.md changes along; none adds a merge_group trigger, a queue-aware merge record or any other piece this spec plans. Remove this row when workstream 1 ships and the Status says so."
     },
     "model-issues-tab.spec.md": {
       "status": "Draft -- no workstream implemented",
