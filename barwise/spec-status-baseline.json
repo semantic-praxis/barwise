@@ -33,9 +33,10 @@
     "dbt-round-trip-fixed-point.spec.md": {
       "status": "Draft -- no workstream implemented",
       "commits": [
+        "5c973a30",
         "8efdede6"
       ],
-      "note": "Genuinely unimplemented, and the header is right. 8efdede6 is the merge of main into the barwise-hex branch (#1115); it touches trial-baseline.json only by combining main's rows with that branch's repoint of the C05 merge row, and changes nothing this spec plans. Remove this row when workstream 1 ships and the Status says so."
+      "note": "Genuinely unimplemented, and the header is right. 5c973a30 is the merge of main into the barwise-tjg branch (#1075): the branch edits dbtMapping/testedReferences.ts for the dbt import, main had edited dbtMapping/factTypes.ts for barwise-ozl, and the merge only combines them. 8efdede6 is the merge of main into the barwise-hex branch (#1115); it touches trial-baseline.json only by combining main's rows with that branch's repoint of the C05 merge row. Neither touches the export or render paths this spec plans. Remove this row when workstream 1 ships and the Status says so."
     },
     "eval-difficulty-calibration.spec.md": {
       "status": "Draft for review (design only -- no transcript authored in this\nPR)",
