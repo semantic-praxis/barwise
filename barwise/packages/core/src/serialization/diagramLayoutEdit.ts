@@ -31,8 +31,9 @@ import {
 } from "yaml";
 import type { DiagramLayout } from "../model/DiagramLayout.js";
 import type { OrmModel } from "../model/OrmModel.js";
+import { compareCodeUnits } from "../util/compareCodeUnits.js";
 import { countComments } from "./comments.js";
-import { OrmYamlSerializer } from "./OrmYamlSerializer.js";
+import { OrmYamlSerializer, writeDocument40 } from "./OrmYamlSerializer.js";
 import { planRead } from "./schemaVersion.js";
 import { type OrmYamlDiagramLayout, serializeDiagramLayout } from "./yaml/diagram.js";
 
@@ -45,6 +46,8 @@ export type DiagramLayoutWrite =
     readonly start: number;
     readonly end: number;
     readonly insert: string;
+    /** Comments inside the replaced entry, which go with it. */
+    readonly comments: number;
   }
   /** The whole file rewritten as the current format; `comments` is how many it drops. */
   | {
@@ -53,6 +56,12 @@ export type DiagramLayoutWrite =
     /** The version the file states. */
     readonly version: string;
     readonly comments: number;
+    /**
+     * Why the entry could not be spliced: the file is an older format, or
+     * its text is one a splice cannot place safely (a flow-map `model`, an
+     * anchored or aliased `diagrams` entry, a splice that did not read back).
+     */
+    readonly reason: "older-format" | "unsafe-text";
   }
   /** Nothing can be written; `reason` is a sentence for the user. */
   | { readonly kind: "refuse"; readonly reason: string; };
@@ -67,10 +76,15 @@ export function writeDiagramLayout(yaml: string, layout: DiagramLayout): Diagram
     return { kind: "refuse", reason: `The file does not parse: ${doc.errors[0]!.message}` };
   }
   const stated = doc.get("orm_version");
-  if (typeof stated !== "string" && typeof stated !== "number") {
+  if (stated === undefined || stated === null) {
     return { kind: "refuse", reason: "The file states no orm_version." };
   }
-  const version = String(stated);
+  if (typeof stated !== "string") {
+    // `orm_version: 4.0` unquoted is the number 4; naming it "format 4"
+    // would send the user looking for a version that does not exist.
+    return { kind: "refuse", reason: "The file's orm_version is not a quoted version string." };
+  }
+  const version = stated;
   const plan = planRead(version);
   if (!plan.ok) {
     return {
@@ -89,11 +103,19 @@ export function writeDiagramLayout(yaml: string, layout: DiagramLayout): Diagram
     return { kind: "refuse", reason: `The file does not load: ${(err as Error).message}` };
   }
 
-  if (plan.reader === "current" && plan.steps.length === 0) {
+  const current = plan.reader === "current" && plan.steps.length === 0;
+  if (current) {
     const spliced = splice(yaml, doc, layout);
-    if (spliced && readsBack(serializer, spliced.text, layout)) return spliced;
+    if (spliced && readsBack(serializer, model, spliced.text, layout)) return spliced;
   }
-  return rewrite(serializer, model, yaml, version, layout);
+  return rewrite(
+    serializer,
+    model,
+    yaml,
+    version,
+    layout,
+    current ? "unsafe-text" : "older-format",
+  );
 }
 
 /** The whole-file rewrite, refused when its text would not load strictly. */
@@ -103,6 +125,7 @@ function rewrite(
   yaml: string,
   version: string,
   layout: DiagramLayout,
+  reason: "older-format" | "unsafe-text",
 ): DiagramLayoutWrite {
   if (model.getDiagramLayout(layout.name)) model.updateDiagramLayout(layout);
   else model.addDiagramLayout(layout);
@@ -118,18 +141,38 @@ function rewrite(
       }`,
     };
   }
-  return { kind: "rewrite", text, version, comments: countComments(yaml) };
+  return { kind: "rewrite", text, version, comments: countComments(yaml), reason };
 }
 
-/** Whether `text` loads and holds `layout` as the writer would state it. */
-function readsBack(serializer: OrmYamlSerializer, text: string, layout: DiagramLayout): boolean {
+/**
+ * Whether `text` loads to the model `before` loaded to, with `layout` in
+ * place of its namesake: the layout as the writer would state it, every
+ * other layout, and everything outside `diagrams`, unchanged.
+ */
+function readsBack(
+  serializer: OrmYamlSerializer,
+  before: OrmModel,
+  text: string,
+  layout: DiagramLayout,
+): boolean {
   try {
-    const read = serializer.deserialize(text, { lenient: true }).getDiagramLayout(layout.name);
-    return read !== undefined
-      && canonical(serializeDiagramLayout(read)) === canonical(serializeDiagramLayout(layout));
+    const after = serializer.deserialize(text, { lenient: true });
+    const expected = before.diagramLayouts.some((d) => d.name === layout.name)
+      ? before.diagramLayouts.map((d) => (d.name === layout.name ? layout : d))
+      : [...before.diagramLayouts, layout];
+    return canonical(withoutDiagrams(after)) === canonical(withoutDiagrams(before))
+      && canonical(after.diagramLayouts.map(serializeDiagramLayout))
+        === canonical(expected.map(serializeDiagramLayout));
   } catch {
     return false;
   }
+}
+
+/** The model as the 4.0 writer states it, less its diagrams. */
+function withoutDiagrams(model: OrmModel): Record<string, unknown> {
+  const stated: Record<string, unknown> = { ...writeDocument40(model).model };
+  delete stated["diagrams"];
+  return stated;
 }
 
 /** JSON with every object's keys sorted, so key order does not count. */
@@ -137,7 +180,7 @@ function canonical(value: unknown): string {
   return JSON.stringify(value, (_k, v: unknown) =>
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(
-        Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)),
+        Object.entries(v as Record<string, unknown>).sort(([a], [b]) => compareCodeUnits(a, b)),
       )
       : v);
 }
@@ -148,6 +191,8 @@ type Splice = Extract<DiagramLayoutWrite, { kind: "splice"; }>;
 function splice(yaml: string, doc: Document, layout: DiagramLayout): Splice | undefined {
   const modelNode = doc.get("model", true);
   if (!isMap(modelNode) || modelNode.flow || modelNode.items.length === 0) return undefined;
+  // A key with no text (`: x`, `? `) has no position to write beside.
+  if ((modelNode.items as Pair[]).some((p) => !isScalar(p.key) || !p.key.range)) return undefined;
   const eol = yaml.includes("\r\n") ? "\r\n" : "\n";
   const entry = serializeDiagramLayout(layout);
   const pairs = modelNode.items as Pair[];
@@ -247,6 +292,7 @@ function replace(yaml: string, from: number, to: number, insert: string): Splice
     start: from,
     end: to,
     insert,
+    comments: countComments(yaml.slice(from, to)),
   };
 }
 
@@ -296,8 +342,18 @@ function column(yaml: string, offset: number): number {
   return offset - (yaml.lastIndexOf("\n", offset - 1) + 1);
 }
 
-/** The offset of the `-` that opens the list item starting at `offset`. */
+/**
+ * The offset of the `-` that opens the list item starting at `offset`:
+ * the first non-blank character of the nearest line, at or above the
+ * item's, that starts with `- `. A hyphen inside a comment between the
+ * dash and the item's first key is not it.
+ */
 function dashBefore(yaml: string, offset: number): number {
-  const dash = yaml.lastIndexOf("-", offset - 1);
-  return dash === -1 ? offset : dash;
+  let lineStart = yaml.lastIndexOf("\n", offset - 1) + 1;
+  for (;;) {
+    const marker = /^[ \t]*-(?=[ \t]|$)/m.exec(yaml.slice(lineStart, offset));
+    if (marker && marker.index === 0) return lineStart + marker[0].length - 1;
+    if (lineStart === 0) return offset;
+    lineStart = yaml.lastIndexOf("\n", lineStart - 2) + 1;
+  }
 }

@@ -1,5 +1,6 @@
 import {
   type DiagramLayout,
+  type DiagramLayoutWrite,
   isScopedView,
   type OrmModel,
   OrmYamlSerializer,
@@ -14,6 +15,30 @@ import type { DiagramMeta, OutboundMessage } from "./protocol.js";
 import { buildTabPanels, type TabPanels } from "./tabPanels.js";
 
 const saveSerializer = new OrmYamlSerializer();
+
+type Rewrite = Extract<DiagramLayoutWrite, { kind: "rewrite"; }>;
+
+/** "1 comment", "3 comments". */
+function countOf(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/** Whether the user already agreed to this rewrite: same version, same loss. */
+function sameRewrite(agreed: DiagramLayoutWrite | undefined, now: Rewrite): boolean {
+  return agreed?.kind === "rewrite" && agreed.version === now.version
+    && agreed.comments === now.comments;
+}
+
+/** The question before a whole-file rewrite, saying why it is one and what it drops. */
+function rewriteQuestion(fileName: string, what: string, result: Rewrite): string {
+  const why = result.reason === "older-format"
+    ? `${fileName} is format ${result.version}, so saving the ${what} rewrites the whole file as format 4.0`
+    : `${fileName} is written in a way the ${what} cannot be added to line by line, so saving it rewrites the whole file`;
+  const loss = result.comments === 0
+    ? "and reformats every line"
+    : `and drops its ${countOf(result.comments, "comment")}`;
+  return `${why}, ${loss}.`;
+}
 
 /**
  * Hosts the ORM diagram webview -- a thin VS Code adapter over a
@@ -396,13 +421,14 @@ export class DiagramPanel {
       vscode.window.showErrorMessage(`Failed to save ${what}: ${reason}`);
       return "stopped";
     };
-    const compute = () => {
-      const text = fs.readFileSync(filePath, "utf-8");
+    const compute = (): DiagramLayoutWrite | undefined => {
+      let text: string;
       let model: OrmModel;
       try {
+        text = fs.readFileSync(filePath, "utf-8");
         model = saveSerializer.deserialize(text, { lenient: true });
       } catch (err) {
-        return { kind: "refuse" as const, reason: (err as Error).message };
+        return { kind: "refuse", reason: (err as Error).message };
       }
       const layout = build(model);
       return layout ? writeDiagramLayout(text, layout) : undefined;
@@ -410,25 +436,36 @@ export class DiagramPanel {
 
     if (this.hasUnsavedEdits(filePath)) return this.askToSaveFirst(what, fileName);
     let result = compute();
-    if (!result) return "unchanged";
-    if (result.kind === "rewrite") {
-      const dropping = result.comments === 0
-        ? ""
-        : `, and drops its ${result.comments} comment${result.comments === 1 ? "" : "s"}`;
+    let agreed: DiagramLayoutWrite | undefined;
+    // A rewrite is asked about; when the file changed while the question
+    // was up and the rewrite now drops something else, it is asked again.
+    while (result?.kind === "rewrite" && !sameRewrite(agreed, result)) {
       const rewrite = "Rewrite as 4.0";
       const choice = await vscode.window.showWarningMessage(
-        `${fileName} is format ${result.version}. Saving the ${what} rewrites the whole file as format 4.0${dropping}.`,
+        rewriteQuestion(fileName, what, result),
         { modal: true },
         rewrite,
       );
       if (choice !== rewrite) return "stopped";
       if (this.hasUnsavedEdits(filePath)) return this.askToSaveFirst(what, fileName);
+      agreed = result;
       // Read again: the file may have changed while the question was up.
       result = compute();
-      if (!result) return "unchanged";
     }
+    if (!result) return "unchanged";
     if (result.kind === "refuse") return fail(result.reason);
-    fs.writeFileSync(filePath, result.text, "utf-8");
+    try {
+      fs.writeFileSync(filePath, result.text, "utf-8");
+    } catch (err) {
+      return fail((err as Error).message);
+    }
+    if (result.kind === "splice" && result.comments > 0) {
+      vscode.window.showWarningMessage(
+        `The saved ${what} replaced ${
+          countOf(result.comments, "comment")
+        } inside its own entry in ${fileName}.`,
+      );
+    }
     return "written";
   }
 

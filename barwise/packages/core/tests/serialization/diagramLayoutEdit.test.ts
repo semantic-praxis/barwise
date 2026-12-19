@@ -139,6 +139,18 @@ ${indent}  elements: [Customer]
     const result = spliced(writeDiagramLayout(input, layout));
     expect(result.text).not.toContain("# keep left");
     expect(result.text).toContain("# After the entry.");
+    expect(result.comments).toBe(1);
+  });
+
+  it("finds the item's dash past a hyphen in a comment after it", () => {
+    const input = `${head}  diagrams:
+    - # old-layout copy
+      name: Other
+      elements: [Customer]
+`;
+    const result = spliced(writeDiagramLayout(input, layout));
+    expectOnlySpanChanged(input, result);
+    expect(result.insert).toContain("\n    - name: Default");
   });
 
   it("replaces a flow entry in a block list whole, braces included", () => {
@@ -181,11 +193,14 @@ ${indent}  elements: [Customer]
     - &base
       name: Default
       positions: { Customer: { x: 1, y: 2 } }
-    - <<: *base
-      name: Other
-`;
-    const result = writeDiagramLayout(input, layout);
-    expect(result.kind).not.toBe("splice");
+    - name: Other
+      positions: *pos
+  # anchor below
+`.replace("{ Customer: { x: 1, y: 2 } }", "&pos { Customer: { x: 1, y: 2 } }");
+    expect(writeDiagramLayout(input, layout)).toMatchObject({
+      kind: "rewrite",
+      reason: "unsafe-text",
+    });
   });
 });
 
@@ -199,7 +214,12 @@ model:
     - { id: Customer, name: Customer, kind: entity, reference_mode: nr }
 `;
     const result = writeDiagramLayout(older, { ...layout, positions: {} });
-    expect(result).toMatchObject({ kind: "rewrite", version: "3.0", comments: 1 });
+    expect(result).toMatchObject({
+      kind: "rewrite",
+      version: "3.0",
+      comments: 1,
+      reason: "older-format",
+    });
     if (result.kind === "rewrite") {
       expect(serializer.deserialize(result.text).getDiagramLayout("Default")).toBeDefined();
     }
@@ -210,12 +230,14 @@ model:
     expect(writeDiagramLayout(flow, { ...layout, positions: {} })).toMatchObject({
       kind: "rewrite",
       comments: 0,
+      reason: "unsafe-text",
     });
   });
 
   it.each([
     ["a newer version", `orm_version: "9.0"\nmodel:\n  name: M\n`, "newer"],
     ["no version", `model:\n  name: M\n`, "orm_version"],
+    ["an unquoted version", `orm_version: 4.0\nmodel:\n  name: M\n`, "quoted"],
     ["text that does not parse", `orm_version: "4.0"\nmodel: [\n`, "does not parse"],
   ])("%s is refused", (_label, input, reason) => {
     const result = writeDiagramLayout(input, layout);
