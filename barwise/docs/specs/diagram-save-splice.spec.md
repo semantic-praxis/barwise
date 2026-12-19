@@ -148,7 +148,9 @@ at column 2, column 4, and at the key's own column); add one to an
 existing list; add the `diagrams` key, also to a file with no final
 newline; CRLF files; a comment before the entry, after its last value at
 the item's indentation, and at the list's indentation, all kept; a flow
-list (`[]` and `[{name: A}]`) replaced as a block list; an older file and
+list (`[]` and `[{name: A}]`) replaced as a block list; a flow entry in
+a block list (`- {name: A}`) replaced whole; `diagrams:` with no value
+or `~` given a block list, not a second key; an older file and
 a flow-map model reported as a rewrite with the comment count; a newer
 or missing version and unparseable text refused. Exported from
 `@barwise/core` and listed in `exports.json`.
