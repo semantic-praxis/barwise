@@ -262,7 +262,14 @@ describe("barwise import transcript (merge into existing --output)", () => {
     diffResult = { hasChanges: false, synonymCandidates: [], deltas: [] };
 
     const before = readFileSync(outFile, "utf8");
-    const result = await runCli(["import", "transcript", transcriptFile, "--output", outFile]);
+    const result = await runCli([
+      "import",
+      "transcript",
+      transcriptFile,
+      "--output",
+      outFile,
+      "--yes",
+    ]);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toContain("No changes detected -- existing model is up to date.");
     expect(readFileSync(outFile, "utf8")).toBe(before);
@@ -283,7 +290,14 @@ describe("barwise import transcript (merge into existing --output)", () => {
     const mergedModel = new OrmModel({ name: "Merged" });
     mergeResult = { model: mergedModel, diagnostics: [], isValid: true };
 
-    const result = await runCli(["import", "transcript", transcriptFile, "--output", outFile]);
+    const result = await runCli([
+      "import",
+      "transcript",
+      transcriptFile,
+      "--output",
+      outFile,
+      "--yes",
+    ]);
     expect(result.exitCode).toBe(0);
     expect(readFileSync(outFile, "utf8")).toContain("name: Merged");
     expect(result.stderr).not.toContain("Warning:");
@@ -293,6 +307,8 @@ describe("barwise import transcript (merge into existing --output)", () => {
     const { diffModels, MERGE_DIFF_OPTIONS, mergeAndValidate } = await import("@barwise/core/diff");
     expect(vi.mocked(diffModels).mock.lastCall?.[2]).toBe(MERGE_DIFF_OPTIONS);
     expect(vi.mocked(mergeAndValidate).mock.lastCall?.[2]).toBe(diffResult);
+    // --yes takes each default: the addition and the modification, not the removal.
+    expect([...vi.mocked(mergeAndValidate).mock.lastCall![3]].sort()).toEqual([0, 1]);
   });
 
   it("leaves the existing file untouched and exits 1 when the merge has structural errors", async () => {
@@ -310,7 +326,14 @@ describe("barwise import transcript (merge into existing --output)", () => {
     };
 
     const before = readFileSync(outFile, "utf8");
-    const result = await runCli(["import", "transcript", transcriptFile, "--output", outFile]);
+    const result = await runCli([
+      "import",
+      "transcript",
+      transcriptFile,
+      "--output",
+      outFile,
+      "--yes",
+    ]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(
       `the merge into ${outFile} produced 1 structural error(s): bad`,
@@ -333,7 +356,14 @@ describe("barwise import transcript (merge into existing --output)", () => {
     };
 
     const before = readFileSync(outFile, "utf8");
-    const result = await runCli(["import", "transcript", transcriptFile, "--output", outFile]);
+    const result = await runCli([
+      "import",
+      "transcript",
+      transcriptFile,
+      "--output",
+      outFile,
+      "--yes",
+    ]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(`the merge into ${outFile} was refused: ids collide`);
     expect(result.stderr).toContain("left unchanged and nothing was written");
@@ -353,6 +383,47 @@ describe("barwise import transcript (merge into existing --output)", () => {
     expect(vi.mocked(processTranscript)).not.toHaveBeenCalled();
   });
 
+  it("refuses with exit 2 before any model call when no terminal can answer and --yes is absent", async () => {
+    // Under vitest neither stdin nor stderr is a terminal: the CI case.
+    const outFile = join(dir, "existing.orm.yaml");
+    writeFileSync(outFile, 'orm_version: "1.1"\nmodel:\n  name: existing\n');
+
+    const before = readFileSync(outFile, "utf8");
+    const result = await runCli(["import", "transcript", transcriptFile, "--output", outFile]);
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain("Pass --yes");
+    expect(readFileSync(outFile, "utf8")).toBe(before);
+    const { processTranscript } = await import("@barwise/llm");
+    expect(vi.mocked(processTranscript)).not.toHaveBeenCalled();
+  });
+
+  it("skips every removal under --yes and says the file was left unchanged when nothing is left", async () => {
+    const outFile = join(dir, "existing.orm.yaml");
+    writeFileSync(outFile, 'orm_version: "1.1"\nmodel:\n  name: existing\n');
+    diffResult = {
+      hasChanges: true,
+      synonymCandidates: [],
+      deltas: [objectTypeDelta("removed", "Gone")],
+      matching: "id-first",
+      recognizeRenames: false,
+    };
+
+    const before = readFileSync(outFile, "utf8");
+    const result = await runCli([
+      "import",
+      "transcript",
+      transcriptFile,
+      "--output",
+      outFile,
+      "--yes",
+    ]);
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toContain(`No change applied -- ${outFile} was left unchanged.`);
+    expect(readFileSync(outFile, "utf8")).toBe(before);
+    const { mergeAndValidate } = await import("@barwise/core/diff");
+    expect(vi.mocked(mergeAndValidate)).not.toHaveBeenCalled();
+  });
+
   it("writes --trail on the no-change path, and leaves the model alone", async () => {
     const outFile = join(dir, "existing.orm.yaml");
     writeFileSync(outFile, 'orm_version: "1.1"\nmodel:\n  name: existing\n');
@@ -366,6 +437,7 @@ describe("barwise import transcript (merge into existing --output)", () => {
       "--output",
       outFile,
       "--trail",
+      "--yes",
     ]);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toContain("No changes detected");

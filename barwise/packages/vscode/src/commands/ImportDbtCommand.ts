@@ -6,7 +6,6 @@
  * an ORM model, annotates the original YAML files in place, and
  * opens the resulting .orm.yaml.
  */
-import { OrmYamlSerializer } from "@barwise/core";
 import {
   annotateDbtYaml,
   type DbtImportReport,
@@ -15,8 +14,13 @@ import {
 } from "@barwise/dbt";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { writeImport } from "./mergeImport.js";
 
-const serializer = new OrmYamlSerializer();
+const DBT_SOURCE = {
+  name: "the dbt project",
+  changes: "imported changes",
+  output: "the import",
+} as const;
 
 export class ImportDbtCommand {
   async execute(): Promise<void> {
@@ -96,6 +100,12 @@ export class ImportDbtCommand {
       }
     }
 
+    // The gap report describes the annotations just written, so it shows
+    // whether or not a model is written after them.
+    const config = vscode.workspace.getConfiguration("barwise");
+    const verbose = config.get<boolean>("verboseLogging") ?? false;
+    this.showReportInChannel(result.report, yamlUris, importLatencyMs, verbose);
+
     // Step 6: Ask for model name and output location.
     const dbtDirName = path.basename(dbtRoot.fsPath);
     const modelName = await vscode.window.showInputBox({
@@ -111,21 +121,20 @@ export class ImportDbtCommand {
       path.join(path.dirname(dbtRoot.fsPath), `${modelName}.orm.yaml`),
     );
 
-    const yaml = serializer.serialize(result.model);
-    await vscode.workspace.fs.writeFile(outputUri, Buffer.from(yaml, "utf-8"));
+    // Step 7: Write it, merging into a model already there, and open it.
+    const outcome = await writeImport(outputUri, result.model, DBT_SOURCE);
+    if (outcome === "stopped") return;
 
-    // Step 7: Open the generated file.
-    const doc = await vscode.workspace.openTextDocument(outputUri);
-    await vscode.window.showTextDocument(doc);
-
-    // Step 8: Report results.
-    const summary = this.buildSummary(result.model, result.report);
-    vscode.window.showInformationMessage(summary);
-
-    // Show gap report in output channel.
-    const config = vscode.workspace.getConfiguration("barwise");
-    const verbose = config.get<boolean>("verboseLogging") ?? false;
-    this.showReportInChannel(result.report, yamlUris, importLatencyMs, verbose);
+    // Step 8: Report results. A review that changed nothing has said so.
+    if (outcome !== "unchanged") {
+      const summary = this.buildSummary(result.model, result.report);
+      vscode.window.showInformationMessage(
+        outcome === "merged"
+          // The summary's counts are the whole import's, not what was accepted.
+          ? `Merged the accepted changes into ${path.basename(outputUri.fsPath)}.`
+          : summary,
+      );
+    }
   }
 
   /**
