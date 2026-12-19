@@ -54,7 +54,7 @@ In scope:
   current reader reads with no migration step (a 4.0 file today),
   the system shall change only the text of that layout's entry in
   `model.diagrams`, or add the entry (and the `diagrams` key when
-  absent or empty), and leave every other byte of the file as it was. A
+  absent; a `diagrams:` key with no value is refused, see Status), and leave every other byte of the file as it was. A
   block entry is replaced from its first key to the end of its last
   value, so a comment on the lines after it stays (a comment on the same
   line as that last value is part of the entry and goes with it); a flow
@@ -117,9 +117,10 @@ Out of scope:
 ```
 @barwise/core (pure)
   writeDiagramLayout(yaml, layout) ->
-    | { kind: "splice", text, start, end, insert }   // 4.0 file
-    | { kind: "rewrite", text, version, comments }   // older file, or 4.0 flow-map model
-    | { kind: "refuse", reason }                     // newer or missing version, unparseable
+    | { kind: "splice", text, start, end, insert, comments }     // 4.0 file
+    | { kind: "rewrite", text, version, comments,
+        reason: "older-format" | "unsafe-text" }                 // older file, or 4.0 text a splice cannot place
+    | { kind: "refuse", reason }                                 // newer or missing version, unparseable
   - parses with `yaml` parseDocument, finds model.diagrams[name == layout.name]
   - replaces that item from its first key to the end of its last value
     with the entry written by serializeDiagramLayout, at the item's own

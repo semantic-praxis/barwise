@@ -36,6 +36,7 @@ import { countComments } from "./comments.js";
 import { OrmYamlSerializer, writeDocument40 } from "./OrmYamlSerializer.js";
 import { planRead } from "./schemaVersion.js";
 import { type OrmYamlDiagramLayout, serializeDiagramLayout } from "./yaml/diagram.js";
+import { beforeLineEnd, linesAfter } from "./yamlSplice.js";
 
 /** How a layout can be written into a file, or why it cannot. */
 export type DiagramLayoutWrite =
@@ -237,7 +238,12 @@ function splice(yaml: string, doc: Document, layout: DiagramLayout): Splice | un
   const itemStart = start(item);
   const indent = " ".repeat(column(yaml, itemStart));
   const text = entryLines(entry).map((l, i) => (i === 0 ? l : indent + l)).join(eol);
-  return replace(yaml, itemStart, withLineComment(yaml, contentEnd(item)), text);
+  return replace(
+    yaml,
+    itemStart,
+    withLineComment(yaml, beforeLineEnd(yaml, contentEnd(item))),
+    text,
+  );
 }
 
 /**
@@ -302,15 +308,8 @@ function replace(yaml: string, from: number, to: number, insert: string): Splice
  * after it. A file with no final newline gets one before the new lines.
  */
 function after(yaml: string, offset: number, lines: readonly string[], eol: string): Splice {
-  if (offset > 0 && yaml[offset - 1] === "\n") {
-    const insert = lines.map((l) => `${l}${eol}`).join("");
-    return replace(yaml, offset, offset, insert);
-  }
-  let lineEnd = yaml.indexOf("\n", offset);
-  if (lineEnd === -1) lineEnd = yaml.length;
-  else if (yaml[lineEnd - 1] === "\r") lineEnd -= 1;
-  const insert = lines.map((l) => `${eol}${l}`).join("");
-  return replace(yaml, lineEnd, lineEnd, insert);
+  const at = linesAfter(yaml, offset, lines, eol);
+  return replace(yaml, at.offset, at.offset, at.text);
 }
 
 /** Where a pair's value ends, or its key's when it has none. */

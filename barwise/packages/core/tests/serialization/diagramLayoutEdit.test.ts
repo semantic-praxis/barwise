@@ -142,6 +142,21 @@ ${indent}  elements: [Customer]
     expect(result.comments).toBe(1);
   });
 
+  it("keeps the next line its own when the entry ends in a block scalar", () => {
+    const input = `${head}  diagrams:
+    - positions: { Customer: { x: 1, y: 2 } }
+      name: >-
+        Default
+    - name: Other
+      elements: [Customer]
+`;
+    const result = spliced(writeDiagramLayout(input, layout));
+    expectOnlySpanChanged(input, result);
+    expect(result.text).toContain("\n    - name: Other\n");
+    expect(savedLayout(result.text)?.positions).toEqual(layout.positions);
+    expect(savedLayout(result.text, "Other")?.elements).toEqual(["Customer"]);
+  });
+
   it("finds the item's dash past a hyphen in a comment after it", () => {
     const input = `${head}  diagrams:
     - # old-layout copy

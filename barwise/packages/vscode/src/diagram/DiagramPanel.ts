@@ -25,8 +25,9 @@ function countOf(n: number, noun: string): string {
 
 /** Whether the user already agreed to this rewrite: same version, same loss. */
 function sameRewrite(agreed: DiagramLayoutWrite | undefined, now: Rewrite): boolean {
-  return agreed?.kind === "rewrite" && agreed.version === now.version
-    && agreed.comments === now.comments;
+  return agreed?.kind === "rewrite" && agreed.reason === now.reason
+    && agreed.version === now.version && agreed.comments === now.comments
+    && agreed.text === now.text;
 }
 
 /** The question before a whole-file rewrite, saying why it is one and what it drops. */
@@ -37,7 +38,13 @@ function rewriteQuestion(fileName: string, what: string, result: Rewrite): strin
   const loss = result.comments === 0
     ? "and reformats every line"
     : `and drops its ${countOf(result.comments, "comment")}`;
-  return `${why}, ${loss}.`;
+  // An older file is read through its own reader and replayed into 4.0,
+  // which does not report what it leaves out (barwise-pwn), so the
+  // question can only say that it may.
+  const older = result.reason === "older-format"
+    ? ` It may also lose settings the format ${result.version} reader does not keep.`
+    : "";
+  return `${why}, ${loss}.${older}`;
 }
 
 /**
@@ -440,7 +447,7 @@ export class DiagramPanel {
     // A rewrite is asked about; when the file changed while the question
     // was up and the rewrite now drops something else, it is asked again.
     while (result?.kind === "rewrite" && !sameRewrite(agreed, result)) {
-      const rewrite = "Rewrite as 4.0";
+      const rewrite = result.reason === "older-format" ? "Rewrite as 4.0" : "Rewrite file";
       const choice = await vscode.window.showWarningMessage(
         rewriteQuestion(fileName, what, result),
         { modal: true },
