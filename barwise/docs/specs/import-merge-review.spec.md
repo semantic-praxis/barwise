@@ -1,6 +1,7 @@
 # Import onto an existing model asks about each change, like `git add -p`
 
-Status: In progress -- workstream 1 implemented (shared review order)
+Status: In progress -- workstreams 1 and 2 implemented (shared review order;
+the review module and `import transcript`)
 
 Created: 2026-12-16
 Last-updated: 2026-12-17
@@ -151,10 +152,11 @@ second and third keep their current non-interactive policy.
 
 @barwise/cli workspace/mergeReview.ts
   defaultAnswer(delta) -> boolean     add/modify yes, remove no
-  reviewMerge(existing, incoming, diff, io) -> MergeOutcome
+  reviewMerge(existing, incoming, diff, io, target) -> MergeOutcome
       io = { interactive: boolean, assumeYes: boolean,
              ask(line): Promise<string>, say(text): void }
-      MergeOutcome = written(model) | quit | refused(reason)
+      MergeOutcome = merged(model) | unchanged | quit
+                   | refused(exitCode, reason)
   io built from process.stdin/stderr with node:readline; tests pass a
   scripted io, so the walk is tested without a terminal
 

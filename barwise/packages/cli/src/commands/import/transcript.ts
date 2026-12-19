@@ -1,6 +1,6 @@
 import type { OrmModel } from "@barwise/core";
 import { annotateOrmYaml } from "@barwise/core/annotation";
-import { diffModels, MERGE_DIFF_OPTIONS, mergeAndValidate } from "@barwise/core/diff";
+import { diffModels, MERGE_DIFF_OPTIONS } from "@barwise/core/diff";
 import {
   buildReasoningTrail,
   createLlmClient,
@@ -18,6 +18,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { basename, extname } from "node:path";
 import { callLogSink } from "../../workspace/callLogSink.js";
 import { readFile, writeOutput } from "../../workspace/io.js";
+import { noTerminalReason, reviewMerge, terminalIo } from "../../workspace/mergeReview.js";
 import { API_KEY_FLAG, API_KEY_FLAG_DESCRIPTION } from "../apiKeyFlag.js";
 import { formatAlternativeFramings, serializer } from "./shared.js";
 
@@ -48,6 +49,11 @@ export function addTranscriptSubcommand(importCmd: Command): void {
       "Write a <model>.trail.json reasoning-trail sidecar (requires --output)",
     )
     .option(
+      "--yes",
+      "When --output exists, merge without asking: apply each addition and "
+        + "modification, skip each removal",
+    )
+    .option(
       "--samples <n>",
       `Extract n times (${MIN_SAMPLES}-${MAX_SAMPLES}) and report run-to-run disagreement `
         + `as ambiguities; the emitted model is the sample that agrees most with the others. `
@@ -66,6 +72,7 @@ export function addTranscriptSubcommand(importCmd: Command): void {
           alternatives?: boolean;
           trail?: boolean;
           samples?: string;
+          yes?: boolean;
         },
       ) => {
         try {
@@ -105,6 +112,16 @@ export function addTranscriptSubcommand(importCmd: Command): void {
             }
           }
 
+          // A merge asks about each change (import-merge-review.spec.md).
+          // With nobody to ask and no --yes, refuse now: after the
+          // extraction, the refusal would throw away n paid calls.
+          const io = existingModel ? terminalIo(opts.yes === true) : undefined;
+          if (io && !io.interactive && !io.assumeYes) {
+            process.stderr.write(`Error: ${noTerminalReason(opts.output!)}\n`);
+            process.exitCode = 2;
+            return;
+          }
+
           // One sink for both records, correlated by this import, so a
           // call's cost and what the pipeline did with its answer sit
           // together in the log. Undefined unless BARWISE_CALL_LOG is
@@ -142,56 +159,47 @@ export function addTranscriptSubcommand(importCmd: Command): void {
           const result = sampled
             ?? await processTranscript(transcript, client, processorOptions);
 
-          // Merge into the existing model read above, non-interactively.
-          // The extraction is a draft, so every path that cannot merge
-          // cleanly leaves the file as it is and exits non-zero with the
-          // reason (barwise-v01, barwise-ihc), as `barwise merge` does.
-          // Before, a refused merge wrote the bare draft over the file,
-          // deleting every element the extraction did not reproduce, and a
-          // merge with structural errors was written with only a warning.
+          // Merge into the existing model read above, asking about each
+          // change at a terminal and taking each default under --yes. The
+          // extraction is a draft, so every path that cannot merge cleanly
+          // leaves the file as it is (barwise-v01, barwise-ihc), as
+          // `barwise merge` does.
           let finalModel = result.model;
           let unchanged = false;
-          if (existingModel) {
+          if (existingModel && io) {
             const diff = diffModels(existingModel, result.model, MERGE_DIFF_OPTIONS);
+            let outcome;
+            try {
+              outcome = await reviewMerge(existingModel, result.model, diff, io, opts.output!);
+            } finally {
+              io.close();
+            }
 
-            if (diff.hasChanges) {
-              // Accept additions and modifications, reject removals.
-              const accepted = new Set<number>();
-              for (let i = 0; i < diff.deltas.length; i++) {
-                const d = diff.deltas[i]!;
-                if (d.kind === "added" || d.kind === "modified") {
-                  accepted.add(i);
-                }
-              }
-
-              const mergeResult = mergeAndValidate(
-                existingModel,
-                result.model,
-                diff,
-                accepted,
-              );
-
-              if (!mergeResult.model || !mergeResult.isValid) {
-                const reason = mergeResult.diagnostics.map((d) => d.message).join("; ");
-                const what = mergeResult.model
-                  ? `produced ${mergeResult.diagnostics.length} structural error(s)`
-                  : "was refused";
+            switch (outcome.kind) {
+              case "merged":
+                finalModel = outcome.model;
+                break;
+              case "unchanged":
+                // Nothing to write, but the rest still runs: --trail describes
+                // this extraction whether or not it changed the model.
                 process.stderr.write(
-                  `Error: the merge into ${opts.output} ${what}`
-                    + (reason ? `: ${reason}` : "")
-                    + ". The file was left unchanged and nothing was written.\n",
+                  outcome.reason === "no-changes"
+                    ? "No changes detected -- existing model is up to date.\n"
+                    : `No change applied -- ${opts.output} was left unchanged.\n`,
                 );
-                process.exitCode = 1;
+                unchanged = true;
+                break;
+              case "quit":
+                process.stderr.write("Nothing written.\n");
                 return;
-              }
-              finalModel = mergeResult.model;
-            } else {
-              // Nothing to write, but the rest still runs: --trail describes
-              // this extraction whether or not it changed the model.
-              process.stderr.write(
-                "No changes detected -- existing model is up to date.\n",
-              );
-              unchanged = true;
+              case "refused":
+                process.stderr.write(
+                  outcome.exitCode === 1
+                    ? `Error: ${outcome.reason}. The file was left unchanged and nothing was written.\n`
+                    : `Error: ${outcome.reason}\n`,
+                );
+                process.exitCode = outcome.exitCode;
+                return;
             }
           }
 
