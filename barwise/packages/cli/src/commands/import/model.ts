@@ -1,9 +1,10 @@
-import { getImporter, listImporters, OrmYamlSerializer } from "@barwise/core";
+import { getImporter, listImporters } from "@barwise/core";
 import type { Command } from "commander";
 import { statSync } from "node:fs";
 import { basename, extname } from "node:path";
-import { readFile, writeOutput } from "../../workspace/io.js";
-import { INFER_REFERENCES_HELP } from "./shared.js";
+import { openImportTarget } from "../../workspace/importTarget.js";
+import { readFile } from "../../workspace/io.js";
+import { finishImport, INFER_REFERENCES_HELP, MERGE_YES_HELP } from "./shared.js";
 
 /**
  * The registered importers this command can run: text formats with a
@@ -54,6 +55,7 @@ export function addModelSubcommand(importCmd: Command): void {
       `Format: one of ${textImporterNames().join(", ")}`,
     )
     .option("--output <file>", "Write .orm.yaml to file instead of stdout")
+    .option("--yes", MERGE_YES_HELP)
     .option("--name <name>", "Model name (defaults to filename)")
     .option(
       "--infer-references",
@@ -65,11 +67,21 @@ export function addModelSubcommand(importCmd: Command): void {
         opts: {
           format: string;
           output?: string;
+          yes?: boolean;
           name?: string;
           inferReferences?: boolean;
         },
       ) => {
         try {
+          // Before any work: an existing --output is merged into, and a file
+          // that cannot be, or a merge nobody can answer, refuses now.
+          const target = openImportTarget(opts.output, opts.yes === true);
+          if (target.kind === "refused") {
+            process.stderr.write(`${target.message}\n`);
+            process.exitCode = target.exitCode;
+            return;
+          }
+
           // Only the DDL importer reads it; on any other format it would
           // look as if it had done something (reference-inference.spec.md).
           if (opts.inferReferences && opts.format !== "ddl") {
@@ -130,26 +142,7 @@ export function addModelSubcommand(importCmd: Command): void {
             ...(opts.inferReferences ? { inferReferences: true } : {}),
           });
 
-          // Serialize to YAML
-          const serializer = new OrmYamlSerializer();
-          const yaml = serializer.serialize(result.model);
-
-          writeOutput(yaml, opts.output);
-
-          // Summary to stderr
-          const ots = result.model.objectTypes.length;
-          const fts = result.model.factTypes.length;
-          process.stderr.write(
-            `Imported ${ots} object types, ${fts} fact types.\n`,
-          );
-          process.stderr.write(`Confidence: ${result.confidence}\n`);
-
-          if (result.warnings.length > 0) {
-            process.stderr.write(`${result.warnings.length} warning(s):\n`);
-            for (const warning of result.warnings) {
-              process.stderr.write(`  - ${warning}\n`);
-            }
-          }
+          await finishImport(result, target, opts.output);
         } catch (err) {
           process.stderr.write(`Error: ${(err as Error).message}\n`);
           process.exitCode = 1;

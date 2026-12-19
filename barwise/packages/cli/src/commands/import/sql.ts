@@ -1,10 +1,11 @@
-import { getImporter, OrmYamlSerializer } from "@barwise/core";
+import { getImporter } from "@barwise/core";
 import { SQL_DIALECTS } from "@barwise/core/sql";
 import type { Command } from "commander";
 import { statSync } from "node:fs";
 import { basename, extname, resolve } from "node:path";
-import { readFile, writeOutput } from "../../workspace/io.js";
-import { INFER_REFERENCES_HELP } from "./shared.js";
+import { openImportTarget } from "../../workspace/importTarget.js";
+import { readFile } from "../../workspace/io.js";
+import { finishImport, INFER_REFERENCES_HELP, MERGE_YES_HELP } from "./shared.js";
 
 export function addSqlSubcommand(importCmd: Command): void {
   // SQL file/directory import
@@ -13,6 +14,7 @@ export function addSqlSubcommand(importCmd: Command): void {
     .description("Import ORM model from raw SQL files")
     .argument("<source>", "Path to SQL file or directory of SQL files")
     .option("--output <file>", "Write .orm.yaml to file instead of stdout")
+    .option("--yes", MERGE_YES_HELP)
     .option("--name <name>", "Model name (defaults to filename/dirname)")
     .option(
       "--dialect <dialect>",
@@ -27,12 +29,22 @@ export function addSqlSubcommand(importCmd: Command): void {
         source: string,
         opts: {
           output?: string;
+          yes?: boolean;
           name?: string;
           dialect?: string;
           inferReferences?: boolean;
         },
       ) => {
         try {
+          // Before any work: an existing --output is merged into, and a file
+          // that cannot be, or a merge nobody can answer, refuses now.
+          const target = openImportTarget(opts.output, opts.yes === true);
+          if (target.kind === "refused") {
+            process.stderr.write(`${target.message}\n`);
+            process.exitCode = target.exitCode;
+            return;
+          }
+
           const resolvedSource = resolve(source);
 
           const format = getImporter("sql");
@@ -90,26 +102,7 @@ export function addSqlSubcommand(importCmd: Command): void {
             result = format.parse(input, importOpts);
           }
 
-          // Serialize to YAML
-          const serializer = new OrmYamlSerializer();
-          const yaml = serializer.serialize(result.model);
-
-          writeOutput(yaml, opts.output);
-
-          // Summary to stderr
-          const ots = result.model.objectTypes.length;
-          const fts = result.model.factTypes.length;
-          process.stderr.write(
-            `Imported ${ots} object types, ${fts} fact types.\n`,
-          );
-          process.stderr.write(`Confidence: ${result.confidence}\n`);
-
-          if (result.warnings.length > 0) {
-            process.stderr.write(`${result.warnings.length} warning(s):\n`);
-            for (const warning of result.warnings) {
-              process.stderr.write(`  - ${warning}\n`);
-            }
-          }
+          await finishImport(result, target, opts.output);
         } catch (err) {
           process.stderr.write(`Error: ${(err as Error).message}\n`);
           process.exitCode = 1;

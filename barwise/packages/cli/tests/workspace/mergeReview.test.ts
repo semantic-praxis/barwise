@@ -189,6 +189,8 @@ describe("reviewMerge at a terminal", () => {
       /The merge into m\.orm\.yaml (was refused|produced \d+ structural error)/,
     );
     expect(prompts[order.length]).toBe("Review again or quit [r,Q]? ");
+    // The reason ends in one full stop, not the diagnostic's and its own.
+    expect(shown()).not.toMatch(/\.\.\n/);
     // The second pass offers the first pass's answers as its defaults.
     expect(prompts[order.length + 1 + orderAt]).toBe("Apply this change [y,N,a,d,q,?]? ");
     expect(names(outcome)).toEqual(["Order", "Person"]);
