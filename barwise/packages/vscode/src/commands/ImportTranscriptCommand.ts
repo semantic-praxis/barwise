@@ -1,21 +1,19 @@
-import { type OrmModel, OrmYamlSerializer, ProjectSerializer } from "@barwise/core";
+import { OrmYamlSerializer, ProjectSerializer } from "@barwise/core";
 import { annotateOrmYaml } from "@barwise/core/annotation";
-import {
-  type BreakingLevel,
-  deltaLabel,
-  diffModels,
-  MERGE_DIFF_OPTIONS,
-  mergeAndValidate,
-  type ModelDelta,
-  reviewOrder,
-  type SynonymCandidate,
-} from "@barwise/core/diff";
 import { AnthropicLlmClient, processTranscript } from "@barwise/llm";
 import type { DraftModelResult, LlmClient } from "@barwise/llm";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { getAnthropicApiKey } from "../llm/anthropicKey.js";
 import { CopilotLlmClient } from "../llm/CopilotLlmClient.js";
+import { type ImportSource, readExistingTarget, writeImport } from "./mergeImport.js";
+
+const TRANSCRIPT_SOURCE: ImportSource = {
+  name: "the transcript",
+  changes: "extracted changes",
+  output: "the draft",
+  adds: "adds the extraction's TODO and NOTE comments",
+};
 
 const serializer = new OrmYamlSerializer();
 
@@ -118,52 +116,26 @@ export class ImportTranscriptCommand {
       return;
     }
 
-    // Step 5: Merge into the existing model, if there is one.
-    const finalModel = existing.kind === "model"
-      ? await this.mergeIntoExisting(existing.model, result.model)
-      : result.model;
-    if (finalModel === undefined) return; // Cancelled, or the merge failed.
-
-    // Step 6 runs only when there is something to write. When the merge
-    // left the model as it was, the summary and the log still report what
-    // the extraction found, as the CLI does.
+    // Steps 5 to 7: merge into the model already there, if any, through the
+    // review; annotate the draft; write it over the file the merge was
+    // computed from and no other, then open it. The extraction and the
+    // review can take minutes, and a target created or edited meanwhile
+    // would be replaced by a draft or a merge that never saw it, so the
+    // write re-reads the target first. When the merge left the model as it
+    // was, the summary and the log still report what the extraction found,
+    // as the CLI does.
     let todoCount = 0;
     let noteCount = 0;
-    if (finalModel !== NOTHING_TO_WRITE) {
-      // Step 6: Serialize and annotate, then write over the file the merge
-      // was computed from and no other. The extraction and the review can
-      // take minutes, and a target created or edited meanwhile would be
-      // replaced by a draft or a merge that never saw it. The re-read
-      // narrows that window to the one await before the write; it does
-      // not close it.
-      const rawYaml = serializer.serialize(finalModel);
-      const annotated = annotateOrmYaml(rawYaml, result);
-      const current = await readExistingTarget(outputUri);
-      if (!sameTarget(existing, current)) {
-        const name = path.basename(outputUri.fsPath);
-        vscode.window.showErrorMessage(
-          current.kind === "unreadable"
-            ? `${name} ${current.reason}, so it was left unchanged and the draft was not written; import again.`
-            : current.kind === "absent"
-            ? `${name} was removed while the transcript was being imported, so the merge was not written; import again.`
-            : `${name} changed while the transcript was being imported. `
-              + "It was left unchanged and the draft was not written; import again.",
-        );
-        return;
-      }
-      await vscode.workspace.fs.writeFile(
-        outputUri,
-        Buffer.from(annotated.yaml, "utf-8"),
-      );
-      todoCount = annotated.todoCount;
-      noteCount = annotated.noteCount;
-    }
-
-    // Step 7: Open the model, written or left as it was.
-    if (finalModel !== NOTHING_TO_WRITE || existing.kind === "model") {
-      const doc = await vscode.workspace.openTextDocument(outputUri);
-      await vscode.window.showTextDocument(doc);
-    }
+    const outcome = await writeImport(outputUri, result.model, TRANSCRIPT_SOURCE, {
+      existing,
+      render: (model) => {
+        const annotated = annotateOrmYaml(serializer.serialize(model), result);
+        todoCount = annotated.todoCount;
+        noteCount = annotated.noteCount;
+        return annotated.yaml;
+      },
+    });
+    if (outcome === "stopped") return;
 
     // Step 8: Report results.
     const summary = buildSummary(result, todoCount, noteCount);
@@ -236,278 +208,11 @@ export class ImportTranscriptCommand {
       channel.show(true);
     }
   }
-
-  /**
-   * Diff the existing model against the incoming one and present a
-   * fact-by-fact review. Returns the merged model to write;
-   * NOTHING_TO_WRITE when there was no change or every change was
-   * rejected; or undefined on a cancel or a failed merge. The unchanged
-   * cases used to return the existing model, which was then
-   * re-serialized over the user's file, dropping its comments and adding
-   * the draft's annotations; the CLI already skips that write.
-   */
-  private async mergeIntoExisting(
-    existingModel: OrmModel,
-    incomingModel: OrmModel,
-  ): Promise<OrmModel | typeof NOTHING_TO_WRITE | undefined> {
-    const diff = diffModels(existingModel, incomingModel, MERGE_DIFF_OPTIONS);
-    if (!diff.hasChanges) {
-      vscode.window.showInformationMessage(
-        "No changes detected -- existing model is up to date.",
-      );
-      return NOTHING_TO_WRITE;
-    }
-
-    // The actionable deltas in review order: breaking, caution, safe. The
-    // CLI walks the same order (reviewOrder), so the two surfaces agree.
-    const actionableDeltas = reviewOrder(diff).map((index) => ({
-      delta: diff.deltas[index]!,
-      index,
-    }));
-
-    // Review loop: allows the user to re-review if validation fails.
-    while (true) {
-      const accepted = await this.reviewDeltas(
-        actionableDeltas,
-        diff.synonymCandidates,
-      );
-      if (accepted === undefined) return undefined; // Cancelled.
-
-      if (accepted.size === 0) {
-        vscode.window.showInformationMessage(
-          "All changes rejected -- keeping existing model.",
-        );
-        return NOTHING_TO_WRITE;
-      }
-
-      const result = mergeAndValidate(
-        existingModel,
-        incomingModel,
-        diff,
-        accepted,
-      );
-
-      if (result.model === null) {
-        // Merge threw -- unrecoverable without different selections.
-        vscode.window.showErrorMessage(
-          `Merge failed: ${result.diagnostics.map((e) => e.message).join("; ")}`,
-        );
-        return undefined;
-      }
-
-      if (!result.isValid) {
-        const errorSummary = result.diagnostics
-          .map((e) => e.message)
-          .join("\n");
-        const choice = await vscode.window.showWarningMessage(
-          `Merged model has structural issues:\n${errorSummary}`,
-          "Write Anyway",
-          "Review Again",
-        );
-        if (choice === "Write Anyway") {
-          return result.model;
-        }
-        if (choice === "Review Again") {
-          continue; // Loop back to reviewDeltas.
-        }
-        // Dismissed or Escape -- cancel.
-        return undefined;
-      }
-
-      return result.model;
-    }
-  }
-
-  /**
-   * Show a multi-select QuickPick where each item is one element-level
-   * change. Items arrive in review order (breaking, then caution, then
-   * safe; core's reviewOrder) and a separator opens each level.
-   * Synonym candidates are annotated on the relevant items. Items are
-   * pre-selected for additions and modifications. Returns the set of
-   * accepted delta indices, or undefined if cancelled.
-   */
-  private async reviewDeltas(
-    items: { delta: ModelDelta; index: number; }[],
-    synonymCandidates: readonly SynonymCandidate[],
-  ): Promise<Set<number> | undefined> {
-    interface DeltaQuickPickItem extends vscode.QuickPickItem {
-      deltaIndex: number;
-    }
-
-    // Build a lookup from delta index to synonym annotations.
-    const synonymNotes = buildSynonymNotes(synonymCandidates, items);
-
-    const separatorLabels: Record<BreakingLevel, string> = {
-      breaking: "Breaking changes",
-      caution: "Caution",
-      safe: "Safe changes",
-    };
-
-    // Build the QuickPick items, opening each level with a separator.
-    const quickPickItems: (DeltaQuickPickItem | vscode.QuickPickItem)[] = [];
-    let currentLevel: BreakingLevel | undefined;
-
-    for (const { delta, index } of items) {
-      if (delta.breakingLevel !== currentLevel) {
-        currentLevel = delta.breakingLevel;
-        quickPickItems.push({
-          label: separatorLabels[currentLevel],
-          kind: vscode.QuickPickItemKind.Separator,
-        });
-      }
-      const icon = breakingIcon(delta.breakingLevel);
-      const label = deltaLabel(delta);
-      const synonymNote = synonymNotes.get(index);
-      const changeSummary = delta.changeDescriptions.length > 0
-        ? delta.changeDescriptions.join("; ")
-        : undefined;
-      const detail = synonymNote
-        ? [changeSummary, synonymNote].filter(Boolean).join(" | ")
-        : changeSummary;
-
-      quickPickItems.push({
-        label: `${icon} ${label}`,
-        description: `${delta.kind} - ${delta.breakingLevel}`,
-        detail,
-        deltaIndex: index,
-        // Pre-select additions and modifications; leave removals unchecked
-        // so the user has to actively confirm deletions.
-        picked: delta.kind === "added" || delta.kind === "modified",
-      } as DeltaQuickPickItem);
-    }
-
-    const picked = await vscode.window.showQuickPick(
-      quickPickItems as DeltaQuickPickItem[],
-      {
-        canPickMany: true,
-        title: "Review extracted changes (uncheck to reject)",
-        placeHolder: "Grouped by risk level. Confirm your selections.",
-      },
-    );
-
-    if (!picked) return undefined; // User pressed Escape.
-
-    return new Set(
-      picked
-        .filter((item): item is DeltaQuickPickItem => "deltaIndex" in item)
-        .map((item) => item.deltaIndex),
-    );
-  }
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** The merge left the existing model as it was. */
-const NOTHING_TO_WRITE = Symbol("nothing to write");
-
-/**
- * What sits where the draft will be written. An unreadable target's
- * reason is a predicate on the file's name: "<name> <reason>".
- */
-type ExistingTarget =
-  | { readonly kind: "absent"; }
-  | { readonly kind: "model"; readonly model: OrmModel; readonly text: string; }
-  | { readonly kind: "unreadable"; readonly reason: string; };
-
-/**
- * Read the import's target. Only a missing or empty file counts as absent:
- * any other read failure (a directory, a permission error), a file that
- * does not deserialize, and a file with unsaved edits in an editor are
- * unreadable, because the import would otherwise write over something it
- * never looked at. Before barwise-akb a failed read of either kind was
- * treated as a fresh import.
- */
-export async function readExistingTarget(uri: vscode.Uri): Promise<ExistingTarget> {
-  // The merge reads the disk; a dirty buffer's edits would be left out of
-  // it and then conflict with the file written under them.
-  if (vscode.workspace.textDocuments.some((d) => d.uri.fsPath === uri.fsPath && d.isDirty)) {
-    return { kind: "unreadable", reason: "has unsaved changes in an editor" };
-  }
-  let bytes: Uint8Array;
-  try {
-    bytes = await vscode.workspace.fs.readFile(uri);
-  } catch (err) {
-    // vscode.FileSystemError.FileNotFound carries this code; checked by
-    // value so the test's vscode mock need not reproduce the class.
-    if ((err as { code?: unknown; }).code === "FileNotFound") return { kind: "absent" };
-    return { kind: "unreadable", reason: `could not be read (${errorText(err)})` };
-  }
-  const text = Buffer.from(bytes).toString("utf-8");
-  // An empty file holds nothing to protect; one made to choose the
-  // location is a fresh import.
-  if (text.trim() === "") return { kind: "absent" };
-  try {
-    return { kind: "model", model: serializer.deserialize(text), text };
-  } catch (err) {
-    return { kind: "unreadable", reason: `is not a readable ORM model (${errorText(err)})` };
-  }
-}
-
-/**
- * Whether two reads of the target saw the same file, byte for byte. A
- * missing file and an empty one are one state on purpose: neither holds
- * anything a write could lose.
- */
-function sameTarget(before: ExistingTarget, after: ExistingTarget): boolean {
-  if (before.kind === "model" && after.kind === "model") return before.text === after.text;
-  return before.kind === "absent" && after.kind === "absent";
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-function breakingIcon(level: BreakingLevel): string {
-  switch (level) {
-    case "breaking":
-      return "$(warning)";
-    case "caution":
-      return "$(info)";
-    case "safe":
-      return "$(check)";
-  }
-}
-
-/**
- * Build a map from delta index to synonym annotation text. Each delta
- * that participates in a synonym candidate gets a note like
- * "Possible rename: see added Client" or "Possible rename: see removed Customer".
- */
-function buildSynonymNotes(
-  candidates: readonly SynonymCandidate[],
-  items: { delta: ModelDelta; index: number; }[],
-): Map<number, string> {
-  const notes = new Map<string, string>();
-  const indexSet = new Set(items.map((item) => item.index));
-
-  for (const candidate of candidates) {
-    if (indexSet.has(candidate.removedIndex)) {
-      const existing = notes.get(String(candidate.removedIndex));
-      const note = `Possible rename: see added "${candidate.addedName}"`;
-      notes.set(
-        String(candidate.removedIndex),
-        existing ? `${existing}; ${note}` : note,
-      );
-    }
-    if (indexSet.has(candidate.addedIndex)) {
-      const existing = notes.get(String(candidate.addedIndex));
-      const note = `Possible rename: see removed "${candidate.removedName}"`;
-      notes.set(
-        String(candidate.addedIndex),
-        existing ? `${existing}; ${note}` : note,
-      );
-    }
-  }
-
-  // Convert to numeric keys.
-  const result = new Map<number, string>();
-  for (const [key, value] of notes) {
-    result.set(Number(key), value);
-  }
-  return result;
-}
 
 interface LlmClientSelection {
   readonly client: LlmClient;
