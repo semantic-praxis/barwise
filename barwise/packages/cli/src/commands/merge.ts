@@ -1,8 +1,10 @@
 /**
  * barwise merge <base> <incoming>
  *
- * Merges an incoming model into a base model, accepting additions and
- * modifications and rejecting removals (docs/specs/cli-surface-parity.spec.md).
+ * Merges an incoming model into a base model (docs/specs/cli-surface-parity.spec.md).
+ * At a terminal it asks about each change, like `git add -p`; with
+ * `--yes` it takes each default, applying additions and modifications
+ * and skipping removals (docs/specs/import-merge-review.spec.md).
  *
  * The sibling of `barwise diff`: the same comparison, read in the other
  * direction. Merge reached only the MCP surface until now, the narrowest
@@ -22,9 +24,11 @@ import {
   OrmYamlSerializer,
   unmergeableReason,
 } from "@barwise/core";
-import { diffModels, MERGE_DIFF_OPTIONS, mergeAndValidate } from "@barwise/core/diff";
+import { diffModels, MERGE_DIFF_OPTIONS } from "@barwise/core/diff";
 import type { Command } from "commander";
+import { resolve } from "node:path";
 import { readModel, writeOutput } from "../workspace/io.js";
+import { reviewMerge, terminalIo } from "../workspace/mergeReview.js";
 
 const serializer = new OrmYamlSerializer();
 
@@ -36,11 +40,15 @@ export function registerMergeCommand(program: Command): void {
     .argument("<incoming>", "Path to incoming .orm.yaml file")
     .option("--output <file>", "Write the merged model to a file instead of stdout")
     .option("--format <format>", "Output format (yaml or json)", "yaml")
+    .option(
+      "--yes",
+      "Merge without asking: apply each addition and modification, skip each removal",
+    )
     .action(
-      (
+      async (
         base: string,
         incoming: string,
-        opts: { output?: string; format: string; },
+        opts: { output?: string; format: string; yes?: boolean; },
       ) => {
         try {
           const baseRead = readModel(base);
@@ -82,28 +90,80 @@ export function registerMergeCommand(program: Command): void {
             return;
           }
 
-          // Non-interactive policy, matching the MCP tool and
-          // `import transcript`: take what was added or changed, never
-          // act on a removal. A removal the user meant is a deliberate
-          // edit, not something a merge should infer.
-          const accepted = new Set<number>();
-          for (let i = 0; i < diff.deltas.length; i++) {
-            const d = diff.deltas[i]!;
-            if (d.kind === "added" || d.kind === "modified") accepted.add(i);
+          // Ask about each change, breaking first; --yes takes each
+          // default, the MCP tool's policy: what was added or changed goes
+          // in, and a removal is never acted on unless someone said so.
+          // Prompts go to stderr, so stdout can still be piped to a file.
+          const io = terminalIo(opts.yes === true);
+          let outcome;
+          try {
+            outcome = await reviewMerge(baseModel, incomingModel, diff, io, base);
+          } finally {
+            io.close();
           }
 
-          const result = mergeAndValidate(baseModel, incomingModel, diff, accepted);
-
-          if (!result.isValid || !result.model) {
+          if (outcome.kind === "quit") {
+            if (opts.format === "json") {
+              process.stdout.write(
+                JSON.stringify({ hasChanges: true, quit: true, valid: true }, null, 2) + "\n",
+              );
+            }
+            process.stderr.write("Nothing written.\n");
+            return;
+          }
+          if (outcome.kind === "unchanged") {
+            // Every change skipped: the merge is the base as it was. It is
+            // still written, as before the review existed, so a caller that
+            // sent stdout to a file (which the shell has already emptied)
+            // gets a model, not an empty file.
+            const yaml = serializer.serialize(baseModel);
+            if (opts.format === "json") {
+              process.stdout.write(
+                JSON.stringify(
+                  { hasChanges: true, applied: 0, valid: true, yaml, diagnostics: [] },
+                  null,
+                  2,
+                )
+                  + "\n",
+              );
+              return;
+            }
+            // An --output that is the base itself already holds it, comments
+            // and all; rewriting it would only reformat it.
+            if (opts.output && resolve(opts.output) === resolve(base)) {
+              process.stderr.write(`No change applied; ${base} was left unchanged.\n`);
+              return;
+            }
+            writeOutput(yaml, opts.output);
+            process.stderr.write(
+              opts.output
+                ? `No change applied; wrote the base model to ${opts.output}.\n`
+                : "No change applied; wrote the base model unchanged.\n",
+            );
+            return;
+          }
+          if (outcome.kind === "refused" && outcome.exitCode === 2) {
+            if (opts.format === "json") {
+              process.stdout.write(
+                JSON.stringify({ hasChanges: true, valid: false, refused: outcome.reason }, null, 2)
+                  + "\n",
+              );
+            }
+            process.stderr.write(`Error: ${outcome.reason}\n`);
+            process.exitCode = 2;
+            return;
+          }
+          if (outcome.kind === "refused") {
             // Nothing is written on a structural error, to stdout or to
             // --output. A broken model on disk is worse than no model.
+            const diagnostics = outcome.diagnostics ?? [];
             if (opts.format === "json") {
               process.stdout.write(
                 JSON.stringify(
                   {
                     hasChanges: true,
                     valid: false,
-                    diagnostics: result.diagnostics.map((d) => ({
+                    diagnostics: diagnostics.map((d) => ({
                       severity: d.severity,
                       ruleId: d.ruleId,
                       message: d.message,
@@ -115,16 +175,17 @@ export function registerMergeCommand(program: Command): void {
               );
             } else {
               process.stderr.write(
-                `Merge produced ${result.diagnostics.length} structural error(s); `
+                `Merge produced ${diagnostics.length} structural error(s); `
                   + `nothing was written.\n`,
               );
-              for (const d of result.diagnostics) {
+              for (const d of diagnostics) {
                 process.stderr.write(`  ${d.ruleId}: ${d.message}\n`);
               }
             }
             process.exitCode = 1;
             return;
           }
+          const result = outcome;
 
           const yaml = serializer.serialize(result.model);
 
@@ -138,8 +199,7 @@ export function registerMergeCommand(program: Command): void {
 
           writeOutput(yaml, opts.output);
           if (opts.output) {
-            const count = accepted.size;
-            process.stderr.write(`Merged ${count} change(s) into ${opts.output}.\n`);
+            process.stderr.write(`Merged ${result.applied} change(s) into ${opts.output}.\n`);
           }
         } catch (err) {
           process.stderr.write(`Error: ${(err as Error).message}\n`);

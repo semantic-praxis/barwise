@@ -1,7 +1,7 @@
 # Import onto an existing model asks about each change, like `git add -p`
 
-Status: In progress -- workstreams 1 and 2 implemented (shared review order;
-the review module and `import transcript`)
+Status: In progress -- workstreams 1 to 3 implemented (shared review order;
+the review module and `import transcript`; `barwise merge`)
 
 Created: 2026-12-16
 Last-updated: 2026-12-17

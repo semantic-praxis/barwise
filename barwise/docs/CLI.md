@@ -260,14 +260,26 @@ barwise merge base.orm.yaml incoming.orm.yaml --output merged.orm.yaml
 barwise merge base.orm.yaml incoming.orm.yaml --format json
 ```
 
-The merge is non-interactive: additions and modifications are accepted,
-removals are rejected. A removal you meant is a deliberate edit, not
-something a merge should infer.
+The merge asks about each change before it writes anything, with the
+same prompt and keys as `import transcript` onto an existing model: one
+change at a time, breaking changes first, Enter taking yes for an
+addition or a modification and no for a removal. A removal you meant is
+a deliberate edit, not something a merge should infer. The prompts go to
+stderr, so stdout still carries only the merged model.
+
+`--yes` takes those defaults without asking. With no terminal (a pipe
+or CI) and no `--yes`, the command refuses with exit 2 and writes
+nothing. `q`, or the end of input, quits with exit 0 and writes
+nothing.
 
 Neither input file is modified. The merged model goes to stdout unless
 `--output` names a file. If the merge produces structural errors,
-nothing is written anywhere and the command exits 1 -- a broken model
-on disk is worse than no model.
+nothing is written anywhere: under `--yes` the command exits 1, and in
+the review it names them and asks whether to review again or quit, and
+quitting there exits 1 -- a broken model on disk is worse than no model.
+When every change is skipped, the base model is written as it was, so
+output sent to a file is never left empty; an `--output` that names the
+base itself is left untouched.
 
 Merge never pairs elements by content. Its diff pairs by id and name
 only, so a new element of the same shape as one in the base (a
@@ -290,6 +302,7 @@ Options:
 
 - `--output <file>` -- write the merged model to a file instead of stdout
 - `--format <yaml|json>` -- output format (default: yaml)
+- `--yes` -- take the review's defaults without asking
 
 ### migrate
 
