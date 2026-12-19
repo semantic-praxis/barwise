@@ -1,4 +1,11 @@
-import { type DiagramLayout, isScopedView, type OrmModel, OrmYamlSerializer } from "@barwise/core";
+import {
+  type DiagramLayout,
+  type DiagramLayoutWrite,
+  isScopedView,
+  type OrmModel,
+  OrmYamlSerializer,
+  writeDiagramLayout,
+} from "@barwise/core";
 import { collectAnnotationMap } from "@barwise/core/annotation";
 import { type DiagramPresentation, DiagramSession } from "@barwise/diagram";
 import * as fs from "node:fs";
@@ -8,6 +15,37 @@ import type { DiagramMeta, OutboundMessage } from "./protocol.js";
 import { buildTabPanels, type TabPanels } from "./tabPanels.js";
 
 const saveSerializer = new OrmYamlSerializer();
+
+type Rewrite = Extract<DiagramLayoutWrite, { kind: "rewrite"; }>;
+
+/** "1 comment", "3 comments". */
+function countOf(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/** Whether the user already agreed to this rewrite: same version, same loss. */
+function sameRewrite(agreed: DiagramLayoutWrite | undefined, now: Rewrite): boolean {
+  return agreed?.kind === "rewrite" && agreed.reason === now.reason
+    && agreed.version === now.version && agreed.comments === now.comments
+    && agreed.text === now.text;
+}
+
+/** The question before a whole-file rewrite, saying why it is one and what it drops. */
+function rewriteQuestion(fileName: string, what: string, result: Rewrite): string {
+  const why = result.reason === "older-format"
+    ? `${fileName} is format ${result.version}, so saving the ${what} rewrites the whole file as format 4.0`
+    : `${fileName} is written in a way the ${what} cannot be added to line by line, so saving it rewrites the whole file`;
+  const loss = result.comments === 0
+    ? "and reformats every line"
+    : `and drops its ${countOf(result.comments, "comment")}`;
+  // An older file is read through its own reader and replayed into 4.0,
+  // which does not report what it leaves out (barwise-pwn), so the
+  // question can only say that it may.
+  const older = result.reason === "older-format"
+    ? ` It may also lose settings the format ${result.version} reader does not keep.`
+    : "";
+  return `${why}, ${loss}.${older}`;
+}
 
 /**
  * Hosts the ORM diagram webview -- a thin VS Code adapter over a
@@ -300,23 +338,16 @@ export class DiagramPanel {
     if (!this.filePath) return;
     const layoutName = this.session.viewName ?? "Default";
     const layout = this.session.buildLayout(layoutName);
-    try {
-      const freshModel = saveSerializer.deserialize(fs.readFileSync(this.filePath, "utf-8"));
-      const existing = freshModel.getDiagramLayout(layoutName);
-      if (existing) {
-        freshModel.updateDiagramLayout({ ...layout, elements: existing.elements });
-      } else {
-        freshModel.addDiagramLayout(layout);
-      }
-      fs.writeFileSync(this.filePath, saveSerializer.serialize(freshModel), "utf-8");
-      this.session.markSaved();
-      this.postGraph(false);
-      vscode.window.showInformationMessage("Diagram layout saved.");
-    } catch (err) {
-      vscode.window.showErrorMessage(
-        `Failed to save diagram layout: ${(err as Error).message}`,
-      );
-    }
+    // A saved layout keeps the file's own element list: Save layout stores
+    // positions, and only Save view and Add to view change what a view holds.
+    const outcome = await this.writeLayout("diagram layout", (model) => {
+      const existing = model.getDiagramLayout(layoutName);
+      return existing ? { ...layout, elements: existing.elements } : layout;
+    });
+    if (outcome !== "written") return;
+    this.session.markSaved();
+    this.postGraph(false);
+    vscode.window.showInformationMessage("Diagram layout saved.");
   }
 
   /**
@@ -334,20 +365,11 @@ export class DiagramPanel {
     if (!name) return;
 
     const layout = this.session.buildViewLayout(name);
-    try {
-      const freshModel = saveSerializer.deserialize(fs.readFileSync(this.filePath, "utf-8"));
-      if (freshModel.getDiagramLayout(name)) {
-        freshModel.updateDiagramLayout(layout);
-      } else {
-        freshModel.addDiagramLayout(layout);
-      }
-      fs.writeFileSync(this.filePath, saveSerializer.serialize(freshModel), "utf-8");
-      this.session.markSaved(name);
-      this.postGraph(false);
-      vscode.window.showInformationMessage(`View "${name}" saved.`);
-    } catch (err) {
-      vscode.window.showErrorMessage(`Failed to save view: ${(err as Error).message}`);
-    }
+    const outcome = await this.writeLayout("view", () => layout);
+    if (outcome !== "written") return;
+    this.session.markSaved(name);
+    this.postGraph(false);
+    vscode.window.showInformationMessage(`View "${name}" saved.`);
   }
 
   /**
@@ -362,25 +384,108 @@ export class DiagramPanel {
     if (!id || !viewName) return;
     let name = id;
 
-    try {
-      const freshModel = saveSerializer.deserialize(fs.readFileSync(this.filePath, "utf-8"));
-      name = freshModel.getObjectType(id)?.name ?? id;
-      const layout = freshModel.getDiagramLayout(viewName);
+    const outcome = await this.writeLayout("view", (model) => {
+      name = model.getObjectType(id)?.name ?? id;
+      const layout = model.getDiagramLayout(viewName);
       // A show-all view already contains the ghost; only a scoped view
       // needs it added. Treating an absent list as [] would narrow a
       // show-all view to this one element.
-      if (layout && isScopedView(layout)) {
-        const elements = [...layout.elements];
-        if (!elements.includes(id)) elements.push(id);
-        freshModel.updateDiagramLayout({ ...layout, elements });
-        fs.writeFileSync(this.filePath, saveSerializer.serialize(freshModel), "utf-8");
-      }
-    } catch {
-      // Non-critical: the view still works in memory.
-    }
+      if (!layout || !isScopedView(layout) || layout.elements.includes(id)) return undefined;
+      return { ...layout, elements: [...layout.elements, id] };
+    });
 
-    vscode.window.showInformationMessage(`Added "${name}" to "${viewName}".`);
+    // The promotion stands in the open diagram either way, as it always has.
+    vscode.window.showInformationMessage(
+      outcome === "stopped"
+        ? `"${name}" is in "${viewName}" for this session; the file was not changed.`
+        : `Added "${name}" to "${viewName}".`,
+    );
     void this.rerender(false);
+  }
+
+  /**
+   * Write a layout into the file (`docs/specs/diagram-save-splice.spec.md`).
+   * `writeDiagramLayout` changes only that layout's entry where it can, so
+   * the file's comments and formatting stay. Where only a whole-file rewrite
+   * can hold it, the user is asked first, because the rewrite drops comments.
+   * `build` makes the layout from the model read from the file, or returns
+   * undefined when the file needs no change.
+   *
+   * The file is read and written with no wait between, so an edit is always
+   * computed from the text it replaces: after the question, it is read again.
+   * An open editor with unsaved changes stops it, checked after every wait,
+   * because writing the disk copy under unsaved edits would set the two
+   * against each other.
+   */
+  private async writeLayout(
+    what: string,
+    build: (model: OrmModel) => DiagramLayout | undefined,
+  ): Promise<"written" | "unchanged" | "stopped"> {
+    const filePath = this.filePath;
+    if (!filePath) return "stopped";
+    const fileName = path.basename(filePath);
+    const fail = (reason: string): "stopped" => {
+      vscode.window.showErrorMessage(`Failed to save ${what}: ${reason}`);
+      return "stopped";
+    };
+    const compute = (): DiagramLayoutWrite | undefined => {
+      let text: string;
+      let model: OrmModel;
+      try {
+        text = fs.readFileSync(filePath, "utf-8");
+        model = saveSerializer.deserialize(text, { lenient: true });
+      } catch (err) {
+        return { kind: "refuse", reason: (err as Error).message };
+      }
+      const layout = build(model);
+      return layout ? writeDiagramLayout(text, layout) : undefined;
+    };
+
+    if (this.hasUnsavedEdits(filePath)) return this.askToSaveFirst(what, fileName);
+    let result = compute();
+    let agreed: DiagramLayoutWrite | undefined;
+    // A rewrite is asked about; when the file changed while the question
+    // was up and the rewrite now drops something else, it is asked again.
+    while (result?.kind === "rewrite" && !sameRewrite(agreed, result)) {
+      const rewrite = result.reason === "older-format" ? "Rewrite as 4.0" : "Rewrite file";
+      const choice = await vscode.window.showWarningMessage(
+        rewriteQuestion(fileName, what, result),
+        { modal: true },
+        rewrite,
+      );
+      if (choice !== rewrite) return "stopped";
+      if (this.hasUnsavedEdits(filePath)) return this.askToSaveFirst(what, fileName);
+      agreed = result;
+      // Read again: the file may have changed while the question was up.
+      result = compute();
+    }
+    if (!result) return "unchanged";
+    if (result.kind === "refuse") return fail(result.reason);
+    try {
+      fs.writeFileSync(filePath, result.text, "utf-8");
+    } catch (err) {
+      return fail((err as Error).message);
+    }
+    if (result.kind === "splice" && result.comments > 0) {
+      vscode.window.showWarningMessage(
+        `The saved ${what} replaced ${
+          countOf(result.comments, "comment")
+        } inside its own entry in ${fileName}.`,
+      );
+    }
+    return "written";
+  }
+
+  /** Whether the file is open in an editor with changes not yet saved. */
+  private hasUnsavedEdits(filePath: string): boolean {
+    return vscode.workspace.textDocuments.some((d) => d.uri.fsPath === filePath && d.isDirty);
+  }
+
+  private askToSaveFirst(what: string, fileName: string): "stopped" {
+    vscode.window.showWarningMessage(
+      `${fileName} has unsaved changes. Save or revert it, then save the ${what} again.`,
+    );
+    return "stopped";
   }
 
   private setTitle(fileName: string): void {
