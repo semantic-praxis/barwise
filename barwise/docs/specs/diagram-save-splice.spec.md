@@ -9,9 +9,7 @@ Touches: barwise/packages/vscode/src/diagram/DiagramPanel.ts,
 +barwise/packages/core/src/serialization/diagramLayoutEdit.ts,
 barwise/packages/core/src/index.ts,
 barwise/packages/core/tests/public/exports.json,
-+barwise/packages/core/tests/serialization/diagramLayoutEdit.test.ts,
-+barwise/packages/vscode/src/diagram/applyLayoutEdit.ts,
-+barwise/packages/vscode/tests/unit/applyLayoutEdit.test.ts
++barwise/packages/core/tests/serialization/diagramLayoutEdit.test.ts
 
 ## Principle
 
@@ -24,10 +22,7 @@ read the file from disk, change the model, and write
 serializer keeps no comment, so every comment in the file is lost, and
 it reformats the rest (`model-issues-tab.spec.md` measured 0 of 76
 loadable models round-trip byte for byte, with comments lost from all 21
-that had any). The write also goes around the editor: it reads the disk
-copy, so unsaved edits in an open editor are not seen, and the change has
-no undo.
-
+that had any).
 `storeIds.ts` already solved the same problem for the "Store ids" quick
 fix: it splices new lines into the file's own text, and every other byte
 stays. This spec does the same for a diagram layout.
@@ -54,15 +49,13 @@ In scope:
 - When a layout or view is saved from the diagram panel of a 4.0 file,
   the system shall change only the text of that layout's entry in
   `model.diagrams`, or add the entry (and the `diagrams` key when
-  absent), and leave every other byte of the file as it was. The
-  replaced text ends at the entry's last value, so a comment after it
-  stays.
-- When the file is open in an editor, the system shall read the
-  editor's text, apply the change as an editor edit (so it can be
-  undone), and save the document only if it had no unsaved changes
-  before the edit. When it had, the layout stays in the unsaved buffer,
-  the panel says so, and the panel marks the layout saved only when the
-  document is next saved.
+  absent or empty), and leave every other byte of the file as it was. A
+  block entry is replaced from its first key to the end of its last
+  value, so a comment after it stays; a flow entry (`- {name: A}`) is
+  replaced whole, braces included.
+- When the file is open in an editor with unsaved changes, the system
+  shall refuse, asking the user to save or revert the file first, and
+  write nothing.
 - When the change can only be made by rewriting the whole file (a file
   older than 4.0, or a 4.0 file whose `model` is a flow map), the
   system shall ask first, naming the file's version and how many
@@ -71,16 +64,18 @@ In scope:
 - When the file's version is newer than 4.0 or missing, or its text
   does not parse, the system shall refuse with a message and write
   nothing.
-- When the editor's text changes between reading it and applying the
-  edit (the user typed while the question was up), the system shall
-  compute the edit again from the current text, so an edit is always
-  applied to the text it was computed from.
-- "Add to view" (`addGhostToView`) uses the same path. On Cancel it
-  says nothing was added.
-- The panel keeps building the layout as today: it reads the model from
-  the editor's text, keeps an existing layout's `elements` on Save
-  layout, and appends the ghost on Add to view. `writeDiagramLayout`
-  writes the finished layout it is given.
+- The file is read from disk and written back with no wait in between.
+  When the save asked a question, the file is read again after the
+  answer, so the edit is always computed from the text it replaces.
+- "Add to view" (`addGhostToView`) uses the same path. The promotion
+  in the open diagram stands either way, as today; when the file was
+  not changed, the message says the entity is in the view for this
+  session only.
+- The panel keeps building the layout as today, from the model read
+  from the file: it keeps an existing layout's `elements` on Save
+  layout and appends the ghost on Add to view. It reads leniently, as
+  `storeIds` does, so a dangling reference does not stop a layout save.
+  `writeDiagramLayout` writes the finished layout it is given.
 
 Out of scope:
 
@@ -91,12 +86,12 @@ Out of scope:
 
 ## Inventory
 
-| Module                                                       | Current state                          | Verdict                                 |
-| ------------------------------------------------------------ | -------------------------------------- | --------------------------------------- |
-| `vscode/src/diagram/DiagramPanel.ts` `saveLayout`/`saveView` | read disk, serialize model, write disk | call the new edit; apply through editor |
-| `vscode/src/diagram/DiagramPanel.ts` `addGhostToView`        | same, errors swallowed                 | same path; errors still non-fatal       |
-| `core/src/serialization/storeIds.ts`                         | splices lines, keeps other bytes       | precedent; unchanged                    |
-| `core/src/serialization/yaml/diagram.ts`                     | `serializeDiagramLayout`               | reused to produce the entry's fields    |
+| Module                                                       | Current state                          | Verdict                                                |
+| ------------------------------------------------------------ | -------------------------------------- | ------------------------------------------------------ |
+| `vscode/src/diagram/DiagramPanel.ts` `saveLayout`/`saveView` | read disk, serialize model, write disk | splice through `writeDiagramLayout`; refuse when dirty |
+| `vscode/src/diagram/DiagramPanel.ts` `addGhostToView`        | same, errors swallowed                 | same path; says when the file was not changed          |
+| `core/src/serialization/storeIds.ts`                         | splices lines, keeps other bytes       | precedent; unchanged                                   |
+| `core/src/serialization/yaml/diagram.ts`                     | `serializeDiagramLayout`               | reused to produce the entry's fields                   |
 
 ## Target architecture
 
@@ -115,12 +110,11 @@ Out of scope:
   - a rewrite: the whole-file 4.0 serialization, with the comment count
 
 barwise-vscode
-  applyLayoutEdit(document, result) -> WorkspaceEdit.replace on the document,
-    then document.save() only when it was clean before; reports whether it saved
-  DiagramPanel: saveLayout, saveView, addGhostToView read document.getText()
-    and document.version, build the layout from that text as today, call
-    writeDiagramLayout, ask before a rewrite, recompute when the version moved,
-    then applyLayoutEdit; markSaved now, or on the document's next save
+  DiagramPanel: saveLayout, saveView, addGhostToView
+    - refuse when the file's open document is dirty
+    - read the file, build the layout from its lenient model as today
+    - writeDiagramLayout; on "rewrite" ask, then read and compute again
+    - on "splice" or a confirmed "rewrite", write the result; on "refuse", say why
 ```
 
 ## Alternatives considered
@@ -129,9 +123,16 @@ barwise-vscode
   It keeps comments, but reformats the rest: 42 of 84 files unchanged
   even with `lineWidth: 0` (`model-issues-tab.spec.md`). `storeIds.ts`
   tried it first and moved to splicing for this reason.
-- **Keep the disk write, splice the text.** Fixes comments, but still
-  misses unsaved edits in an open editor and gives no undo. The editor
-  edit costs a few lines.
+- **Apply the change as an editor edit.** A `WorkspaceEdit` on the open
+  document would give undo and see unsaved text. The plan review of
+  2026-12-19 found what it costs: an edit computed before a modal lands
+  at stale offsets when the user types, `WorkspaceEdit` takes no
+  version precondition, a dirty buffer needs a "saved later" state that
+  undo and revert defeat, and `document.save()` runs format-on-save,
+  which reformats the file this spec exists to keep. Each answer raised
+  the next question. Refusing a dirty file and writing the disk copy
+  removes them all; the cost is no undo, which today's save does not
+  have either.
 - **Splice older files too.** A 2.0 or 3.0 file would keep its version,
   but the layout's ids come from a model the 4.0 reader built, and this
   spec does not prove they match the older file's own keys. Every other
@@ -154,11 +155,10 @@ or missing version and unparseable text refused. Exported from
 
 ### 2. The diagram panel uses it
 
-`applyLayoutEdit` and the three call sites. `applyLayoutEdit` takes the
-document and the result, so its tests use a small fake document
-(`getText`, `version`, `isDirty`, `save`) and a fake edit applier,
-covering a clean document (saved), a dirty one (not saved), and a
-version that moved (recomputed).
+The three call sites call `writeDiagramLayout` and write its text. The
+decisions they add (dirty refusal, the question, the second read) are a
+few lines each over VS Code calls; the cases that can corrupt a file are
+all in workstream 1's tests.
 
 Both workstreams ship in one pull request: the first has no caller
 without the second.
@@ -171,12 +171,11 @@ without the second.
 
 ## Open decisions (for review)
 
-- **A dirty editor.** Options: (a) apply the edit and leave the document
-  unsaved, with a message that the layout is in the unsaved file; (b)
-  save the whole document, which also saves the user's own unsaved
-  edits; (c) refuse until they save. Recommended: (a), because (b)
-  saves work the user did not ask to save and (c) adds a step for no
-  safety gain.
+- **A dirty editor.** Options: (a) refuse until the user saves or
+  reverts; (b) apply the change to the buffer and leave it unsaved; (c)
+  save the whole document, the user's own unsaved edits included.
+  Recommended: (a). (b) needs the editor-edit design above, whose costs
+  are listed there, and (c) saves work the user did not ask to save.
 - **A whole-file rewrite.** Options: ask every time (a modal naming the
   version and the comment count, with "Rewrite as 4.0" and "Cancel"),
   ask only when comments would be lost, refuse outright, or rewrite
@@ -190,6 +189,8 @@ without the second.
 - Indentation: a list written at a different indent from the
   serializer's (`- name:` at column 2 or 4). The entry is written at the
   item's own column, and tests cover both.
+- `diagrams:` with no value or `~`: replaced by a block list, never a
+  second `diagrams` key.
 - A `diagrams` entry with a duplicate name: the first match is replaced,
   as `getDiagramLayout` returns the first.
 - A file whose `model` mapping is a flow map: reported as a rewrite,
