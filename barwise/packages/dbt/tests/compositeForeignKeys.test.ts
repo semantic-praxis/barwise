@@ -557,6 +557,43 @@ ${columns}`;
     ]);
   });
 
+  it("keeps another test to the same target on a folded column", () => {
+    const doc = parseDbtSchema([`${PERIOD}${
+      perColumn(
+        "claim",
+        `      - name: policy_id\n        data_tests: [${rel("policy_period", "policy_id")}, ${
+          rel("policy_period", "term_number")
+        }]\n` + period("term_number"),
+      )
+    }`]);
+    const claimModel = foldTestedReferences(doc).doc.models.find((m) => m.name === "claim")!;
+    expect(claimModel.columns[0]!.tests).toEqual([
+      { type: "relationships", to: "policy_period", field: "term_number" },
+    ]);
+  });
+
+  it("takes the pairing from the tests when the constraint names no target columns", () => {
+    const unpaired = FK.replace("        to_columns: [policy_id, term_number]\n", () => "");
+    expect(unpaired).not.toBe(FK);
+    const doc = parseDbtSchema([`${PERIOD}${
+      perColumn(
+        "claim",
+        "      - name: claim_id\n        data_tests: [unique, not_null]\n" + period("term_number")
+          + period("policy_id"),
+        unpaired,
+      )
+    }`]);
+    const { doc: read, conflicts } = foldTestedReferences(doc);
+    expect(conflicts).toEqual([]);
+    expect(read.models.find((m) => m.name === "claim")!.foreignKeys).toEqual([
+      {
+        columns: ["policy_id", "term_number"],
+        to: "policy_period",
+        toColumns: ["policy_id", "term_number"],
+      },
+    ]);
+  });
+
   it("leaves the parsed project it is given unchanged", () => {
     const doc = parseDbtSchema([
       `${PERIOD}${perColumn("claim", period("policy_id") + period("term_number"))}`,

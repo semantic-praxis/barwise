@@ -14,7 +14,7 @@
  * and the first review of this change found a phase that had not.
  */
 
-import type { DbtModel, DbtProjectDocument } from "../DbtSchemaTypes.js";
+import type { DbtForeignKey, DbtModel, DbtProjectDocument, DbtTest } from "../DbtSchemaTypes.js";
 import { compositeKeyOf, declaredKeyOf, sameColumns } from "./compositeKeys.js";
 import { findRelationshipTest, hasTest } from "./constraints.js";
 
@@ -57,7 +57,9 @@ export function foldTestedReferences(doc: DbtProjectDocument): {
   const foldOf = (m: DbtModel): DbtModel => {
     const cached = done.get(m);
     if (cached) return cached;
-    // A reference cycle: the model as written, as before this step.
+    // A reference cycle: the model as written, as before this step. Which
+    // model of the cycle is reached first is the one read unfolded, so the
+    // result follows the project's model order, which is deterministic.
     if (visiting.has(m)) return m;
     visiting.add(m);
     const out = foldModel(
@@ -87,10 +89,17 @@ function foldModel(
     return t ? [{ column: c.name, to: t.to, field: t.field }] : [];
   });
   // The model's own composite key as analyzeModels reads it: none when one
-  // unique, not_null column identifies it.
+  // unique, not_null column identifies it. Read as written, before the
+  // fold, on purpose: the key choice reads foreign keys, so after the fold
+  // a key that is exactly a folded reference's columns reads as that
+  // reference's uniqueness instead, as it would had the project stated the
+  // constraint. Deciding whether to fold by that later reading would make
+  // the fold depend on itself.
   const own = compositeIdentifierOf(m);
-  /** Each folded column, with the target whose test on it is removed. */
-  const fold = new Map<string, string>();
+  /** Each folded column, with the test on it that is removed. */
+  const fold = new Map<string, { to: string; field: string; }>();
+  /** Stated foreign keys whose pairing the tests supply (no `to_columns`). */
+  const paired = new Map<DbtForeignKey, string[]>();
   const added: { columns: string[]; to: string; toColumns: string[]; }[] = [];
   for (const to of new Set(tested.map((t) => t.to))) {
     const tests = tested.filter((t) => t.to === to);
@@ -104,7 +113,11 @@ function foldModel(
       continue;
     }
     const stated = m.foreignKeys.find((fk) => fk.to === to && sameColumns(fk.columns, columns));
-    if (stated) {
+    if (stated && stated.toColumns.length === 0) {
+      // A constraint that names no target columns states the reference but
+      // not its pairing; the tests state the pairing, so they supply it.
+      paired.set(stated, stated.columns.map((c) => key[columns.indexOf(c)]!));
+    } else if (stated) {
       const samePairs = columns.every((c, i) =>
         stated.toColumns[stated.columns.indexOf(c)] === key[i]
       );
@@ -115,20 +128,29 @@ function foldModel(
       added.push({ columns, to, toColumns: [...key] });
       folded.push(reference);
     }
-    for (const c of columns) fold.set(c, to);
+    for (const [i, c] of columns.entries()) fold.set(c, { to, field: key[i]! });
   }
   if (fold.size === 0) return m;
+  // Only the test that was folded goes: another relationships test on the
+  // column, to the same target or another, states something else. Where
+  // one follows the folded test it becomes the column's first and is read
+  // as before this step would have read the column had it stood alone.
+  const folds = (c: string, x: DbtTest) => {
+    const f = fold.get(c);
+    return f !== undefined && x.type === "relationships" && x.to === f.to && x.field === f.field;
+  };
   return {
     ...m,
     columns: m.columns.map((c) =>
-      fold.has(c.name)
-        ? {
-          ...c,
-          tests: c.tests.filter((x) => x.type !== "relationships" || x.to !== fold.get(c.name)),
-        }
-        : c
+      fold.has(c.name) ? { ...c, tests: c.tests.filter((x) => !folds(c.name, x)) } : c
     ),
-    foreignKeys: [...m.foreignKeys, ...added],
+    foreignKeys: [
+      ...m.foreignKeys.map((fk) => {
+        const toColumns = paired.get(fk);
+        return toColumns ? { ...fk, toColumns } : fk;
+      }),
+      ...added,
+    ],
   } satisfies DbtModel;
 }
 
