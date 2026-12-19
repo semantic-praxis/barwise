@@ -735,15 +735,16 @@ safe. Each prompt reads `Apply this change [Y,n,a,d,q,?]?`:
 - `y` applies the change and `n` skips it. Enter takes the default,
   which is yes for an addition or a modification and no for a removal
   (the prompt then reads `[y,N,a,d,q,?]`).
-- `a` applies the remaining additions and modifications, and still
-  asks about each removal.
+- `a` applies this change, even when it is a removal, and every
+  remaining addition and modification; each remaining removal is still
+  asked about.
 - `d` skips every remaining change.
 - `q`, or the end of input (Ctrl-D), quits and writes nothing.
 - `?` prints this list.
 
 If the changes you accepted would leave structural errors, the command
 names them and asks whether to review again, with your answers as the
-new defaults, or quit.
+new defaults, or quit; quitting there writes nothing and exits 1.
 
 `--yes` skips the questions and takes the defaults: every addition and
 modification, no removal. With no terminal (a pipe or CI) and no
