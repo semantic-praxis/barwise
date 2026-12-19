@@ -5,6 +5,7 @@ export {
   describeChange,
   type RoleSummary,
 } from "./changeDescription.js";
+export { sameConstraint } from "./constraintKey.js";
 export {
   type BreakingLevel,
   type ConstraintDelta,
@@ -45,3 +46,4 @@ export {
   mergeModels,
   type MergeValidationResult,
 } from "./ModelMerge.js";
+export { reviewOrder } from "./reviewOrder.js";

@@ -1,8 +1,8 @@
 # A table keyed on several columns imports as the fact type it states
 
-Status: Implemented -- both workstreams landed together; requirement 6 holds for every shape but one, which waits on barwise-f2n (implementation notes)
+Status: Implemented -- both workstreams landed together; requirement 6 holds for every shape, the last since barwise-f2n's fix (implementation notes)
 Created: 2026-10-08
-Last-updated: 2026-10-08
+Last-updated: 2026-12-11
 Tracking: barwise-2z1 (DDL); barwise-nkn, its composite-key part (dbt)
 
 In one sentence: when a table or dbt model is keyed on more than one
@@ -199,7 +199,11 @@ In scope: requirements 1-7, in `DdlImportFormat` (formats) and the dbt
 mapping (dbt); a test per row of the table above in the DDL importer, and in the dbt
 importer per row dbt can state (not the composite-foreign-key row:
 dbt's `relationships` test is per column, so it cannot say several
-columns form one reference -- barwise-tjg); a dbt test that a
+columns form one reference -- barwise-tjg; since then a model-level
+`foreign_key` constraint states one (composite-foreign-key-round-trip.spec.md),
+and the importer reads a set of per-column tests that together name the
+target's composite key as that constraint, in `dbtMapping/testedReferences.ts`);
+a dbt test that a
 model with two qualifying combination tests keeps today's reading and
 is reported; a dbt report assertion that the consumed combination test
 draws no manual-review warning; the
@@ -284,3 +288,7 @@ Measured over the regenerated small tier, 2026-10-08.
   `roundTrips` when barwise-f2n lands (PR #621 review).
 - **One PR, not two.** The plan put each importer in its own PR; the
   drift test needs both, so they landed together.
+- **The exception closed (2026-12-11).** barwise-f2n was fixed by
+  barwise-ivl (PR #839), which builds each foreign key as one reference
+  however many columns it has. The "a table another table references" test
+  now asserts one Waitlist-Offering fact type and calls `roundTrips`.

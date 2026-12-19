@@ -222,30 +222,30 @@ language-model tool (the latter gated by `barwise.enableMcpServer`,
 default on). The rules, what is pinned and what is not checked are in
 `docs/adr/surface-capability-parity.md`.
 
-| Capability                                            | CLI | MCP | VS Code | Divergence                                                                                                                                                                                                                                               |
-| ----------------------------------------------------- | --- | --- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| validate, verbalize, diagram, export, import, analyze | yes | yes | yes     | none                                                                                                                                                                                                                                                     |
-| `review`                                              | yes | yes | yes     | none (VS Code as a language-model tool)                                                                                                                                                                                                                  |
-| schema, diff, query, describe, lineage, impact        | yes | yes | yes     | none (VS Code as language-model tools)                                                                                                                                                                                                                   |
-| `merge`                                               | yes | yes | yes     | deliberate: MCP and VS Code write back to the base file (editing tools); `barwise merge` prints to stdout, and writes over its base only when `--output` names it                                                                                        |
-| `migrate`                                             | yes | no  | no      | not yet: surface-mirroring WS5 (owner); until then MCP and VS Code write 4.0 on the next save of a file they edit, and the editor's "Store ids" quick fix writes a 4.0 file's unstored ids, but neither reports the flags a 2.0 read drops (barwise-pwn) |
-| `rename`                                              | yes | yes | yes     | none (VS Code as a language-model tool); every surface modifies its input, like `migrate`, and writes it the same staged way                                                                                                                             |
-| `gym`                                                 | yes | yes | no      | not yet: surface-mirroring WS4-5 (barwise-fbi)                                                                                                                                                                                                           |
-| gym session log (`--no-state`)                        | yes | no  | no      | deliberate (owner): the log is the learner's own history                                                                                                                                                                                                 |
-| `project split`                                       | yes | yes | yes     | none (VS Code as a language-model tool)                                                                                                                                                                                                                  |
-| `project init`                                        | yes | no  | no      | not yet: surface-mirroring WS5                                                                                                                                                                                                                           |
-| `history`                                             | yes | no  | no      | not yet: surface-mirroring WS6                                                                                                                                                                                                                           |
-| `prompt eval`, `prompt run`                           | yes | no  | no      | deliberate: a recorded score needs an attributable model                                                                                                                                                                                                 |
-| `prompt schema`, `prompt artifact`                    | yes | no  | no      | not yet: surface-mirroring WS8                                                                                                                                                                                                                           |
-| `prompt score`, `rescore`, `history`, `compare`       | yes | no  | no      | deliberate (owner): promptlab is an application built on barwise, not a library; only the CLI imports it                                                                                                                                                 |
-| `import batch`                                        | yes | no  | no      | deliberate: an evaluation sweep, the prompt lane's job                                                                                                                                                                                                   |
-| `llm-usage`                                           | yes | no  | no      | deliberate: only the CLI writes the call log                                                                                                                                                                                                             |
-| prompt-artifact override (`--artifacts`)              | yes | no  | no      | deliberate: candidates are measured, not sent                                                                                                                                                                                                            |
-| multi-sample import (`--samples`)                     | yes | yes | no      | not yet: surface-mirroring WS3                                                                                                                                                                                                                           |
-| thinking-budget override (`--thinking-budget`)        | yes | no  | no      | deliberate: only on `prompt eval` and `prompt run`                                                                                                                                                                                                       |
-| reference inference (`--infer-references`)            | yes | no  | no      | not yet: surface-mirroring WS7                                                                                                                                                                                                                           |
-| generated keys on export (`--surrogate-keys`)         | yes | yes | no      | not yet: surface-mirroring WS3 (VS Code's export tool drops `options` today)                                                                                                                                                                             |
-| content-only matching on diff (`--matching content`)  | yes | yes | yes     | none on diff (VS Code as a language-model tool); merge stays id-first on every surface, since its id lookups assume a shared id is one element, and refuses renames paired through two 3.x files' ids when the files look unrelated (barwise-xv1)        |
+| Capability                                            | CLI | MCP | VS Code | Divergence                                                                                                                                                                                                                                              |
+| ----------------------------------------------------- | --- | --- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| validate, verbalize, diagram, export, import, analyze | yes | yes | yes     | none                                                                                                                                                                                                                                                    |
+| `review`                                              | yes | yes | yes     | none (VS Code as a language-model tool)                                                                                                                                                                                                                 |
+| schema, diff, query, describe, lineage, impact        | yes | yes | yes     | none (VS Code as language-model tools)                                                                                                                                                                                                                  |
+| `merge`                                               | yes | yes | yes     | deliberate: MCP and VS Code write back to the base file (editing tools); `barwise merge` prints to stdout, and writes over its base only when `--output` names it                                                                                       |
+| `migrate`                                             | yes | no  | no      | not yet: surface-mirroring WS5 (owner); until then MCP and VS Code write 4.0 on the next save of a file they edit (the "Store ids" quick fix stores a 4.0 file's ids); merge_models names the flags a 2.0 read drops, editor saves do not (barwise-tiq) |
+| `rename`                                              | yes | yes | yes     | none (VS Code as a language-model tool); every surface modifies its input, like `migrate`, and writes it the same staged way                                                                                                                            |
+| `gym`                                                 | yes | yes | no      | not yet: surface-mirroring WS4-5 (barwise-fbi)                                                                                                                                                                                                          |
+| gym session log (`--no-state`)                        | yes | no  | no      | deliberate (owner): the log is the learner's own history                                                                                                                                                                                                |
+| `project split`                                       | yes | yes | yes     | none (VS Code as a language-model tool)                                                                                                                                                                                                                 |
+| `project init`                                        | yes | no  | no      | not yet: surface-mirroring WS5                                                                                                                                                                                                                          |
+| `history`                                             | yes | no  | no      | not yet: surface-mirroring WS6                                                                                                                                                                                                                          |
+| `prompt eval`, `prompt run`                           | yes | no  | no      | deliberate: a recorded score needs an attributable model                                                                                                                                                                                                |
+| `prompt schema`, `prompt artifact`                    | yes | no  | no      | not yet: surface-mirroring WS8                                                                                                                                                                                                                          |
+| `prompt score`, `rescore`, `history`, `compare`       | yes | no  | no      | deliberate (owner): promptlab is an application built on barwise, not a library; only the CLI imports it                                                                                                                                                |
+| `import batch`                                        | yes | no  | no      | deliberate: an evaluation sweep, the prompt lane's job                                                                                                                                                                                                  |
+| `llm-usage`                                           | yes | no  | no      | deliberate: only the CLI writes the call log                                                                                                                                                                                                            |
+| prompt-artifact override (`--artifacts`)              | yes | no  | no      | deliberate: candidates are measured, not sent                                                                                                                                                                                                           |
+| multi-sample import (`--samples`)                     | yes | yes | no      | not yet: surface-mirroring WS3                                                                                                                                                                                                                          |
+| thinking-budget override (`--thinking-budget`)        | yes | no  | no      | deliberate: only on `prompt eval` and `prompt run`                                                                                                                                                                                                      |
+| reference inference (`--infer-references`)            | yes | no  | no      | not yet: surface-mirroring WS7                                                                                                                                                                                                                          |
+| generated keys on export (`--surrogate-keys`)         | yes | yes | no      | not yet: surface-mirroring WS3 (VS Code's export tool drops `options` today)                                                                                                                                                                            |
+| content-only matching on diff (`--matching content`)  | yes | yes | yes     | none on diff (VS Code as a language-model tool); merge stays id-first on every surface, since its id lookups assume a shared id is one element, and refuses renames paired through two 3.x files' ids when the files look unrelated (barwise-xv1)       |
 
 The owner re-decided the rows that existed on 2026-10-13, under the
 2026-10-12 direction that MCP and VS Code mirror the CLI (barwise-0wa).
@@ -267,6 +267,14 @@ The `--artifacts` row hides a boundary within the CLI: `prompt eval`,
 `import transcript` and `review` must not, so the prompt any production
 run sent stays recoverable (`docs/adr/production-prompt-resolution.md`).
 Trying a candidate against a live model is `barwise prompt run`.
+
+`schema`'s DDL is deprecated on the CLI and MCP in favour of export with
+format `ddl` and annotations and examples left out, which prints the same DDL
+(`docs/specs/schema-ddl-routing.spec.md`). Its JSON mapping has no
+replacement, and VS Code's tool carries no notice, since its export tool
+cannot yet leave out annotations (the `--surrogate-keys` row). `diagram`
+is not deprecated on any surface: no exporter writes SVG, so there is
+nothing to point a user to (barwise-zir).
 
 One name collision worth stating, because it looks like a gap and is
 not: VS Code's `barwise.newProject` scaffolds a `.orm.yaml` **model**,
@@ -318,10 +326,13 @@ the same answer from the root, from `barwise/`, and from a package.
 
 **Never wait for a long command by polling for its own process name.**
 `until ! pgrep -f "ci:local"; do sleep 10; done` matches the wait loop's
-own command line, which contains that string, so it waits on itself and
-never exits -- twice now, the second time with the first occurrence
-already written down, which is what makes "remember it" not a
-countermeasure. Run the command itself in the background and read its
+own command line wherever that text is some process's arguments -- a
+`bash -c` or `sh -c` body, or a harness that passes the command as an
+argument, as earlier ones did and this one still does for some calls --
+so it waits on itself and never exits. It happened three times, the
+second and third with the warning already written down, which is what makes "remember it" not a countermeasure;
+`scripts/hooks/self-wait-guard.mjs` now refuses a `pgrep -f` or
+`pkill -f` whose pattern matches its own command (barwise-v1c). Run the command itself in the background and read its
 exit code, or poll a condition the waiter cannot satisfy (the log file's
 last line, a sentinel the command writes on exit). The general shape is
 the one the gates follow: an instrument that can report the state it was
@@ -342,6 +353,12 @@ replacing it unloads the recorder for that process.
 `npm run build`, `test`, and `lint` fan out via Turborepo in dependency
 order; per-package runs use `npx vitest run` / `npx tsc --noEmit` from
 the package directory.
+A turbo filter reads in one direction: `--filter=<pkg>...` is the
+package and what it depends on, `--filter=...<pkg>` is the package and
+what depends on it. After a change to `core`, the second is the one that
+rebuilds the vscode bundle, which inlines core; the first left a stale
+bundle behind a revert (barwise-r7j, pinned by
+`scripts/tests/turbo-filter.test.mjs`).
 
 **A per-package `tsc --noEmit` reads its dependencies' `dist`, not
 their source.** After changing an exported type in `core` or `llm`, a
@@ -350,6 +367,13 @@ and reports clean on code that cannot compile -- then fails in CI or
 the pre-commit hook with "Property X does not exist on type Y" naming
 something you plainly just added. Run `npm run build` from `barwise/`
 first whenever a change crossed a package boundary.
+
+**Tests are type-checked against a ratchet.** `npm run check:test-types`
+runs tsc over every package's tests but vscode's (which has its own
+`check`) and compares the errors with `barwise/test-types-baseline.json`.
+A new error fails; a fixed one fails too until the same change runs
+`npm run check:test-types -- --write`, which only ever lowers the
+baseline (`docs/specs/test-type-ratchet.spec.md`).
 
 **Runtimes are pinned.** Node is the version in `.nvmrc`, which every
 workflow reads -- v8 coverage thresholds are not portable across Node
@@ -371,11 +395,15 @@ passed here because `dist` existed and failed in CI
 (`docs/specs/pushed-tree-verification.spec.md`). A docs-only change skips
 what CI skips, and `--all` runs everything. Plain `npm run ci:local`
 checks the working tree, for use before a commit. `git push --no-verify`
-is the escape hatch for work in progress. The hooks exist only after
-`npm run prepare`, and do not run at all in a `git worktree` checkout
-(barwise-mdp): there, run `npm run prepare` first, or run
-`npm run check:secrets -- --staged` before committing and
-`npm run ci:local -- --commit <sha>` before pushing.
+is the escape hatch for work in progress. The hooks are wired by
+`npm run prepare`, which points `core.hooksPath` at the tracked
+`barwise/.githooks/`, so every `git worktree` checkout of the clone runs
+them as well. A worktree whose dependencies are not installed refuses
+a commit or push by name; run `npm --prefix barwise ci` there first. A
+branch cut before the tracked hooks has none to run, in any checkout,
+the main one included, until it merges main
+(`docs/specs/hooks-in-worktrees.spec.md`; barwise-mdp and barwise-qma
+were the silent version).
 
 ## Versioning and Releases
 
@@ -397,7 +425,10 @@ skill (`.claude/skills/release/`).
 - Opening a PR follows the `pr-creation` skill, reviewing one follows
   `pr-review`, and merging one follows the `steward` skill's section 4b:
   the review has recommended `merge` on the head being merged
-  (`docs/adr/merge-delegation.md`). Which review runs when is the root
+  (`docs/adr/merge-delegation.md`). The call that opens one is refused
+  until the session ran `/code-review` and read the `pr-review`
+  checklist on the commit it proposes
+  (`docs/adr/review-policy.md#review-before-open`). Which review runs when is the root
   `REVIEW.md` (`docs/adr/review-policy.md`); the invariants CI cannot
   check live in `pr-review/checklist.md`.
 - TypeScript strict mode. Base config in `barwise/tsconfig.base.json`
@@ -443,6 +474,15 @@ skill (`.claude/skills/release/`).
   pass, 1 a finding, 2 could not answer; a refusal never uses the
   finding code (`docs/adr/gate-refusal-contract.md`).
   `npm run fault-matrix` measures it on every pull request, last in CI.
+- **A reported negative names its positive control.** "I looked and saw
+  nothing" is an answer only when a positive was observable: the
+  feature was enabled, the request had registered, the instrument
+  could see the input. Report an observation of a system you do not
+  own as "not observed", with that precondition and whether it held,
+  never as "did not happen". This is the gate-refusal contract's third
+  answer applied to what you see rather than what you run; three
+  negatives in one session were reported as findings when none could
+  have been positive, and the owner caught the third (barwise-1043).
 - **Credential detection is gitleaks'.** `npm run check:secrets --
   --staged` at pre-commit, the full history in CI, and `.gitleaks.toml`
   takes no rule beyond the one for Anthropic keys; a real finding is
@@ -471,7 +511,12 @@ are `create`, `show`, `list`, `update`, `close`, `delete`
 (`docs/specs/beads-issue-crud-scripts.spec.md`); `create` takes
 `--title`, `--type`, `--priority`, `--status`, `--description`,
 `--design`, `--acceptance-criteria`, `--notes`, `--labels`,
-`--depends-on`, `--parent`, and the rest. `scripts/check-beads.sh`
+`--depends-on`, `--parent`, and the rest. A field flag on `update`
+replaces the field: `--notes` erased an issue's history once
+(barwise-1055), so add a note with `--append-notes`, and take a wrong
+edge away with `--remove-depends-on <id>` (barwise-1042). A flag
+given twice is refused, so add edges one call at a time.
+`scripts/check-beads.sh`
 validates the JSONL.
 
 The core loop is unchanged in shape: `list` to find work, `show <id>`

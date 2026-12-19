@@ -3,19 +3,19 @@
   "records": {
     "adr-batch10-enforcers::347550b98b44": {
       "spec": "adr-batch10-enforcers.spec.md",
-      "excerpt": "the plan's enforcers (adr-refactor.spec.md, batch 10) were checked against the code and the live record before",
+      "excerpt": "the plan's enforcers (adr-refactor.spec.md, batch 10) were checked against the code and the live record before being adopted. eleven could not fail on the viola",
       "caught_by": "execution",
       "note": "Grounding: the plan's enforcers were measured against the code and the merge record before being adopted; several were replaced."
     },
     "adr-batch10-enforcers::b77ddf37fcc1": {
       "spec": "adr-batch10-enforcers.spec.md",
-      "excerpt": "ask-owner (row 20, kept as a decision). now: nothing. enforcer: the api half's count (above), and it is the we",
+      "excerpt": "ask-owner (row 20, kept as a decision). now: nothing. enforcer: the api half's count (above), and it is the weakest of the four, for the reasons in \"where the p",
       "caught_by": "not-a-correction",
       "note": "A decision's classification line (row 20 kept as a decision), not a correction."
     },
     "adr-batch9-enforcers::a7ca09d36a00": {
       "spec": "adr-batch9-enforcers.spec.md",
-      "excerpt": "the first draft's \"two places, plus a type in verifyossie.ts\" was wrong: a key-and-template scan misses the as",
+      "excerpt": "the first draft's \"two places, plus a type in verifyossie.ts\" was wrong: a key-and-template scan misses the assignment form. mcp/src/workspace/resolve.ts:198 me",
       "caught_by": "reasoning",
       "note": "Plan review (code-review on the draft): verifyOssie.ts:169 assigns doc.orm_version in document30(), so the writer census was redone with a full parse."
     },
@@ -99,7 +99,7 @@
     },
     "capability-matrix-check::8fc3dcde55b8": {
       "spec": "capability-matrix-check.spec.md",
-      "excerpt": "- where a decision names its files: docs/adr/tested-in.json, a list of { decision, files, why } rows beside pr",
+      "excerpt": "- where a decision names its files: docs/adr/tested-in.json, a list of { decision, files, why } rows beside probes.json, files as repository paths. reading path",
       "caught_by": "reasoning",
       "note": "WS2 design: reading test paths from Consequences prose and a header grammar change were weighed and set aside before any code, as alternatives considered."
     },
@@ -114,6 +114,12 @@
       "excerpt": "- a compound condition. test:optimizer gained optimizer == 'true' && docsonly != 'true' in pr #590, after this spec was written, because a markdown-only change ",
       "caught_by": "execution",
       "note": "The compound condition surfaced from enumerating the if: forms in ci.yml before writing the parser; the cwd-scoped ls-files --others defect was caught by the end-to-end ci:local --list test failing (34 run where 12 were expected). Both were found by running something."
+    },
+    "cli-usage-exit-code::6a71a47dcdf8": {
+      "spec": "cli-usage-exit-code.spec.md",
+      "excerpt": "- implemented as planned, in one pull request. run with the override in place and the tests unchanged, the cli suite failed eight tests, all named in the invent",
+      "caught_by": "not-a-correction",
+      "note": "Confirms the plan: the eight tests the override broke were the ones the Inventory named. Nothing in the draft was wrong."
     },
     "closed-sets-as-unions::640fb4210c1b": {
       "spec": "closed-sets-as-unions.spec.md",
@@ -282,6 +288,12 @@
       "excerpt": "status: implemented. ws1 shipped; two things the draft had wrong are recorded in implementation notes below",
       "caught_by": "not-a-correction",
       "note": "The spec's Status line, which says two things the draft had wrong are recorded below and points at them. It records no correction of its own -- both are detected separately, as this spec's other two rows -- so giving it a verdict would count one finding twice. The detector over-matched on the pointer, which is what an over-inclusive detector is built to do."
+    },
+    "diagram-save-splice::d79cac71f731": {
+      "spec": "diagram-save-splice.spec.md",
+      "excerpt": "status: workstreams 1 and 2 implemented (barwise-1062). one deviation from the plan: diagrams: with no value or ~ does not load (the 4.0 format wants a list), s",
+      "caught_by": "execution",
+      "note": "Writing the test for an empty `diagrams:` key showed the file does not load (the 4.0 format wants a list), so the planned block-list case is unreachable and the save refuses instead. Found by running the test."
     },
     "diff-cross-fact-type-role-keys::a9313ea638ad": {
       "spec": "diff-cross-fact-type-role-keys.spec.md",
@@ -475,6 +487,12 @@
       "caught_by": "not-a-correction",
       "note": "The Status header, which defers (\"see their sections\") and records no specific correction; the WS2 and WS3 records are detected and classified separately. Same verdict as tracker-quick-wins::bf97709c0160, the other Status header in the corpus. Newly visible because the marker was split across a line. Re-keyed from 0926e4350604 when the header's Last-updated moved (2026-10-25)."
     },
+    "hooks-in-worktrees::9c1bd42b7f59": {
+      "spec": "hooks-in-worktrees.spec.md",
+      "excerpt": "the nodemodules check lives in the hook scripts, at the first point that needs npm, rather than in the runner. a runner-level check would refuse a clean git mer",
+      "caught_by": "reasoning",
+      "note": "Plan review (code-review on the draft): pre-merge-commit and a deletion-only pre-push call no npm, so a runner-level node_modules refusal would have blocked a clean merge and a branch deletion."
+    },
     "identification-declared-once::42858a310ffb": {
       "spec": "identification-declared-once.spec.md",
       "excerpt": "the draft rule was wrong, and the eval payloads said so. \"more than one kind\" fired on 13 of 115 recorded payloads, all of them an objectified type carrying its",
@@ -612,6 +630,12 @@
       "excerpt": "- the referencemode short-circuit was wrong and was dropped. the metamodel requires a referencemode on every entity type (ormmodel.addobjecttype throws without ",
       "caught_by": "execution",
       "note": "Grounded in the metamodel's actual behaviour -- addObjectType throws without a reference_mode. The softest row in this baseline: reading the code, so arguably reasoning."
+    },
+    "model-merge-stages::4ce33dccd995": {
+      "spec": "model-merge-stages.spec.md",
+      "excerpt": "shipped in #1036. three forms run, not two: prior ids are drawn, since replayinto40 gives any generated model prior ids in one call. all six probes are caught b",
+      "caught_by": "execution",
+      "note": "The spec expected probe M3 to stay missed by the laws because a generated role's id is its fact type's id and a position. Running the six probes for WS1 showed the arity differs in 202 of 250 pairs and the fault was unread for another reason: no law read a partial acceptance. Found by planting the fault and adding the law, on #1036."
     },
     "multi-sample-import::e2ab5045552b": {
       "spec": "multi-sample-import.spec.md",

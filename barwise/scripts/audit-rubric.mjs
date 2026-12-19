@@ -33,7 +33,12 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { mergeBaselineRows, mergeSummary, readExistingRows } from "./lib/baseline-merge.mjs";
+import {
+  mergeBaselineRows,
+  mergeSummary,
+  readBaselineOrRefuse,
+  readExistingRows,
+} from "./lib/baseline-merge.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(here, "..");
@@ -58,7 +63,7 @@ try {
   );
   process.exit(2);
 }
-const { defaultSuitePath, loadSuite, scoreExtraction } = promptlab;
+const { loadSuite, scoreExtraction } = promptlab;
 const KEYS = resolve(ROOT, "packages/promptlab/tests/fixtures/responses");
 const BASELINE = resolve(ROOT, "rubric-baseline.json");
 
@@ -135,7 +140,7 @@ function mutationsFor(kind, check, key) {
 }
 
 function audit() {
-  const suite = loadSuite(defaultSuitePath());
+  const suite = loadSuite(resolve(ROOT, "packages/promptlab/evals/suite.yaml"));
   const rows = [];
   for (const loaded of suite.cases) {
     const caseId = loaded.evalCase.id;
@@ -244,7 +249,7 @@ function main() {
     return;
   }
 
-  const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
+  const baseline = readBaselineOrRefuse(BASELINE, "audit-rubric");
   const known = baseline.checks ?? {};
   const problems = [];
   for (const r of open) {

@@ -162,6 +162,53 @@ const cases: { name: string; ddl: string; dbt: string; }[] = [
     }`,
   },
   {
+    // The same reference stated the older dbt way, a relationships test per
+    // column whose fields together are the target's key: still one role
+    // (barwise-tjg, C03's coverage-applies-to-risk shape as its trial
+    // project writes it).
+    name: "relationships tests per column that together name a composite key",
+    ddl: `${periodDdl}
+      CREATE TABLE coverage (coverage_id INT PRIMARY KEY);
+      CREATE TABLE risk (risk_id INT PRIMARY KEY);
+      CREATE TABLE coverage_applies (
+        coverage_id INT NOT NULL REFERENCES coverage (coverage_id),
+        risk_id INT NOT NULL REFERENCES risk (risk_id),
+        policy_id INT NOT NULL, term_number INT NOT NULL,
+        PRIMARY KEY (coverage_id, risk_id),
+        FOREIGN KEY (policy_id, term_number) REFERENCES policy_period (policy_id, term_number));`,
+    dbt: `models:\n${periodDbt()}${dbtModel("coverage", "coverage_id", "")}${
+      dbtModel("risk", "risk_id", "")
+    }${
+      keyed(
+        "coverage_applies",
+        ["coverage_id", "risk_id"],
+        ref("coverage_id", "coverage", "coverage_id") + ref("risk_id", "risk", "risk_id")
+          + ref("policy_id", "policy_period", "policy_id")
+          + ref("term_number", "policy_period", "term_number"),
+      )
+    }`,
+  },
+  {
+    // A key that is exactly one reference, stated by per-column tests: an
+    // entity with a one-to-one reference, as the constraint reads it
+    // (barwise-tjg, first review).
+    name: "relationships tests per column that are the whole key",
+    ddl: `${periodDdl}
+      CREATE TABLE period_detail (
+        policy_id INT NOT NULL, term_number INT NOT NULL, note VARCHAR(20) NOT NULL,
+        PRIMARY KEY (policy_id, term_number),
+        FOREIGN KEY (policy_id, term_number) REFERENCES policy_period (policy_id, term_number));`,
+    dbt: `models:\n${periodDbt()}${
+      keyed(
+        "period_detail",
+        ["policy_id", "term_number"],
+        ref("policy_id", "policy_period", "policy_id")
+          + ref("term_number", "policy_period", "term_number")
+          + "      - name: note\n        data_type: varchar(20)\n        data_tests: [not_null]\n",
+      )
+    }`,
+  },
+  {
     // With another column beside it, the foreign key is a reference of the
     // objectifier: one, not one per column (C03's claim shape).
     name: "a multi-column foreign key outside the key, beside other columns",
@@ -358,6 +405,34 @@ const cases: { name: string; ddl: string; dbt: string; }[] = [
           // So the DDL side declares it nullable too: the wider comparison
           // caught the NOT NULL it once had as a mandatory role dbt lacked.
           + plain("quantity") + plain("line_id", false, true),
+      )
+    }`,
+  },
+  {
+    // A foreign key unique by itself beside the composite key: a one-to-one
+    // from the objectifier, read the same on both sides (barwise-u0e). It
+    // is nullable for the reason line_id is above: unique and not_null
+    // together would make it the dbt model's key.
+    name: "a foreign key column unique by itself beside the key",
+    ddl: `CREATE TABLE orders (order_id INT PRIMARY KEY);
+      CREATE TABLE product_variant (variant_id INT PRIMARY KEY);
+      CREATE TABLE gift_card (card_id INT PRIMARY KEY);
+      CREATE TABLE order_line (
+        order_id INT NOT NULL REFERENCES orders (order_id),
+        variant_id INT NOT NULL REFERENCES product_variant (variant_id),
+        card_id INT UNIQUE REFERENCES gift_card (card_id),
+        PRIMARY KEY (order_id, variant_id));`,
+    dbt: `models:\n${dbtModel("orders", "order_id", "")}${
+      dbtModel("product_variant", "variant_id", "")
+    }${dbtModel("gift_card", "card_id", "")}${
+      keyed(
+        "order_line",
+        ["order_id", "variant_id"],
+        ref("order_id", "orders", "order_id") + ref("variant_id", "product_variant", "variant_id")
+          + ref("card_id", "gift_card", "card_id", false).replace(
+            "        data_tests:\n",
+            () => "        data_tests:\n          - unique\n",
+          ),
       )
     }`,
   },

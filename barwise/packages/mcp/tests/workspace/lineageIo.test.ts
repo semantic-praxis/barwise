@@ -6,8 +6,8 @@
 import type { LineageManifest } from "@barwise/core/lineage";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { dirname, join, relative, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findOrmModel, readManifest, resolveArtifact } from "../../src/workspace/lineageIo.js";
 import { writeManifest } from "./manifestFixture.js";
 
@@ -65,6 +65,36 @@ describe("resolveArtifact", () => {
     expect(result!.manifestDir).toBe(tempDir);
     expect(result!.sourceModel).toBe("model.orm.yaml");
     expect(result!.sources[0]!.elementName).toBe("Customer");
+  });
+
+  it("reads a relative artifact path against the working directory, not the manifest's", () => {
+    // The tool layer owns the working directory: it makes the path
+    // absolute before core matches it against the manifest's directory
+    // (barwise-dko). Vitest's workers cannot chdir, so cwd is stubbed.
+    mkdirSync(join(tempDir, "output"), { recursive: true });
+    const artifactPath = join(tempDir, "output", "schema.sql");
+    writeFileSync(artifactPath, "CREATE TABLE test;", "utf-8");
+    writeManifest(tempDir, {
+      version: 2,
+      sourceModel: "model.orm.yaml",
+      sourceModelHash: "abc123",
+      exports: [
+        {
+          artifact: artifactPath,
+          format: "ddl",
+          exportedAt: "2026-01-01T00:00:00.000Z",
+          modelHash: "abc123",
+          sources: [],
+        },
+      ],
+    });
+    const cwd = dirname(tempDir);
+    vi.spyOn(process, "cwd").mockReturnValue(cwd);
+    try {
+      expect(resolveArtifact(relative(cwd, artifactPath))?.manifestDir).toBe(tempDir);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("returns undefined when no manifest is found", () => {

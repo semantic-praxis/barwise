@@ -21,13 +21,38 @@ const LAW_TIMEOUT_MS = 120_000;
 
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { ModelDelta } from "../../src/diff/deltas.js";
+import type { FactTypeDelta, ModelDelta } from "../../src/diff/deltas.js";
 import { diffModels } from "../../src/diff/ModelDiff.js";
-import { MERGE_DIFF_OPTIONS, mergeAndValidate, mergeModels } from "../../src/diff/ModelMerge.js";
+import {
+  getStructuralErrors,
+  MERGE_DIFF_OPTIONS,
+  mergeAndValidate,
+  mergeModels,
+} from "../../src/diff/ModelMerge.js";
 import { hashModel } from "../../src/lineage/manifest.js";
+import { graphOf } from "../../src/model/graph.js";
+import { populationIdBase } from "../../src/model/idRules.js";
 import type { OrmModel } from "../../src/model/OrmModel.js";
 import { OrmYamlSerializer } from "../../src/serialization/OrmYamlSerializer.js";
-import { arbOrmModel, RUNS, SEED } from "../arbitraries/model.js";
+import {
+  arbModelPlan,
+  arbOrmModel,
+  ID_FORMS,
+  reIdModel,
+  RENAMED,
+  RUNS,
+  SEED,
+  SHARING_IDS,
+  THROUGH_PRIOR_IDS,
+  UNDER_DIFFERENT_IDS,
+} from "../arbitraries/model.js";
+
+/**
+ * Every law over a drawn pair runs in each of `ID_FORMS`: the pair as
+ * drawn, sharing ids; the incoming model under different ids; and both
+ * models paired through prior ids. The forms and the reason for each are
+ * beside the arbitrary, since `mergeOracle.law.test.ts` draws them too.
+ */
 
 describe("law: merging nothing changes nothing", () => {
   it(
@@ -107,11 +132,22 @@ describe("law: merging nothing changes nothing", () => {
  * yields the incoming model, except that aliases are unioned. A second
  * divergence appearing later fails the second clause, which is the
  * point of naming this one.
+ *
+ * Where the pair's ids differ, the second clause used to carry one more
+ * exception, the diff's: a join path was keyed by the ids it was written
+ * with, so a join constraint the merge translated into the base's ids read
+ * as modified against the incoming model's. The diff now reads a join
+ * path through the pairing, as every other kind (barwise-bni), and the
+ * clause holds without it.
  */
+
 describe("law: accepting every delta yields the incoming model, aliases aside", () => {
-  it("reproduces the incoming element set", { timeout: LAW_TIMEOUT_MS }, () => {
+  it.each(ID_FORMS)("reproduces the incoming element set, $name", {
+    timeout: LAW_TIMEOUT_MS,
+  }, ({ pairOf }) => {
     fc.assert(
-      fc.property(arbOrmModel(), arbOrmModel(), (existing, incoming) => {
+      fc.property(arbModelPlan(), arbModelPlan(), (drawnExisting, drawnIncoming) => {
+        const [existing, incoming] = pairOf(drawnExisting, drawnIncoming);
         const merged = mergeAll(existing, incoming);
 
         expect(names(merged.objectTypes)).toEqual(names(incoming.objectTypes));
@@ -136,15 +172,88 @@ describe("law: accepting every delta yields the incoming model, aliases aside", 
     );
   });
 
-  it("differs from the incoming model only in unioned aliases", { timeout: LAW_TIMEOUT_MS }, () => {
+  it.each(ID_FORMS)("differs from the incoming model only in unioned aliases, $name", {
+    timeout: LAW_TIMEOUT_MS,
+  }, ({ pairOf }) => {
     fc.assert(
-      fc.property(arbOrmModel(), arbOrmModel(), (existing, incoming) => {
+      fc.property(arbModelPlan(), arbModelPlan(), (drawnExisting, drawnIncoming) => {
+        const [existing, incoming] = pairOf(drawnExisting, drawnIncoming);
         const merged = mergeAll(existing, incoming);
         const residual = diffModels(merged, incoming).deltas.filter((d) => d.kind !== "unchanged");
 
         for (const delta of residual) {
           expect(describeDelta(delta)).toBe('modified object_type ["aliases changed"]');
         }
+      }),
+      { seed: SEED, numRuns: RUNS },
+    );
+  });
+
+  /**
+   * Every reference the incoming model makes resolves, by construction,
+   * so every reference in the model that accepting everything yields does
+   * too. This is the clause that reads the id translation without the
+   * diff: a player, an objectified fact type or a join path's root that
+   * the merge took from the incoming side and did not translate names
+   * nothing in the merged model, and `graphOf` lists it. The clause above
+   * reads the merged model through the diff's pairing, so where the diff
+   * pairs a kind wrongly (barwise-bni was one case) it is this clause that
+   * still sees a reference left in the incoming model's ids.
+   *
+   * And no constraint id held twice: one drawn pair of 250 left an
+   * accept-all merge holding one, a fact type's own constraint and a
+   * constraint across fact types the diff had paired by content
+   * (barwise-qzh). Only that rule of `getStructuralErrors`, since the
+   * merge of two drawn models can hold what other rules report.
+   */
+  it.each(ID_FORMS)("leaves no reference dangling and no constraint id held twice, $name", {
+    timeout: LAW_TIMEOUT_MS,
+  }, ({ pairOf }) => {
+    fc.assert(
+      fc.property(arbModelPlan(), arbModelPlan(), (drawnExisting, drawnIncoming) => {
+        const [existing, incoming] = pairOf(drawnExisting, drawnIncoming);
+        const merged = mergeAll(existing, incoming);
+        const graph = graphOf(merged);
+        expect(graph.ok ? [] : graph.unresolved.map((ref) => `${ref.field}: ${ref.missing}`))
+          .toEqual([]);
+        expect(
+          getStructuralErrors(merged)
+            .filter((d) => d.ruleId === "structural/duplicate-constraint-id")
+            .map((d) => d.message),
+        ).toEqual([]);
+      }),
+      { seed: SEED, numRuns: RUNS },
+    );
+  });
+});
+
+/**
+ * The other end of the accepted set: a merge that accepts nothing returns
+ * the base, whatever the incoming model holds.
+ *
+ * `merging a model with itself` above is this law at one point, the pair
+ * whose diff is all `unchanged`. Over two drawn models every kind of
+ * delta is on offer and every one is declined, so each of the merge's
+ * "kept the existing side" branches runs, and under different ids each
+ * records a translation it must then not apply to anything it keeps.
+ *
+ * By hash, which is the hash of the serialized document, ids included: the
+ * base comes back under its own ids, in its own order.
+ */
+describe("law: accepting nothing returns the base", () => {
+  it.each(ID_FORMS)("merging any incoming model preserves the base's hash, $name", {
+    timeout: LAW_TIMEOUT_MS,
+  }, ({ pairOf }) => {
+    fc.assert(
+      fc.property(arbModelPlan(), arbModelPlan(), (drawnExisting, drawnIncoming) => {
+        const [existing, incoming] = pairOf(drawnExisting, drawnIncoming);
+        const { deltas } = diffModels(existing, incoming, MERGE_DIFF_OPTIONS);
+        const merged = mergeModels(existing, incoming, {
+          deltas,
+          matching: "id-first",
+          recognizeRenames: false,
+        }, new Set());
+        expect(hashModel(merged)).toBe(hashModel(existing));
       }),
       { seed: SEED, numRuns: RUNS },
     );
@@ -194,10 +303,17 @@ describe("coverage: the two-draw laws are not vacuous", () => {
    * property returned 69 identical object-type name sets, and these
    * sampled pairs return 250 - 181 = 69.
    */
-  const pairs = fc.sample(fc.tuple(arbOrmModel(), arbOrmModel()), {
+  const plans = fc.sample(fc.tuple(arbModelPlan(), arbModelPlan()), {
     seed: SEED,
     numRuns: RUNS,
   });
+
+  /**
+   * The pairs as drawn, which is where the dimension floors are read. A
+   * floor met here is met in every form: re-iding changes no name, and
+   * the prior-id form's renames can only add a difference.
+   */
+  const pairs = plans.map(([existing, incoming]) => SHARING_IDS.pairOf(existing, incoming));
 
   /** How many sampled pairs the two models differ in, under `project`. */
   function differing(project: (model: OrmModel) => string[]): number {
@@ -243,20 +359,234 @@ describe("coverage: the two-draw laws are not vacuous", () => {
     expectFloor("population keys", differing(populationKeys), 110);
   });
 
-  it("draws pairs that leave a residual delta to inspect", () => {
+  it.each(ID_FORMS)("draws pairs that leave a residual delta to inspect, $name", ({ pairOf }) => {
     // The second law asserts INSIDE `for (const delta of residual)`.
     // Where the residual is empty the body never runs and the test
     // passes having executed no assertion -- the it()-shaped version of
-    // a check that cannot fail. It stood at 224 of 250.
-    const count =
-      pairs.filter(([existing, incoming]) =>
+    // a check that cannot fail. It stood at 224 of 250 sharing ids, 232
+    // under different ids and 230 through prior ids.
+    const count = plans.map(([existing, incoming]) => pairOf(existing, incoming))
+      .filter(([existing, incoming]) =>
         diffModels(mergeAll(existing, incoming), incoming).deltas.some((d) =>
           d.kind !== "unchanged"
         )
       ).length;
     expectFloor("non-empty residual", count, 120);
   });
+
+  it.each(ID_FORMS)("draws pairs that offer a change to decline, $name", ({ pairOf }) => {
+    // The accept-nothing law is `merging a model with itself` again
+    // wherever the diff offers nothing. 250 of 250 in every form.
+    const count = plans.filter(([existing, incoming]) =>
+      diffModels(...pairOf(existing, incoming), MERGE_DIFF_OPTIONS).deltas.some((d) =>
+        d.kind !== "unchanged"
+      )
+    ).length;
+    expectFloor("a change to decline", count, 200);
+  });
 });
+
+/**
+ * The premises of the second id form, the first of the two that make the
+ * laws read the merge's id translation at all.
+ *
+ * It is easy to lose without a test going red. A re-id that kept one kind
+ * of id, or a diff that stopped pairing a kind by name, leaves these laws
+ * running over pairs that share ids again, or over pairs that have nothing
+ * in common, and both pass: the first is the state this form was added to
+ * end (docs/specs/model-merge-stages.spec.md, workstream 1), and in the
+ * second every delta is an addition or a removal and no id is translated
+ * to anything.
+ *
+ * Measured at this seed over 250 pairs: no pair shares an id; an object
+ * type and a fact type pair by name under different ids in all 250, and in
+ * all 250 one of each is a modification, the delta whose acceptance keeps
+ * the base's id under the incoming content; a fact type's modification
+ * changes its arity in 202; a population pairs under different ids in 36.
+ *
+ * The population row is thin for the reason the objectification row
+ * above is, squared again: a pair needs a population on the same fact
+ * type, with the same sample flag, on both sides.
+ */
+describe("coverage: the pairs under different ids are paired by name, not by id", () => {
+  const pairs = fc.sample(fc.tuple(arbModelPlan(), arbModelPlan()), {
+    seed: SEED,
+    numRuns: RUNS,
+  }).map(([existing, incoming]) => UNDER_DIFFERENT_IDS.pairOf(existing, incoming));
+
+  const diffs = pairs.map(([existing, incoming]) =>
+    diffModels(existing, incoming, MERGE_DIFF_OPTIONS).deltas
+  );
+
+  /** How many pairs' diffs hold a delta `matches` accepts. */
+  function pairsWith(matches: (delta: ModelDelta) => boolean): number {
+    return diffs.filter((deltas) => deltas.some(matches)).length;
+  }
+
+  /** An object type or fact type the diff paired by name although the ids differ. */
+  const pairedByName = (kind: "object_type" | "fact_type") => (delta: ModelDelta): boolean =>
+    delta.elementType === kind && delta.pairedBy === "name"
+    && delta.existing!.id !== delta.incoming!.id;
+
+  /**
+   * A population on both sides under different ids, the incoming one
+   * named for its fact type as a file names it.
+   */
+  const pairedPopulation = (delta: ModelDelta): boolean =>
+    delta.elementType === "population" && delta.existing !== undefined
+    && delta.incoming !== undefined && delta.existing.id !== delta.incoming.id
+    && delta.incoming.id.startsWith(populationIdBase(delta.incoming.factTypeId));
+
+  it("no pair shares an id", () => {
+    const sharing = pairs.filter(([existing, incoming]) => {
+      const held = new Set(idsOf(existing));
+      return idsOf(incoming).some((id) => held.has(id));
+    }).length;
+    expect(sharing, `${sharing} of ${pairs.length} pairs share an id`).toBe(0);
+  });
+
+  it("re-ids a model without changing what it says", () => {
+    // The laws compare a merge with the re-id'd incoming model and never
+    // with the drawn one, so a re-id that lost an alias or a population
+    // would cost them inputs without failing them. The diff is the
+    // reader: against its own re-id'd form a model reports nothing. Join
+    // constraints were the exception until the diff read their paths
+    // through the pairing (barwise-bni).
+    const models = fc.sample(arbOrmModel(), { seed: SEED, numRuns: RUNS });
+    for (const model of models) {
+      const changed = diffModels(model, reIdModel(model), MERGE_DIFF_OPTIONS).deltas
+        .filter((delta) => delta.kind !== "unchanged");
+      expect(changed.map(describeDelta)).toEqual([]);
+    }
+  });
+
+  it("draws pairs whose object types pair by name under different ids", () => {
+    expectAtLeast("object types paired by name", pairsWith(pairedByName("object_type")), 200);
+  });
+
+  it("draws pairs whose fact types pair by name under different ids", () => {
+    expectAtLeast("fact types paired by name", pairsWith(pairedByName("fact_type")), 200);
+  });
+
+  it("draws pairs whose populations pair under different ids", () => {
+    expectAtLeast("populations paired", pairsWith(pairedPopulation), 18);
+  });
+
+  it("draws a pair holding all three at once", () => {
+    // The spec's requirement, as written: some pair holds an object type,
+    // a fact type and a population named for its fact type that pair by
+    // name under different ids. 36 of 250, the population row's count.
+    const count =
+      diffs.filter((deltas) =>
+        deltas.some(pairedByName("object_type")) && deltas.some(pairedByName("fact_type"))
+        && deltas.some(pairedPopulation)
+      ).length;
+    expectAtLeast("an object type, a fact type and a population together", count, 18);
+  });
+
+  it("draws pairs that modify an element paired by name", () => {
+    // Accepting one of these keeps the base's id and takes the incoming
+    // content, so everything else the incoming model says about the
+    // element reaches it only through the translation.
+    const modified = (kind: "object_type" | "fact_type") => (delta: ModelDelta): boolean =>
+      pairedByName(kind)(delta) && delta.kind === "modified";
+    expectAtLeast("modified object types", pairsWith(modified("object_type")), 200);
+    expectAtLeast("modified fact types", pairsWith(modified("fact_type")), 200);
+  });
+
+  it("draws pairs whose fact types change arity", () => {
+    // Where the arity agrees, a re-id'd role rebases onto the base's role
+    // of the same position and the role remaps have nothing to record
+    // (the spec's note on its probe M3). 202 of 250.
+    const count = pairsWith((delta) =>
+      delta.elementType === "fact_type" && delta.kind === "modified"
+      && delta.existing!.roles.length !== delta.incoming!.roles.length
+    );
+    expectAtLeast("fact types changing arity", count, 100);
+  });
+});
+
+/**
+ * The premises of the third id form.
+ *
+ * What it adds over the second is the pairing: an element the diff pairs
+ * by the id two older files stated, whose name and so whose id differ
+ * between the two models. That is one delta, a modification, and
+ * accepting it keeps the base's id under the incoming name. Lose the
+ * prior ids on either side, or the renames, and the form quietly becomes
+ * one of the other two: without prior ids the renamed elements pair with
+ * nothing, and without renames every id the replay gives is the same on
+ * both sides.
+ *
+ * Measured at this seed over 250 pairs: both models hold prior ids in all
+ * 250; a renamed object type pairs by id under different ids in 250 and a
+ * renamed fact type in 128, the pairs where both models hold a second
+ * fact type; a population pairs under different ids in 15.
+ */
+describe("coverage: the pairs through prior ids pair renamed elements by id", () => {
+  const pairs = fc.sample(fc.tuple(arbModelPlan(), arbModelPlan()), {
+    seed: SEED,
+    numRuns: RUNS,
+  }).map(([existing, incoming]) => THROUGH_PRIOR_IDS.pairOf(existing, incoming));
+
+  const diffs = pairs.map(([existing, incoming]) =>
+    diffModels(existing, incoming, MERGE_DIFF_OPTIONS).deltas
+  );
+
+  /** A renamed element the diff paired by id although the two sides' ids differ. */
+  const renamedPairedById = (kind: "object_type" | "fact_type") => (delta: ModelDelta): boolean =>
+    delta.elementType === kind && delta.kind === "modified" && delta.pairedBy === "id"
+    && delta.existing!.id !== delta.incoming!.id && delta.incoming!.name.endsWith(RENAMED);
+
+  it("gives both models prior ids", () => {
+    const without =
+      pairs.filter(([existing, incoming]) =>
+        existing.priorIds === undefined || incoming.priorIds === undefined
+      ).length;
+    expect(without, `${without} of ${pairs.length} pairs lack prior ids on a side`).toBe(0);
+  });
+
+  it("draws pairs whose renamed object types pair by id under different ids", () => {
+    const count = diffs.filter((deltas) => deltas.some(renamedPairedById("object_type"))).length;
+    expectAtLeast("renamed object types paired by id", count, 125);
+  });
+
+  it("draws pairs whose renamed fact types pair by id under different ids", () => {
+    const count = diffs.filter((deltas) => deltas.some(renamedPairedById("fact_type"))).length;
+    expectAtLeast("renamed fact types paired by id", count, 64);
+  });
+
+  it("draws pairs whose populations pair under different ids", () => {
+    // A population's id is its fact type's and `.population`, so the two
+    // differ exactly where the fact type was renamed.
+    const count =
+      diffs.filter((deltas) =>
+        deltas.some((delta) =>
+          delta.elementType === "population" && delta.existing !== undefined
+          && delta.incoming !== undefined && delta.existing.id !== delta.incoming.id
+        )
+      ).length;
+    expectAtLeast("populations paired under different ids", count, 7);
+  });
+});
+
+/** A floor over the `RUNS` draws, stated so the failure reports the count. */
+function expectAtLeast(dimension: string, count: number, floor: number): void {
+  expect(count, `${dimension}: ${count} of ${RUNS} draws, floor is ${floor}`)
+    .toBeGreaterThanOrEqual(floor);
+}
+
+/** Every id a model holds, whatever holds it. */
+function idsOf(model: OrmModel): string[] {
+  return [
+    ...model.objectTypes.map((ot) => ot.id),
+    ...model.factTypes.flatMap((ft) => [ft.id, ...ft.roles.map((role) => role.id)]),
+    ...model.everyConstraint().map(([constraint]) => constraint.id),
+    ...model.subtypeFacts.map((sf) => sf.id),
+    ...model.objectifiedFactTypes.map((oft) => oft.id),
+    ...model.populations.flatMap((p) => [p.id, ...p.instances.map((instance) => instance.id)]),
+  ].filter((id): id is string => id !== undefined);
+}
 
 /**
  * The subtype relationships a model asserts, as resolved name pairs.
@@ -302,20 +632,23 @@ function populationKeys(model: OrmModel): string[] {
  * number their ids by position, so two independent draws collide on
  * subtype fact, objectification and population ids often.
  *
- * Compared as serialized documents, not through `hashModel`: the hash
- * renumbers ids by first appearance on purpose, so it reads two merges
- * that differ only in a fresh id as the same, and the law passed on the
- * code it exists to reject.
+ * Compared as serialized documents, not through `hashModel`. When this
+ * was written the hash renumbered ids by first appearance, so it read two
+ * merges that differ only in a fresh id as the same, and the law passed on
+ * the code it exists to reject. Since format 4.0 the hash is of the
+ * document as written (`lineage/manifest.ts`); the documents stay because
+ * a failure then prints the two it compared.
  */
 describe("law: merging twice gives the same model", () => {
-  it("the same inputs give the same document, or the same refusal", {
+  it.each(ID_FORMS)("the same inputs give the same document, or the same refusal, $name", {
     timeout: LAW_TIMEOUT_MS,
-  }, () => {
+  }, ({ pairOf }) => {
     const yaml = new OrmYamlSerializer();
     fc.assert(
-      fc.property(arbOrmModel(), arbOrmModel(), fc.infiniteStream(fc.boolean()), (a, b, coin) => {
+      fc.property(arbModelPlan(), arbModelPlan(), fc.infiniteStream(fc.boolean()), (x, y, coin) => {
+        const [a, b] = pairOf(x, y);
         const { deltas } = diffModels(a, b, MERGE_DIFF_OPTIONS);
-        const accepted = new Set(deltas.flatMap((_, i) => (coin.next().value ? [i] : [])));
+        const accepted = acceptedBy(deltas, coin);
         const once = mergeAndValidate(a, b, {
           deltas,
           matching: "id-first",
@@ -335,6 +668,209 @@ describe("law: merging twice gives the same model", () => {
     );
   });
 });
+
+/**
+ * Between the two ends of the accepted set: whatever a reviewer accepts,
+ * a merged population's values are keyed by roles its fact type has.
+ *
+ * A population keys each value by a role id, and the merge takes a fact
+ * type and its population from whichever side each delta's answer names,
+ * so the two can come from different models. Decline a population's
+ * change and accept its fact type's, and the base's population is carried
+ * onto the incoming roles: a role the incoming fact type dropped has to
+ * take its values with it (barwise-941). Accept a population and keep the
+ * base's fact type, and every key the incoming population carries has to
+ * be translated to the kept roles, or dropped where the base has none.
+ *
+ * Neither end reaches the first case: accepting everything takes the
+ * population from the incoming side too, and accepting nothing changes no
+ * fact type. The determinism law above is the only other one over a
+ * partial acceptance, and it compares a merge with itself, so a merge
+ * that left a value under a dead key did so both times and passed. The
+ * spec's probe M3 plants its fault there, and no other law in this file
+ * sees it in any of the three forms.
+ *
+ * A merge that is refused is the determinism law's subject and passes
+ * here; the coverage block counts the merges that were not.
+ */
+describe("law: whatever is accepted, a population is keyed by its fact type's roles", () => {
+  it.each(ID_FORMS)("no merged population holds a value for a role its fact type lacks, $name", {
+    timeout: LAW_TIMEOUT_MS,
+  }, ({ pairOf }) => {
+    fc.assert(
+      fc.property(arbModelPlan(), arbModelPlan(), fc.infiniteStream(fc.boolean()), (x, y, coin) => {
+        const [existing, incoming] = pairOf(x, y);
+        const { model } = mergeSome(existing, incoming, coin);
+        if (model === null) return;
+        expect(strayRoleKeys(model)).toEqual([]);
+      }),
+      { seed: SEED, numRuns: RUNS },
+    );
+  });
+});
+
+/**
+ * A partial acceptance can ask for a merge that cannot be built, and the
+ * merge refuses: a fact type is kept or taken whose player the reviewer
+ * left out, by declining the object type's addition or accepting its
+ * removal. That is the only refusal two valid models draw, and it is the
+ * reviewer's doing.
+ *
+ * It is also what a fault in the id translation looks like from outside.
+ * A player the merge did keep, under the base's id, and failed to
+ * translate the incoming id of, dangles the same way and is refused in
+ * the same words. The population law above passes on a refusal, so
+ * without this law a fault that turned merges into refusals read as a
+ * reviewer declining things (found by the review of #1036, with the
+ * mapping a declined object-type change records deleted: 97 merges lost
+ * under different ids, and no law failed).
+ */
+describe("law: a merge is refused only for a player the acceptance left out", () => {
+  it.each(ID_FORMS)("every refusal names an object type the reviewer left out, $name", {
+    timeout: LAW_TIMEOUT_MS,
+  }, ({ pairOf }) => {
+    fc.assert(
+      fc.property(arbModelPlan(), arbModelPlan(), fc.infiniteStream(fc.boolean()), (x, y, coin) => {
+        const [existing, incoming] = pairOf(x, y);
+        const { deltas, accepted, refusal } = mergeSome(existing, incoming, coin);
+        if (refusal === null) return;
+        const leftOut = deltas.flatMap((delta, at) =>
+          delta.elementType !== "object_type"
+            ? []
+            : delta.kind === "added" && !accepted.has(at)
+            ? [delta.incoming!.id]
+            : delta.kind === "removed" && accepted.has(at)
+            ? [delta.existing!.id]
+            : []
+        );
+        const player = /references object type id "([^"]+)" which does not exist/.exec(refusal)
+          ?.[1];
+        expect(player, refusal).toBeDefined();
+        expect(leftOut, refusal).toContain(player);
+      }),
+      { seed: SEED, numRuns: RUNS },
+    );
+  });
+});
+
+/**
+ * The premises of the law over a partial acceptance.
+ *
+ * The population law has something to read only where a merge was
+ * returned and a population and its fact type came from different sides,
+ * and the refusal law only where one was refused. Drawn from the
+ * arbitraries the laws draw from, at their seed.
+ *
+ * Measured over 250 draws, sharing ids, under different ids and through
+ * prior ids: a merge is returned in 205 each and refused in 45; among
+ * the returned the base's
+ * population is carried past an accepted fact-type change that dropped a
+ * role in 17, 19 and 18, and an incoming population is taken onto a fact
+ * type the merge kept from the base in 39, 38 and 40.
+ *
+ * The first of those is the thin one, and it is the only input the
+ * spec's probe M3 is read on: it needs a population on the base, a lower
+ * arity on the incoming side, and two coin tosses landing opposite ways.
+ */
+describe.each(ID_FORMS)(
+  "coverage: the partial acceptances refuse some merges and split a population from its fact type, $name",
+  ({ pairOf }) => {
+    const attempts = fc.sample(
+      fc.tuple(arbModelPlan(), arbModelPlan(), fc.infiniteStream(fc.boolean())),
+      { seed: SEED, numRuns: RUNS },
+    ).map(([x, y, coin]) => mergeSome(...pairOf(x, y), coin));
+    const merges = attempts.filter(({ model }) => model !== null);
+
+    /** The paired fact types whose delta `chosen` accepts, by the id `side` gives them. */
+    const factTypesWhere = (
+      deltas: readonly ModelDelta[],
+      side: "existing" | "incoming",
+      chosen: (delta: FactTypeDelta, at: number) => boolean,
+    ): Set<string> =>
+      new Set(
+        deltas.flatMap((delta, at) =>
+          delta.elementType === "fact_type" && delta.existing && delta.incoming && chosen(delta, at)
+            ? [delta[side]!.id]
+            : []
+        ),
+      );
+
+    it("returns a merge to read", () => {
+      expectAtLeast("merges returned", merges.length, 100);
+    });
+
+    it("refuses a merge to read", () => {
+      // The refusal law asserts only where a merge was refused.
+      expectAtLeast("merges refused", attempts.length - merges.length, 22);
+    });
+
+    it("carries a base population past a dropped role", () => {
+      const count = merges.filter(({ deltas, accepted }) => {
+        const narrowed = factTypesWhere(
+          deltas,
+          "existing",
+          (delta, at) =>
+            delta.kind === "modified" && accepted.has(at)
+            && delta.incoming!.roles.length < delta.existing!.roles.length,
+        );
+        return deltas.some((delta, at) =>
+          delta.elementType === "population" && delta.existing !== undefined
+          && narrowed.has(delta.existing.factTypeId)
+          && (delta.kind === "unchanged" || !accepted.has(at))
+        );
+      }).length;
+      expectAtLeast("base populations carried past a dropped role", count, 8);
+    });
+
+    it("takes an incoming population onto a kept fact type", () => {
+      const count = merges.filter(({ deltas, accepted }) => {
+        const kept = factTypesWhere(
+          deltas,
+          "incoming",
+          (delta, at) => delta.kind === "unchanged" || !accepted.has(at),
+        );
+        return deltas.some((delta, at) =>
+          delta.elementType === "population" && delta.incoming !== undefined
+          && (delta.kind === "added" || delta.kind === "modified") && accepted.has(at)
+          && kept.has(delta.incoming.factTypeId)
+        );
+      }).length;
+      expectAtLeast("incoming populations taken onto a kept fact type", count, 19);
+    });
+  },
+);
+
+/** Each value a population holds under a role id its fact type does not have. */
+function strayRoleKeys(model: OrmModel): string[] {
+  return model.populations.flatMap((population) => {
+    const roles = new Set(model.getFactType(population.factTypeId)?.roles.map((role) => role.id));
+    return population.instances.flatMap((instance) =>
+      Object.keys(instance.roleValues).filter((key) => !roles.has(key)).map((key) =>
+        `${population.id}: ${key}`
+      )
+    );
+  });
+}
+
+/** The deltas a reviewer accepting each on a coin toss accepts. */
+function acceptedBy(deltas: readonly ModelDelta[], coin: Iterator<boolean>): Set<number> {
+  return new Set(deltas.flatMap((_, i) => (coin.next().value ? [i] : [])));
+}
+
+/**
+ * Merge with each delta accepted on a coin toss. `model` is null where
+ * the merge refused, and `refusal` is then what it said.
+ */
+function mergeSome(existing: OrmModel, incoming: OrmModel, coin: Iterator<boolean>) {
+  const { deltas } = diffModels(existing, incoming, MERGE_DIFF_OPTIONS);
+  const accepted = acceptedBy(deltas, coin);
+  const { model, diagnostics } = mergeAndValidate(existing, incoming, {
+    deltas,
+    matching: "id-first",
+    recognizeRenames: false,
+  }, accepted);
+  return { deltas, accepted, model, refusal: model === null ? diagnostics[0]!.message : null };
+}
 
 /** Merge with every non-unchanged delta accepted. */
 function mergeAll(existing: OrmModel, incoming: OrmModel): OrmModel {

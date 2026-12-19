@@ -38,7 +38,7 @@ Leave out the `CHECK` and the table still builds, and it now accepts an order wi
 
 > Each SalesOrder either is shipped to some Address or is collected from some Store but not both.
 
-The model is [`barwise/examples/models/order-handover.orm.yaml`](barwise/examples/models/order-handover.orm.yaml). Run `barwise verbalize examples/models/order-handover.orm.yaml` from `barwise/` to get that sentence. The rule is written once, in the model, in a form the business can confirm, rather than depending on whoever writes the DDL to remember a `CHECK`. One current limitation: barwise's DDL export does not yet generate that `CHECK`. It writes the sentence as a comment above `CREATE TABLE sales_order` instead (barwise-qly).
+The model is [`barwise/examples/models/order-handover.orm.yaml`](barwise/examples/models/order-handover.orm.yaml). Run `barwise verbalize examples/models/order-handover.orm.yaml` from `barwise/` to get that sentence. The rule is written once, in the model, in a form the business can confirm, rather than depending on whoever writes the DDL to remember a `CHECK`. barwise's DDL export writes the `CHECK` from it, in a form that reads the same for two choices or ten: `CHECK (CASE WHEN address IS NULL THEN 0 ELSE 1 END + CASE WHEN store_code IS NULL THEN 0 ELSE 1 END = 1)`. Snowflake, BigQuery and Redshift have no `CHECK`, so for those dialects it writes the sentence as a comment above `CREATE TABLE sales_order` instead. Databricks takes a `CHECK` only through `ALTER TABLE`, which the export does not write yet, so its output needs that one line moved by hand (barwise-f0n).
 
 ### References
 
@@ -114,7 +114,7 @@ npm run prepare
 
 The repository is an npm workspace. `npm install` at the monorepo root (`barwise/`) handles every workspace package.
 
-`npm run prepare` is a separate step because `.npmrc` sets `ignore-scripts=true`, which blocks install-time scripts from dependencies -- and, unavoidably, our own `prepare` hook along with them. It installs the git hooks (husky); skip it and commits bypass the formatting gate. See `docs/specs/supply-chain-hardening.spec.md`.
+`npm run prepare` is a separate step because `.npmrc` sets `ignore-scripts=true`, which blocks install-time scripts from dependencies -- and, unavoidably, our own `prepare` hook along with them. It points git at the tracked hooks in `barwise/.githooks/`; skip it and commits bypass the formatting gate. Once it has run, every worktree of the clone runs them too, and a worktree with no `barwise/node_modules` refuses a commit or push by name until `npm --prefix barwise ci` has run there. See `docs/specs/supply-chain-hardening.spec.md`.
 
 ### 2. Build everything
 
@@ -203,7 +203,7 @@ The main path needs no API key and no language model: start from a model or an e
 
 3. **Read the rules back.** `barwise verbalize shop.orm.yaml --counterexamples` prints every rule as a sentence a business expert can confirm or reject ("Each SalesOrder is placed by at least one Customer"), followed by small example sets of facts the rules forbid. This is the review that matters. A model can pass validation and still state the wrong rule; the sentences are how you catch that.
 
-4. **Draw it.** `barwise diagram shop.orm.yaml --output shop.svg` writes the ORM diagram. It prints a deprecation notice that points at an `svg` export format which does not exist yet; `diagram` is still the way to draw a model from the CLI (barwise-zir).
+4. **Draw it.** `barwise diagram shop.orm.yaml --output shop.svg` writes the ORM diagram.
 
 5. **Generate artifacts.** `barwise export shop.orm.yaml --format ddl --dialect snowflake` writes the tables. Other formats include `dbt`, `openapi` and `avro`.
 
@@ -213,8 +213,8 @@ Barwise can also draft a model from a business conversation using a language mod
 
 - **Annotations in the file.** Questions the transcript left open, constraints the model was unsure of, and constraints it could not apply are written into the `.orm.yaml` as `TODO` and `NOTE` comments. Search the file for `TODO` first.
 - **Run-to-run disagreement.** `--samples <n>` (CLI and MCP) extracts the model two to five times and reports every element the runs disagree on as an ambiguity, which is where the transcript leaves the answer open. It writes the run that agrees most with the others. It costs n times as much.
-- **The reasoning behind the draft.** `--trail` writes a `.trail.json` file beside the model (only with `--output`, on a run that writes that file; a re-import that finds no changes writes none, barwise-ihc) with the ambiguities found and the low-confidence assumptions the draft still depends on. Add `--alternatives` to include the framing it set aside at the biggest structural choice.
-- **Reviewing changes to an existing model.** Importing into a model that already exists merges into it: the CLI accepts additions and changes and skips removals, and VS Code shows a dialog listing each added, changed or removed element, with removals unchecked by default. Commit the model first anyway: the merge rewrites the file, so comments in it, earlier `TODO` and `NOTE` lines included, do not survive, and if the existing file cannot be read as a model, or the merge fails, the CLI writes the new draft over it (barwise-ihc). A first import into a new file has no review step, so read the result with `barwise verbalize` before relying on it.
+- **The reasoning behind the draft.** `--trail` writes a `.trail.json` file beside the model (only with `--output`; a re-import that finds no changes still writes it) with the ambiguities found and the low-confidence assumptions the draft still depends on. Add `--alternatives` to include the framing it set aside at the biggest structural choice.
+- **Reviewing changes to an existing model.** Importing into a model that already exists merges into it: the CLI accepts additions and changes and skips removals, and VS Code shows a dialog listing each added, changed or removed element, with removals unchecked by default. Commit the model first anyway: the merge rewrites the file, so comments in it, earlier `TODO` and `NOTE` lines included, do not survive. If the existing file cannot be read as a model, or the merge is refused or would leave structural errors, the CLI leaves the file as it is, writes nothing and exits non-zero with the reason. A first import into a new file has no review step, so read the result with `barwise verbalize` before relying on it.
 
 ```sh
 barwise import transcript order-management.md --output orders.orm.yaml --samples 3 --trail

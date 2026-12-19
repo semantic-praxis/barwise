@@ -2,15 +2,18 @@
   "$schema": "https://unpkg.com/knip@latest/schema.json",
   "ignoreExportsUsedInFile": true,
   "ignore": ["scripts/tests/fixtures/vitest-tmp/**", "test-plan/**", "trial/**", "docs/specs/*.prototype/**"],
-  "ignoreBinaries": ["gitleaks", "pkill", "shellcheck", "uv"],
+  "ignoreBinaries": ["gitleaks", "jq", "pkill", "shellcheck", "uv"],
   "ignoreDependencies": ["@dprint/json", "@dprint/markdown", "@dprint/typescript"],
   "workspaces": {
     ".": {
+      "husky": { "config": [".husky/*"] },
       "entry": [
         "scripts/at-root.mjs",
         "scripts/beads-merge-driver.mjs",
+        "scripts/install-hooks.mjs",
         "scripts/hooks/*.mjs",
         "scripts/lib/module-count-hook.mjs",
+        "scripts/lib/write-recorder.mjs",
         "scripts/tests/*.test.mjs"
       ]
     },

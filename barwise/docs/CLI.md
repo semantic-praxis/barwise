@@ -88,7 +88,8 @@ Generate a relational schema from the ORM model. Deprecated: use `export
 --format ddl`. Its DDL is exactly what `barwise export --format ddl
 --no-annotate --no-examples` prints, and the constraints DDL could not
 express are reported on stderr the same way; `--output` writes the file and
-no lineage manifest.
+no lineage manifest. `--format json` (the relational mapping as JSON) has no
+replacement yet, so it prints no deprecation notice.
 
 ```sh
 barwise schema university.orm.yaml
@@ -131,7 +132,17 @@ Options:
   multi-file formats like `dbt`; defaults to stdout
 - `--no-annotate` -- exclude TODO/NOTE annotations
 - `--strict` -- fail on validation errors
+  (without it, the export goes ahead and records them: as a comment
+  block in `ddl` output and in the `dbt` and `avro` text on stdout, but
+  not in the files they write to a directory; and in `openapi` as
+  `info.x-barwise-validation-errors`, so the file stays JSON)
 - `--no-examples` -- exclude population example data
+- `--dialect <name>` -- for `ddl`: the SQL dialect to write, one of
+  `ansi` (the default), `snowflake`, `bigquery`, `postgres`, `mysql`,
+  `redshift` or `databricks`. It decides which constraints are written
+  as enforced clauses, which as informational ones (`NOT ENFORCED` or a
+  comment), and which only as comments
+  ([Dialects](IMPORT_EXPORT.md#dialects)). Any other value is refused.
 - `--surrogate-keys` -- for `ddl` and `dbt`: give every table keyed
   on several columns a generated key (`<table>_key`, `VARCHAR(32)`, the
   hash `dbt_utils.generate_surrogate_key` computes), and make every
@@ -263,6 +274,18 @@ only, so a new element of the same shape as one in the base (a
 `Supplier` beside a `Vendor`) is added beside it rather than folded
 into it, which `barwise diff` would report as a possible rename.
 
+An incoming file in format 2.0 that names elements it does not define
+(a fragment that leaves its players to the base) and carries
+`is_preferred` flags is refused, exit 1. Whom such a flag identifies
+turns on the elements the fragment leaves out, so reading it cannot
+place the flag; merging the rest would drop it without a word.
+`barwise migrate` refuses the same file.
+
+When the base or the incoming file is in a format before the current
+one, each change reading it made beyond its format (a dropped or
+resolved `is_preferred` flag) is named on stderr as a `Note:` line, in
+the words `barwise migrate` prints.
+
 Options:
 
 - `--output <file>` -- write the merged model to a file instead of stdout
@@ -310,7 +333,11 @@ file; the editor's "Store ids" quick fix does the same for the open file. A 4.0 
 id is left untouched.
 
 This is one of the two commands that modify their inputs, with `rename`. A file before 4.0
-is written from the model, so YAML comments and hand layout in it are not kept. A file is not written, and is
+is written from the model, so YAML comments and hand layout in it are not kept. For that
+reason a file before 4.0 that holds a comment is refused unless `--drop-comments` is
+given: a header comment can be the only place that says what depends on the file.
+Copy what the comments say somewhere that survives (a `description`, or the
+README that points at the file) before passing it. A file is not written, and is
 reported, when it cannot be read or does not load, when its 4.0 form would
 not load back, or when it
 names elements it does not define (a fragment) and carries `is_preferred`
@@ -321,11 +348,14 @@ writes over it nor removes it. Remove it by hand and run again.
 
 Exit codes: 0 when every file was migrated or already current; 1 under
 `--check` when a file would be rewritten; 2 when any file could not be
-migrated, or `--format` is unknown.
+migrated, `--format` is unknown, or commander rejects the command line
+(an unknown option, say), as it does for every command.
 
 Options:
 
 - `--check` -- write nothing; exit 1 if any file would be rewritten
+- `--drop-comments` -- rewrite a file before 4.0 even though it holds
+  comments, which the rewrite loses
 - `--format <text|json>` -- output format (default: text); json prints one
   record per file
 
@@ -382,9 +412,9 @@ model, so YAML comments in a rewritten file are lost, as with `migrate`.
 
 Exit codes: 0 when the rename was written; 1 under `--check` when a file
 would be rewritten; 2 when the rename was refused, a file could not be
-read, `--format` is unknown, or the write failed. A mistake commander
-itself rejects (an unknown option, an option missing its value) exits 1,
-as it does for every command; see barwise-o5y.
+read, `--format` is unknown, or the write failed. A command line commander
+itself rejects (an unknown option, an option missing its value) exits 2,
+as it does for every command.
 
 Options:
 
@@ -423,7 +453,7 @@ Options:
 - `--focus <name>` -- review only this entity or fact type
 - `--provider <anthropic|openai|ollama>` -- auto-detects from env vars if omitted
 - `--model <model>` -- model override for the provider
-- `--api-key <key>` -- **removed.** Supplying it exits 1; set
+- `--api-key <key>` -- **removed.** Supplying it exits 2; set
   `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the environment instead. A key
   in argv reaches shell history, CI logs and `/proc/<pid>/cmdline`
   (`docs/specs/keyless-model-access.spec.md`).
@@ -541,7 +571,10 @@ barwise import model flights.ontology.yaml --format ossie
 
 Options:
 
-- `--format <ddl|openapi|norma|ossie>` -- source format (required).
+- `--format <ddl|openapi|sql|norma|ossie>` -- source format (required).
+  The directory formats are their own subcommands (`import dbt`,
+  `import typescript`, `import java`, `import kotlin`), and naming one
+  here says so.
   `ossie` reads an Apache Ossie ontology document at version
   `0.2.0.dev0` and refuses any other version; each construct it cannot
   carry is a warning (`docs/specs/ossie-ontology-format.spec.md`), and so
@@ -661,13 +694,20 @@ Options:
 - `--provider <anthropic|openai|ollama>` -- LLM provider (auto-detects
   from env vars if omitted)
 - `--model <name>` -- model override for the LLM provider
-- `--api-key <key>` -- **removed.** Supplying it exits 1; set
+- `--api-key <key>` -- **removed.** Supplying it exits 2; set
   `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the environment instead. A key
   in argv reaches shell history, CI logs and `/proc/<pid>/cmdline`
   (`docs/specs/keyless-model-access.spec.md`).
 - `--base-url <url>` -- Ollama server URL (ollama provider only)
 - `--name <name>` -- model name (defaults to filename)
 - `--no-annotate` -- skip TODO/NOTE annotations in output
+- `--samples <n>` -- extract n times (2 to 5; 1 is the plain import)
+  and report where the runs disagree as ambiguities. The model written is
+  the run that agrees most with the others. Multiplies the model cost by n.
+- `--alternatives` -- also report one alternative framing at the top
+  structural fork
+- `--trail` -- write a `<model>.trail.json` reasoning-trail file beside
+  the model; needs `--output`, and without it no trail is written
 
 Provider auto-detection checks environment variables in order:
 
@@ -678,6 +718,12 @@ Provider auto-detection checks environment variables in order:
 When `--output` targets an existing `.orm.yaml` file, the command runs
 a non-interactive merge: additions and modifications are accepted,
 removals are rejected. Use `barwise diff` to review changes first.
+Every path that cannot merge cleanly leaves the existing file as it
+is, writes nothing, and exits 1 with the reason: a file that does not
+read as a model (checked before any model call), a merge that is
+refused, and a merge that would leave structural errors, as
+`barwise merge` does. When the extraction changes nothing, the file
+is left alone and the command exits 0; `--trail` is still written.
 
 ### import batch
 
@@ -696,7 +742,7 @@ Options:
 - `--model <models...>` -- LLM model names to use, repeatable (required)
 - `--provider <anthropic|openai|ollama>` -- auto-detects from env vars
   if omitted
-- `--api-key <key>` -- **removed.** Supplying it exits 1; set
+- `--api-key <key>` -- **removed.** Supplying it exits 2; set
   `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the environment instead. A key
   in argv reaches shell history, CI logs and `/proc/<pid>/cmdline`
   (`docs/specs/keyless-model-access.spec.md`).
@@ -810,7 +856,12 @@ fresh. `show` prints each export's model, and the model that exported last.
 
 Options:
 
-- `--element <id>` -- (`impact` only) element ID to analyze (required)
+- `--element <element>` -- (`impact` only) the element to analyze, by id
+  or by the name of an object type or fact type (required). An id wins
+  over a name; a name more than one element has, or a reference no
+  element has, is refused with exit 1 rather than reported as having no
+  impact. An id that only an export recorded (an element since deleted)
+  is still read.
 - `--format <text|json>` -- output format (default: text)
 
 With no manifest present, `status` and `show` say so and point at
@@ -872,15 +923,22 @@ subcommands: `eval`, `score`, `schema`, `artifact`, `run`, `history`,
 `rescore`, `compare`.
 
 ```sh
-barwise prompt eval --split dev --repeat 3
+barwise prompt eval --suite packages/promptlab/evals/suite.yaml --split dev --repeat 3
 barwise prompt score --case enrollment-1 --extraction payload.json
 barwise prompt schema --surface review
 barwise prompt artifact --provider anthropic --model claude-haiku-4-5
 barwise prompt run notes.md --artifacts ./candidates
-barwise prompt history --format json
+barwise prompt history --suite packages/promptlab/evals/suite.yaml --format json
 barwise prompt rescore --payloads eval-payloads/20260828-1647 --baseline before.json
-barwise prompt compare --a 13 --b 9
+barwise prompt compare --suite packages/promptlab/evals/suite.yaml --a 13 --b 9
 ```
+
+With no `--suite`, every subcommand reads the packaged suite, which is
+compiled into the CLI, so a downloaded CLI needs nothing beside it. That
+copy has no history file: `eval` scores and prints but records nothing,
+and `history` and `compare` refuse. A suite named with `--suite` keeps
+its history in `history.jsonl` beside the manifest; in a barwise
+checkout that is `packages/promptlab/evals/suite.yaml` (barwise-fke).
 
 - `eval` -- run the eval suite against a live provider and record the
   scores. Options: `--suite <manifest>`, `--provider`, `--model`,
@@ -914,7 +972,8 @@ barwise prompt compare --a 13 --b 9
   `--artifacts <dir>`, `--provider`, `--model`, `--base-url`. Takes a transcript file for extraction or a
   `.orm.yaml` for review.
 - `history` -- show the suite's recorded eval scores. Options:
-  `--suite <manifest>`, `--format <text|json>`.
+  `--suite <manifest>` (required in effect: the packaged suite has no
+  history), `--format <text|json>`.
 - `rescore` -- score a recorded round's saved payloads under the current
   build, which is how a scorer change is judged. Options:
   `--payloads <dir>` (required, searched recursively),

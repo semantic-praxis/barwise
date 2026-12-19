@@ -9,8 +9,8 @@
     "decision": "determinism-in-core#one-layer-out",
     "gate": "check:source-sites",
     "file": "barwise/packages/cli/src/index.ts",
-    "old": "import { commandNameIn, createProgram } from \"./cli.js\";",
-    "new": "import Anthropic from \"@anthropic-ai/sdk\";\nimport { commandNameIn, createProgram } from \"./cli.js\";\nexport { Anthropic };"
+    "old": "import { main } from \"./cli.js\";",
+    "new": "import Anthropic from \"@anthropic-ai/sdk\";\nimport { main } from \"./cli.js\";\nexport { Anthropic };"
   },
   {
     "decision": "connector-packages#connector-owns-io",
@@ -83,7 +83,7 @@
   },
   {
     "decision": "plan-before-code#plan-reviewed",
-    "unprobed": "check:plan-review reads committed state only (its header: \"Committed state only, read through git\"), so a working-tree edit cannot reach it; the line-introduction and review-names plants are temporary repositories in scripts/tests/gates.test.mjs"
+    "unprobed": "check:plan-review reads committed state only (its header: \"Committed state only, read through git\"), so a working-tree edit cannot reach it; the line-introduction and review-names plants are temporary repositories in scripts/tests/gates-review.test.mjs"
   },
   {
     "decision": "plan-before-code#touches-named",
@@ -174,6 +174,12 @@
     "new": "3.13.12"
   },
   {
+    "decision": "pinned-runtimes#python-minor",
+    "file": "barwise/uv.lock",
+    "old": "requires-python = \">=3.13\"\n",
+    "new": "requires-python = \">=3.13\"\nresolution-markers = [\n    \"python_full_version >= '3.14'\",\n    \"python_full_version < '3.14'\",\n]\n"
+  },
+  {
     "decision": "pinned-runtimes#verify-running",
     "unprobed": "check:pins reads back the Node running it and the Python uv resolves; a probe edits one file's content, which cannot change the runtime that runs, and the gate's tests plant both refusals with a stand-in uv"
   },
@@ -190,10 +196,28 @@
     "new": "import { spawnSync } from \"node:child_process\";\nconst REPO_ROOT = resolve(import.meta.dirname, \"..\", \"..\");\nconst trackedFiles = () => {\n  const r = spawnSync(\"git\", [\"ls-files\"], { cwd: REPO_ROOT, encoding: \"utf8\" });\n  if (r.status !== 0 || !r.stdout) process.exit(1);\n  return r.stdout.split(\"\\n\").filter(Boolean);\n};"
   },
   {
+    "decision": "gate-refusal-contract#refuse-not-find",
+    "file": "barwise/scripts/check-shell.mjs",
+    "old": "      + \"  Other:  https://github.com/koalaman/shellcheck#installing\",\n  );\n  process.exit(2);",
+    "new": "      + \"  Other:  https://github.com/koalaman/shellcheck#installing\",\n  );\n  process.exit(1);"
+  },
+  {
     "decision": "gate-refusal-contract#cwd-invariant",
     "file": "barwise/scripts/check-no-nul.mjs",
     "old": "const tracked = trackedFiles();",
     "new": "const tracked = trackedFiles();\nreadFileSync(\"turbo.json\");"
+  },
+  {
+    "decision": "gate-refusal-contract#no-writes",
+    "file": "barwise/scripts/check-no-nul.mjs",
+    "old": "const tracked = trackedFiles();",
+    "new": "const tracked = trackedFiles();\nconst probeFs = await import(\"node:fs\");\nprobeFs.writeFileSync(resolve(import.meta.dirname, \"probe-undone.tmp\"), \"x\");\nprobeFs.rmSync(resolve(import.meta.dirname, \"probe-undone.tmp\"));"
+  },
+  {
+    "decision": "gate-refusal-contract#no-writes",
+    "file": "barwise/scripts/check-no-nul.mjs",
+    "old": "const tracked = trackedFiles();",
+    "new": "const tracked = trackedFiles();\n(await import(\"node:fs\")).writeFileSync(resolve(import.meta.dirname, \"..\", \"node_modules\", \".probe-persisted.tmp\"), \"x\");"
   },
   {
     "decision": "schema-versioning#shared-minor",

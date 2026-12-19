@@ -88,8 +88,9 @@ route it took. Otherwise it falls back to the environment, in this order:
 The server inherits the environment of the client that starts it, so set the
 variable in the shell or session that launches your assistant. Do not write
 the key into `.mcp.json` or another configuration file that may be committed.
-A `fetch failed` error usually means no key was set and no Ollama server was
-running.
+A "Could not reach Ollama" error means no Ollama server answered at the
+address the error names. Ollama is the fallback when no key is set, and the
+choice when it is named.
 The `provider` and `model` parameters override the choice per call.
 
 ## 3. Start a model
@@ -185,9 +186,10 @@ mapping.
   the base as inline YAML. The CLI's `barwise merge` behaves differently: it never
   changes its inputs.
 - `lineage_status` lists exported artifacts that are out of date with the
-  model. It reads the lineage manifest that only the CLI's `barwise export`
-  writes; artifacts exported with `export_model` are not recorded, so the
-  lineage tools cannot see them.
+  model. It reads the lineage manifest that `export_model` and the CLI's
+  `barwise export` write. `export_model` records an artifact when it writes
+  it to `outputPath` from a model file; without `outputPath` nothing is
+  recorded.
 - `impact_analysis` lists the artifacts built from one element. It takes the
   element's `id`, not its name; a name returns an empty list whether or not
   anything depends on it.
@@ -231,8 +233,6 @@ Besides tools, the server offers:
   but not yet from the downloaded `.cjs` file, which cannot find the exercise
   catalog.
 - `merge_models` writes to its base file, unlike the CLI.
-- `export_model` does not record lineage, so `lineage_status` and
-  `impact_analysis` see only artifacts the CLI exported.
 
 These and the differences from the other surfaces are listed, with tracker
 issues, in [the surface parity audit](../surface-parity-audit-2026-10-12.md).

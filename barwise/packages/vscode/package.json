@@ -2,7 +2,7 @@
   "name": "barwise-vscode",
   "displayName": "Barwise ORM Modeler",
   "description": "ORM 2 modeling tool for data engineers and architects",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "publisher": "barwise",
   "author": "Gabe Schenz",
@@ -10,7 +10,7 @@
   "icon": "media/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/gabeschenz/barwise"
+    "url": "https://github.com/semantic-praxis/barwise"
   },
   "keywords": [
     "ORM",
@@ -460,7 +460,7 @@
           "properties": {
             "transcript": {
               "type": "string",
-              "description": "The transcript text content, or a file path to a text/markdown file containing the transcript"
+              "description": "The transcript text content, or a path to a text/markdown file containing the transcript (a relative path is taken against the workspace folder)"
             },
             "modelName": {
               "type": "string",
@@ -482,7 +482,7 @@
           "orm",
           "merge"
         ],
-        "modelDescription": "Merge an incoming ORM model into a base model. Accepts all additions and modifications, rejects removals. Returns the merged model as YAML with validation results. If base is a file path, the merged result is written back to disk. If no base is provided, automatically uses the .orm.yaml file open in the editor.",
+        "modelDescription": "Merge an incoming ORM model into a base model. Accepts all additions and modifications, rejects removals. Returns the merged model as YAML with validation results. If base is a file path, the merged result is written back to disk. If no base is provided, automatically uses the .orm.yaml file open in the editor. A base in an older format is written in the current one, and migratedFrom and migrationNotes say what reading it changed; tell the user about any note.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -510,7 +510,7 @@
           "orm",
           "rename"
         ],
-        "modelDescription": "Rename an object type, a fact type, or a role (name the role with factType plus role or rolePosition). Every id is kept; the element's definition and the reference mode of an entity keyed by a renamed value type follow it. Given a .orm-project.yaml source and a domain, the rename also follows into shadows in other domains and both sides of mapping files. A file source is written back (writtenTo in the result) unless check is true; comments in rewritten files are lost. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
+        "modelDescription": "Rename an object type, a fact type, or a role (name the role with factType plus role or rolePosition). The element takes the id its new name gives, and every id that embeds it follows (a fact type's roles, populations and instances); a minted id, such as a constraint's, is kept. The element's definition and the reference mode of an entity keyed by a renamed value type follow it. Given a .orm-project.yaml source and a domain, the rename also follows into shadows in other domains and both sides of mapping files. A file source is written back (writtenTo in the result) unless check is true; comments in rewritten files are lost. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -644,7 +644,7 @@
             },
             "outputPath": {
               "type": "string",
-              "description": "File path to write the exported text to (returned inline when omitted)"
+              "description": "File path to write the exported text to, recorded in the lineage manifest beside a saved model file (returned inline when omitted)"
             },
             "domain": {
               "type": "string",
@@ -829,7 +829,7 @@
           "orm",
           "impact"
         ],
-        "modelDescription": "Analyze the impact of changing a model element. Given an element ID, returns which exported artifacts depend on that element and would need regeneration. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
+        "modelDescription": "Analyze the impact of changing a model element. Given an element ID, or the name of an object type or fact type, returns which exported artifacts depend on that element and would need regeneration; a reference that names no element is refused. If no source is provided, automatically uses the .orm.yaml file open in the editor.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -839,7 +839,7 @@
             },
             "elementId": {
               "type": "string",
-              "description": "ID of the model element to analyze (entity, fact type, constraint, etc.)"
+              "description": "ID of the model element to analyze (entity, fact type, constraint, etc.), or the name of an object type or fact type"
             }
           },
           "required": [
@@ -883,14 +883,14 @@
     "test:integration": "tsc -p tsconfig.test.json && vscode-test"
   },
   "dependencies": {
-    "@barwise/code-analysis": "2.0.0",
-    "@barwise/core": "2.0.0",
-    "@barwise/dbt": "2.0.0",
-    "@barwise/diagram": "2.0.0",
-    "@barwise/diagram-ui": "2.0.0",
-    "@barwise/formats": "2.0.0",
-    "@barwise/llm": "2.0.0",
-    "@barwise/mcp": "2.0.0",
+    "@barwise/code-analysis": "2.0.1",
+    "@barwise/core": "2.0.1",
+    "@barwise/dbt": "2.0.1",
+    "@barwise/diagram": "2.0.1",
+    "@barwise/diagram-ui": "2.0.1",
+    "@barwise/formats": "2.0.1",
+    "@barwise/llm": "2.0.1",
+    "@barwise/mcp": "2.0.1",
     "@modelcontextprotocol/sdk": "^1.30.1",
     "@vscode/chat-extension-utils": "^0.0.0-alpha.5",
     "vscode-languageclient": "^10.1.1",
@@ -905,10 +905,10 @@
     "@types/react-dom": "^19.3.0",
     "@types/vscode": "1.101.0",
     "@vitest/coverage-v8": "^5.0.5",
-    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-cli": "^0.0.16",
     "@vscode/test-electron": "^3.1.0",
     "esbuild": "^0.28.2",
-    "mocha": "^11.7.5",
+    "mocha": "^12.0.3",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "typescript": "^5.7.0",

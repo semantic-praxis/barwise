@@ -3,7 +3,7 @@
 Status: Implemented
 
 Created: 2026-10-28
-Last-updated: 2026-10-28
+Last-updated: 2026-11-29
 Tracking: barwise-i3r
 Plan-reviewed: 96d72c85 (code-review, pr-review)
 Touches: barwise/packages/formats/src/ddl/DdlImportFormat.ts,
@@ -74,8 +74,8 @@ keep every UNIQUE.
   value-side uniqueness, that uniqueness shall be the entity's preferred
   identifier.
 - Checks:
-  - `dbtUniquenessRoundTrip.test.ts` also takes the 24 models through the
-    DDL export and import, with and without annotations, and requires the
+  - `dbtUniquenessRoundTrip.test.ts` also takes the models its list names
+    (24 when this was written) through the DDL export and import, with and without annotations, and requires the
     same UNIQUE descriptions and the same preferred identifier, by
     players, for every objectifier. With annotations it fails today on the
     four models above.

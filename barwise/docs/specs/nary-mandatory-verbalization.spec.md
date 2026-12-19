@@ -57,8 +57,8 @@ way:
 | `trial/customers/C02-bank/kernel.orm.yaml`           | 1     |
 | `trial/customers/C05-manufacturer/kernel.orm.yaml`   | 1     |
 | `trial/customers/C06-logistics/kernel.orm.yaml`      | 1     |
-| `trial/findings/barwise-nqd/base.orm.yaml`           | 1     |
-| `trial/findings/barwise-nqd/incoming.orm.yaml`       | 1     |
+| `trial/findings/barwise-hex/base.orm.yaml`           | 1     |
+| `trial/findings/barwise-hex/incoming.orm.yaml`       | 1     |
 
 Two tests pin the current text: `ConstraintVerbalizer.test.ts` ("Each
 Employee must: Employee works on Employee in Employee.") and the CLI

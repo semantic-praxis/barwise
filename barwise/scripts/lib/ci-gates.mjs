@@ -25,7 +25,7 @@ export const WORKFLOW = resolve(SCRIPTS, "../../.github/workflows/ci.yml");
  * The npm steps ci.yml runs that `fault-matrix` does not, each with why
  * (docs/specs/gate-contract-enforced.spec.md, WS2). The one list of
  * exceptions: the matrix also never runs itself, which fault-matrix.mjs
- * holds by script path. `gates.test.mjs` fails on a name here that is not
+ * holds by script path. `gates-ci-local.test.mjs` fails on a name here that is not
  * a node gate ci.yml runs, and on a step running `node scripts/...` that
  * the matrix cannot resolve and so would drop unseen.
  */
@@ -34,7 +34,21 @@ export const MATRIX_EXCEPTIONS = Object.freeze({
     "a runner of gate tests, not a gate; the matrix reads the gates its cases spawn directly, and a runner's loud skip on a shallow clone reads as a false green (owner, 2026-11-06)",
   audit:
     "npm audit calls the registry, so one registry error across the cwd axis's runs reads as a moved reading on a change that did not cause it; it stays in the on-demand run",
+  "check:test-types":
+    "it runs tsc over eleven packages, 19s in parallel on four cores, and the matrix runs it in full five times: 99s measured, which would take the matrix past the three minutes gate-refusal-contract states; its git faults are pinned in gates-contract.test.mjs, and an --only reading on 2026-12-11 found 0 findings on every axis (test-type-ratchet.spec.md)",
 });
+
+/**
+ * Tools the fault matrix's tool axis does not remove, each with why
+ * (docs/specs/fault-matrix-axes.spec.md, WS1). The axis perturbs every
+ * name a gate's own process execs; a name here is one that gets through
+ * its parent-pid rule although the gate is not what depends on it (a
+ * transitive call that npm or npx makes on the gate's behalf). Empty
+ * because none has been needed; `gates-ci-local.test.mjs` fails on a name here that
+ * no gate reaches, so an entry cannot outlive its reason, and the matrix
+ * reports one the same way on a full run.
+ */
+export const TOOL_EXCEPTIONS = Object.freeze({});
 
 /** `npm ci` installs rather than checks. Everything else CI runs, this runs. */
 const SKIP = [/^ci$/];
@@ -58,7 +72,10 @@ export function ciGates(workflow = WORKFLOW) {
 
 /**
  * Every `run: npm <args>` step with the `if:` that guards it, as
- * `{ args, condition }` -- `condition` is `""` for an unguarded step.
+ * `{ args, condition, continueOnError }` -- `condition` is `""` for an
+ * unguarded step, and `continueOnError` is true only for a step that says
+ * `continue-on-error: true`, whose failure CI tolerates. An expression
+ * there reads as false: the step may fail CI, so it stays a gate here.
  *
  * The condition is read from the WHOLE step, not the line after `run:`.
  * `test:optimizer` writes its `if:` before its `run:`, every other guarded
@@ -91,14 +108,16 @@ export function ciSteps(workflow = WORKFLOW) {
   for (const block of blocks) {
     let args;
     let condition = "";
+    let continueOnError = false;
     for (const line of block) {
       const run = /^\s*(?:- )?run: npm (.+?)\s*$/.exec(line);
       if (run) args = run[1];
       const cond = /^\s*(?:- )?if:\s*(.+?)\s*$/.exec(line);
       if (cond) condition = cond[1];
+      if (/^\s*(?:- )?continue-on-error:\s*true\s*$/.test(line)) continueOnError = true;
     }
     if (args === undefined || SKIP.some((re) => re.test(args))) continue;
-    if (!found.some((s) => s.args === args)) found.push({ args, condition });
+    if (!found.some((s) => s.args === args)) found.push({ args, condition, continueOnError });
   }
   if (found.length === 0) {
     throw new Error(`no 'run: npm ...' steps found in ${workflow}; has the workflow moved?`);

@@ -189,18 +189,23 @@ export {
   splitModel,
   type SplitResult,
 } from "./project/index.js";
+export { countComments } from "./serialization/comments.js";
 export { canonicalJson, derivedId } from "./serialization/derivedId.js";
+export { type DiagramLayoutWrite, writeDiagramLayout } from "./serialization/diagramLayoutEdit.js";
 export {
   CURRENT_MAPPING_FORMAT_VERSION,
   MappingDeserializationError,
   MappingSerializer,
 } from "./serialization/MappingSerializer.js";
 export {
+  describeMigrationNote,
   DeserializationError,
   type MigrationNote,
   type MigrationResult,
   OrmYamlSerializer,
   readDocument20,
+  SerializationError,
+  unmergeableReason,
   writeDocument,
   writeDocument40,
 } from "./serialization/OrmYamlSerializer.js";

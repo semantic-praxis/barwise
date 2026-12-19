@@ -3,7 +3,7 @@
 Status: Implemented
 
 Created: 2026-10-28
-Last-updated: 2026-10-28
+Last-updated: 2026-11-29
 Tracking: barwise-go4
 Plan-reviewed: addd6d6d (code-review, pr-review)
 Touches: barwise/packages/core/src/mapping/constraintRouting.ts,
@@ -164,8 +164,8 @@ the 84 tracked models that load.
 
 ### Checks
 
-- `dbtUniquenessRoundTrip.test.ts` (cli) takes the 24 tracked models
-  through `DbtExportFormat` and the dbt importer. Per model, it compares
+- `dbtUniquenessRoundTrip.test.ts` (cli) takes the tracked models its
+  list names (24 when this was written) through `DbtExportFormat` and the dbt importer. Per model, it compares
   the routed UNIQUEs before and after, each described without names: per
   column, whether it is a key column, a foreign key column and the table
   it references, or a value column and its data type; and its table's

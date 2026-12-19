@@ -60,7 +60,7 @@ function exe(path, body) {
  * "absent" (no nvm.sh at all). `preinstalled` puts the pinned node in
  * place before the hook runs, as a resumed container has it.
  */
-function fixture({ nvm = "ok", preinstalled = false, driver = "installed" } = {}) {
+function fixture({ nvm = "ok", preinstalled = false, driver = "installed", hooks = "wired" } = {}) {
   const root = mkdtempSync(join(tmpdir(), "session-start-"));
   roots.push(root);
   const project = join(root, "project");
@@ -75,6 +75,11 @@ function fixture({ nvm = "ok", preinstalled = false, driver = "installed" } = {}
   mkdirSync(join(project, "barwise", "scripts"), { recursive: true });
   writeFileSync(join(project, ".nvmrc"), `${PINNED}\n`);
   exe(join(project, "barwise", "scripts", "install-gitleaks.sh"), "exit 0");
+  // The git hooks as prepare leaves them: "wired" is the config and the
+  // tracked stub, "old-branch" is the config with a checkout that predates
+  // the stub, "husky" is a clone that has not re-run prepare.
+  if (hooks !== "old-branch") exe(join(project, "barwise", ".githooks", "pre-commit"), "exit 0");
+  const hooksPath = hooks === "husky" ? "barwise/.husky/_" : "barwise/.githooks";
   // Records its arguments: the hook runs it on every start, warm or cold.
   exe(join(project, "barwise", "scripts", "install-uv.sh"), `echo "install-uv $*" >>"${calls}"`);
   exe(join(home, ".local", "bin", "uv"), "exit 0");
@@ -95,7 +100,7 @@ function fixture({ nvm = "ok", preinstalled = false, driver = "installed" } = {}
   exe(
     join(stubs, "git"),
     `case "$*" in
-  *"config --get core.hooksPath"*) echo barwise/.husky/_ ;;
+  *"config --get core.hooksPath"*) echo ${hooksPath} ;;
   *"config --get merge.beads.driver"*) ${driverConfig || "exit 1"} ;;
   *"rev-parse --path-format=absolute --git-common-dir"*) echo "${gitCommon}" ;;
   *"rev-parse --is-shallow-repository"*) echo false ;;
@@ -208,6 +213,21 @@ test("a warm start, with uv already in ~/.local/bin, still runs install-uv.sh on
     r.calls.filter((c) => c.startsWith("install-uv")),
     [`install-uv ${join(fx.home, ".local", "bin")}`],
   );
+});
+
+test("warns when the git hooks are not wired, or the checkout has no hook to run", () => {
+  const wired = runHook(fixture());
+  assert.equal(wired.status, 0, wired.stderr);
+  assert.doesNotMatch(wired.stderr, /git hooks NOT/);
+
+  const husky = runHook(fixture({ hooks: "husky" }));
+  assert.equal(husky.status, 0, husky.stderr);
+  assert.match(husky.stderr, /git hooks NOT wired \(core\.hooksPath='barwise\/\.husky\/_'\)/);
+
+  const old = runHook(fixture({ hooks: "old-branch" }));
+  assert.equal(old.status, 0, old.stderr);
+  assert.match(old.stderr, /git hooks NOT present in this checkout/);
+  assert.doesNotMatch(old.stderr, /NOT wired/);
 });
 
 test("warns when the tracker merge driver is unregistered, or registered with no wrapper on disk", () => {

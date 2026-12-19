@@ -38,7 +38,7 @@ gates skip a docs-only change.
 
 Architecture:
 
-- [Connector packages](adr/connector-packages.md) -- 2026-11-06 -- declared: purity (connector-owns-io), tests (core-no-interop, format-in-its-connector, explicit-registration); gap: barwise-ym8.iyw (connector-owns-io); gap: barwise-ym8.x9w (format-in-its-connector); gap: barwise-ym8.2n3 (explicit-registration)
+- [Connector packages](adr/connector-packages.md) -- 2026-11-06 -- declared: purity (connector-owns-io), tests (core-no-interop, format-in-its-connector, explicit-registration); gap: barwise-ym8.iyw (connector-owns-io); gap: barwise-ym8.x9w (format-in-its-connector)
 - [Determinism in core](adr/determinism-in-core.md) -- 2026-11-05 -- declared: purity (pure-ops), check:source-sites (one-layer-out); gap: barwise-ym8.lxl (pure-ops)
 - [Keyless model access](adr/keyless-model-access.md) -- 2026-09-12 -- declared: tests (no-key-in-argv, no-key-in-setting, keyless-defaults, library-takes-key, measurement-key); gap: barwise-ym8.nw4 (no-key-in-setting); gap: barwise-ym8.52o (keyless-defaults); gap: barwise-ym8.esi (measurement-key)
 - [Metamodel evolution policy](adr/metamodel-evolution-policy.md) -- 2026-10-17 -- declared: tests (recompute-derived); gap: barwise-ym8.3ai (recompute-derived)
@@ -50,17 +50,17 @@ Architecture:
 
 Process:
 
-- [Baseline writers merge verdicts](adr/baselines-merge-on-write.md) -- 2026-11-06 -- declared: tests (merge-not-regenerate, one-merge-owner, specs-write-on-ask, findings-order, duplication-no-writer); gap: barwise-ym8.fi5 (merge-not-regenerate); gap: barwise-ym8.nhy (findings-order)
+- [Baseline writers merge verdicts](adr/baselines-merge-on-write.md) -- 2026-11-06 -- declared: tests (merge-not-regenerate, one-merge-owner, specs-write-on-ask, findings-order, duplication-no-writer)
 - [Constraint-extraction coverage policy](adr/constraint-coverage-policy.md) -- 2026-08-27 -- declared: check:eval-coverage (two-instances, tiered-types, inventory-outside); gap: barwise-ym8.vq8 (tiered-types)
 - [Credential handling](adr/credential-handling.md) -- 2026-09-12 -- declared: tests (gitleaks-detects, scan-index-and-history, wrapper-contract, pinned-gitleaks)
-- [Findings close by mechanism](adr/findings-close-by-mechanism.md) -- 2026-11-06 -- declared: audit:specs -- --check (person-classifies), check:findings (mechanism-closes, person-classifies), tests (ratchet-both-ways, ratchet-in-ci); gap: barwise-ym8.k4d (ratchet-both-ways); gap: barwise-ym8.h0l (person-classifies); gap: barwise-ym8.ld2 (ratchet-in-ci)
-- [Gate refusal contract](adr/gate-refusal-contract.md) -- 2026-09-17 -- declared: fault-matrix (three-results, refuse-not-find, cwd-invariant), tests (three-results, refuse-not-find, cwd-invariant, readers-keep-third); gap: barwise-ym8.j31 (three-results); gap: barwise-ym8.rl7 (refuse-not-find); gap: barwise-ym8.aep (readers-keep-third); gap: barwise-ym8.if3 (no-writes)
+- [Findings close by mechanism](adr/findings-close-by-mechanism.md) -- 2026-11-06 -- declared: audit:specs -- --check (person-classifies), check:findings (mechanism-closes, person-classifies), tests (ratchet-both-ways, ratchet-in-ci); gap: barwise-ym8.h0l (person-classifies); gap: barwise-ym8.ld2 (ratchet-in-ci)
+- [Gate refusal contract](adr/gate-refusal-contract.md) -- 2026-09-17 -- declared: fault-matrix (three-results, refuse-not-find, cwd-invariant, no-writes), tests (three-results, refuse-not-find, cwd-invariant, readers-keep-third, no-writes); gap: barwise-ym8.j31 (three-results); gap: barwise-ym8.aep (readers-keep-third)
 - [Merge delegation](adr/merge-delegation.md) -- 2026-10-18 -- declared: check:merge-record (review-before-merge, no-size-exemption, owner-overrides, ask-owner), tests (pinned-merge); gap: barwise-ym8.oof (ask-owner)
 - [Must-agree copies carry a check](adr/must-agree-copies.md) -- 2026-11-06 -- declared: audit:duplication -- --check (every-candidate-verdict), check:parity (registered-sets-identical), check:findings (every-candidate-verdict), tests (registered-sets-identical); gap: barwise-ym8.edf (check-on-copy); gap: barwise-ym8.3tg (share-by-composition); gap: barwise-ym8.8nq (registered-sets-identical)
 - [Pinned runtimes](adr/pinned-runtimes.md) -- 2026-08-30 -- declared: check:pins (node-from-nvmrc, python-minor, verify-running); gap: barwise-ym8.q89 (node-from-nvmrc)
 - [Plan before code](adr/plan-before-code.md) -- 2026-10-25 -- declared: check:plan-review (plan-reviewed), check:spec-touches (touches-named), check:spec-form (open-decisions-reviewer), check:spec-first (spec-first); gap: barwise-ym8.ogi (plan-reviewed); gap: barwise-ym8.l7d (open-decisions-reviewer)
 - [Python from the lockfile](adr/python-from-the-lockfile.md) -- 2026-09-26 -- declared: check:python-uv (lockfile-only, no-outside-forms, project-ancestor, groups-and-one-offs), check:pins (uv-bootstrap), tests (project-ancestor, uv-bootstrap); gap: barwise-ym8.fq7 (lockfile-only); gap: barwise-ym8.l69 (no-outside-forms); gap: barwise-ym8.q07 (project-ancestor)
-- [Review policy](adr/review-policy.md) -- 2026-10-24 -- declared: tests (copilot-requested, tier-informs, review-md-owns-lanes), check:review-workflows (review-md-owns-lanes, copilot-requested, copilot-never-blocks, tier-informs); gap: barwise-ym8.8ya (copilot-never-blocks)
+- [Review policy](adr/review-policy.md) -- 2026-11-24 -- declared: tests (copilot-requested, tier-informs, review-md-owns-lanes, review-before-open), check:review-workflows (review-md-owns-lanes, copilot-requested, copilot-never-blocks, tier-informs); gap: barwise-ym8.8ya (copilot-never-blocks)
 
 ### Package graph
 

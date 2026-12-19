@@ -80,7 +80,9 @@ vi.mock("vscode", () => ({
   },
 }));
 
-const { registerLanguageModelTools } = await import("../../src/mcp/ToolRegistration.js");
+const { absentForNull, registerLanguageModelTools } = await import(
+  "../../src/mcp/ToolRegistration.js"
+);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(
@@ -142,6 +144,18 @@ describe("VS Code language-model tool registration", () => {
     expect(merge?.modelDescription).toMatch(/written back to disk/);
   });
 
+  it("tells the model that a rename gives the element the id its new name gives", () => {
+    // The declaration said "Every id is kept" after iri-identity WS6 made a
+    // rename move the id with the name, the opposite of what the tool does
+    // (barwise-ni1). The MCP tool's description says the same; its own test
+    // pins it there.
+    const rename = (manifest.contributes?.languageModelTools ?? []).find(
+      (t) => t.name === "barwise_rename_element",
+    );
+    expect(rename?.modelDescription).toMatch(/takes the id its new name gives/);
+    expect(rename?.modelDescription).not.toMatch(/every id is kept/i);
+  });
+
   it("registers nothing when the MCP server is disabled", () => {
     // The condition the other two run past: registration returns early
     // on `barwise.enableMcpServer`, so the matrix's VS Code column holds
@@ -149,6 +163,48 @@ describe("VS Code language-model tool registration", () => {
     // qualifier is visible in the suite rather than discovered later.
     state.mcpEnabled = false;
     expect(registerAll()).toEqual([]);
+  });
+});
+
+describe("a null optional field reads as absent, as on MCP (barwise-jto)", () => {
+  // The MCP server runs its zod schemas first; the editor hands the input
+  // over as it came, and a parameter default applies only to undefined.
+  const simple = readFileSync(join(here, "../fixtures/simple.orm.yaml"), "utf-8");
+  const verbalize = async (input: Record<string, unknown>) => {
+    registerAll();
+    const tool = state.tools.get("barwise_verbalize_model")!;
+    const result = (await tool.invoke({ input: { source: simple, ...input } }, {})) as {
+      content: { value: string; }[];
+    };
+    return result.content.map((c) => c.value).join("\n");
+  };
+
+  it("keeps the open questions on annotate: null, as when annotate is left out", async () => {
+    const omitted = await verbalize({});
+    expect(omitted).toContain("Open questions");
+    expect(await verbalize({ annotate: null })).toBe(omitted);
+    expect(await verbalize({ annotate: false })).not.toContain("Open questions");
+  });
+
+  it("verbalizes in full on mode: null, as when mode is left out", async () => {
+    expect(await verbalize({ mode: null })).toBe(await verbalize({}));
+  });
+});
+
+describe("absentForNull", () => {
+  it("drops top-level nulls and keeps every other value, an empty string included", () => {
+    expect(absentForNull({ a: null, b: "", c: 0, d: false, e: [null], f: { g: null } })).toEqual({
+      b: "",
+      c: 0,
+      d: false,
+      e: [null],
+      f: { g: null },
+    });
+  });
+
+  it("passes a non-object input through", () => {
+    expect(absentForNull(null)).toBeNull();
+    expect(absentForNull("x")).toBe("x");
   });
 });
 

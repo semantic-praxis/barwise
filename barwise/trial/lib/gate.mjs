@@ -16,7 +16,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isTrialRowUnclassified } from "../../scripts/lib/findings.mjs";
 import { classify, loadCatalog } from "./classify.mjs";
-import { BASELINE_PATH, FINDINGS_DIR, resultsPath } from "./paths.mjs";
+import { BASELINE_PATH, FINDINGS_DIR, resultsPath, staleResults } from "./paths.mjs";
 
 export const keyOf = (r) => `${r.customer}/${r.tier}/${r.sprint}/${r.step}`;
 
@@ -131,8 +131,18 @@ export function evaluateGate(results, baseline, {
   };
 }
 
-export function runGate({ tier = "small", write = false } = {}) {
-  const path = resultsPath(tier);
+/**
+ * `baselinePath` and `resultsFile` default to the lane's own paths; a test
+ * passes a temporary directory's.
+ */
+export function runGate({
+  tier = "small",
+  write = false,
+  baselinePath = BASELINE_PATH,
+  resultsFile = resultsPath(tier),
+  staleness = staleResults,
+} = {}) {
+  const path = resultsFile;
   if (!existsSync(path)) {
     console.error(`trial gate: no results for tier ${tier} at ${path}; run trial:offline first`);
     return 2;
@@ -142,12 +152,28 @@ export function runGate({ tier = "small", write = false } = {}) {
     console.error(`trial gate: results file for tier ${tier} is empty; the run recorded nothing`);
     return 2;
   }
-  const baseline = existsSync(BASELINE_PATH)
-    ? JSON.parse(readFileSync(BASELINE_PATH, "utf8"))
+  // The runner refuses to grade stale inputs and leaves the previous rows in
+  // place, so rows that no longer describe what is on disk are a refusal,
+  // not a pass (barwise-e0q).
+  // An uncaught throw here would exit 1, the code for a finding.
+  let stale;
+  try {
+    stale = staleness(results, tier);
+  } catch (err) {
+    stale = `checking them failed: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  if (stale) {
+    console.error(
+      `trial gate: cannot judge the ${tier} results: ${stale}. Regenerate or rebuild if the runner asks, then rerun what wrote the rows: trial:offline over every customer for sprints 1 and 3 to 6, trial:keyed (which needs a provider key) for sprint 2.`,
+    );
+    return 2;
+  }
+  const baseline = existsSync(baselinePath)
+    ? JSON.parse(readFileSync(baselinePath, "utf8"))
     : { findings: {} };
   const v = evaluateGate(results, baseline);
   const toWrite = [...v.fresh, ...v.freshBlind];
-  if (write && toWrite.length) {
+  if (write) {
     baseline.findings = baseline.findings ?? {};
     const classes = loadCatalog();
     let classified = 0;
@@ -175,11 +201,21 @@ export function runGate({ tier = "small", write = false } = {}) {
           issue: null,
         };
     }
+    writeFileSync(baselinePath, JSON.stringify(sortKeys(baseline), null, 2) + "\n");
+    // The writer is additive (baselines-merge-on-write, decision 2), so it
+    // says what it did in the helper's terms. A kept row is one that is
+    // not still a placeholder; a row no longer open is kept too, since the
+    // gate already fails on it until someone removes it by hand, and is
+    // named so the write report does not hide it.
+    const rows = Object.values(baseline.findings);
+    const unclassified = rows.filter(isTrialRowUnclassified).length;
     console.log(
-      `trial gate: ${classified} of ${toWrite.length} new row(s) matched a catalog class`,
+      `trial gate: ${
+        rows.length - unclassified
+      } verdict(s) kept, ${toWrite.length} new (${classified} matched a catalog class), ${unclassified} still unclassified, ${v.stale.length} no longer open (kept; remove by hand)${
+        v.stale.length ? `: ${v.stale.join(", ")}` : ""
+      }`,
     );
-    writeFileSync(BASELINE_PATH, JSON.stringify(sortKeys(baseline), null, 2) + "\n");
-    console.log(`trial gate: wrote ${toWrite.length} row(s) to ${BASELINE_PATH}`);
   }
   // A found regression is a definite answer and the most actionable one,
   // so it outranks "could not answer": exit 1 wins over exit 2. The first

@@ -32,6 +32,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { withoutComments } from "../helpers/sourceText.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -42,6 +43,14 @@ const lawFiles = readdirSync(here)
 
 const sourceOf = (name: string): string => readFileSync(join(here, name), "utf-8");
 
+/**
+ * A draw from the generator, bound to a name: `const x = fc.sample(` at the
+ * start of a line of code. A bare `fc.sample(` also matched the doc comment
+ * in merge.law.test.ts that quotes the call, so a file whose real draw was
+ * renamed still passed (barwise-1000); the text is read without comments.
+ */
+const SAMPLE_DRAW = /^\s*(?:const|let)\s+\w+\s*=\s*fc\.sample\(/m;
+
 /** A `describe("coverage: ...")`, tolerant of how the call is wrapped. */
 const COVERAGE_DESCRIBE = /describe\(\s*"coverage:/;
 
@@ -50,12 +59,14 @@ describe("convention: every law file declares the premises its laws rest on", ()
     // Guard the guard. Every assertion below is a filter over this
     // list, so an empty list makes all of them pass -- and a check
     // that cannot fail reads exactly like a check that is satisfied
-    // (assertion-audit rule 1b; barwise-902 shipped that way). Five
-    // today; the floor moves up when a sixth law earns a file.
+    // (assertion-audit rule 1b; barwise-902 shipped that way). Six that
+    // stay, today, and a seventh, `mergeOracle`, that goes when
+    // model-merge-stages workstream 5 deletes its oracle; the floor moves
+    // up when another law earns a file.
     expect(
       lawFiles.length,
       `expected law files in ${here}, found ${lawFiles.length}`,
-    ).toBeGreaterThanOrEqual(5);
+    ).toBeGreaterThanOrEqual(6);
   });
 
   it("gives every law file a coverage block", () => {
@@ -69,10 +80,10 @@ describe("convention: every law file declares the premises its laws rest on", ()
   });
 
   it("draws every coverage block from the generator the laws use", () => {
-    const missing = lawFiles.filter((name) => !sourceOf(name).includes("fc.sample("));
+    const missing = lawFiles.filter((name) => !SAMPLE_DRAW.test(withoutComments(sourceOf(name))));
     expect(
       missing,
-      `no fc.sample(...) in: ${missing.join(", ")}`
+      `no draw bound as const|let x = fc.sample(...) in: ${missing.join(", ")}`
         + " -- a coverage block over fixtures counts shapes the laws never saw;"
         + " draw from the same arbitrary at the same seed",
     ).toEqual([]);

@@ -58,4 +58,5 @@ export {
   type SummaryObjectType,
   type SummaryRole,
   type SummarySubtype,
+  type SummaryUnattachedConstraint,
 } from "./session/modelSummary.js";

@@ -17,181 +17,49 @@
  *     leaves the choice to a default nobody verified;
  *   - it is not auto-merge, which merges whatever head arrives later and so
  *     cannot carry a pin;
- *   - a comment on the pull request reads `Review verdict on head <that
- *     sha>: **merge**.`, unless the merge message carries `Owner-directed:`.
+ *   - the latest verdict comment on that head reads `Review verdict on
+ *     head <that sha>: **merge**.`, unless the merge message carries
+ *     `Owner-directed:`. Which comments are verdicts (the line's grammar, a
+ *     head given as a 7 to 40 character prefix, an author with write
+ *     access) is check:merge-record's `verdictOn`, so the guard before a
+ *     merge and the gate after it read the same comments as verdicts. A
+ *     line by such an author that opens as a verdict on the head but does
+ *     not read as one counts here as a verdict other than `merge`.
  *
  * Exit codes are Claude Code's hook contract: 2 blocks and hands stderr to
  * the agent. Unlike python-uv-guard, an unreadable API also blocks: the
- * merge needs the same API, so blocking loses nothing.
+ * merge needs the same API, so blocking loses nothing. So does one that does
+ * not answer within GH_MS: left to run, the read would be killed by the
+ * harness's own hook timeout instead, and what a timed-out PreToolUse hook
+ * does there has not been measured; if it does not block, the merge would go
+ * ahead unchecked (barwise-me4).
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { apiFields, flagValue, ghCalls, repoFromRemote, subcommand } from "../lib/gh-command.mjs";
+import { unreadableVerdictOn, verdictOn } from "../lib/merge-record.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;
+const GH_MS = 15_000;
 const OWNER_DIRECTED = /^Owner-directed:/m;
-const VERDICT_LINE =
-  /^\*{0,2}Review verdict on head ([0-9a-f]{40})\*{0,2}: \*{0,2}(.+?)\*{0,2}\.$/i;
+const UNREADABLE = "a line that does not read as one of the five verdicts";
 
 function block(...reasons) {
   console.error(`merge-guard: refused.\n${reasons.map((r) => `  - ${r}`).join("\n")}`);
   process.exit(2);
 }
 
-/**
- * The command with heredoc bodies removed. A body is data for another
- * program, and read line by line it looks like commands: a markdown file
- * written with `cat <<EOF` that mentions `gh pr merge 5` blocked every such
- * call.
- */
-function withoutHeredocBodies(command) {
-  const out = [];
-  let end = null;
-  let dash = false;
-  for (const line of command.split("\n")) {
-    if (end !== null) {
-      if ((dash ? line.replace(/^\t+/, "") : line) === end) end = null;
-      continue;
-    }
-    out.push(line);
-    const m = line.match(/<<(-?)\s*(['"]?)([A-Za-z_]\w*)\2/);
-    if (m && !line.includes("<<<")) {
-      dash = m[1] === "-";
-      end = m[3];
-    }
+/** gh's output, or null when it failed; blocks, naming `what`, when it does not answer. */
+function run(cmd, args, what) {
+  const r = spawnSync(cmd, args, { encoding: "utf8", timeout: GH_MS });
+  if (r.error?.code === "ETIMEDOUT") {
+    block(
+      `\`${cmd} ${args.slice(0, 2).join(" ")}\` did not answer within ${
+        GH_MS / 1000
+      } seconds, so ${what}`,
+    );
   }
-  return out.join("\n");
-}
-
-/** Words of a shell command, split into command segments at unquoted operators. */
-function segments(command) {
-  const out = [[]];
-  let word = null;
-  let quote = null;
-  const flush = () => {
-    if (word !== null) out.at(-1).push(word);
-    word = null;
-  };
-  const cut = () => {
-    flush();
-    if (out.at(-1).length) out.push([]);
-  };
-  for (let i = 0; i < command.length; i++) {
-    const c = command[i];
-    if (quote === "'") {
-      if (c === "'") quote = null;
-      else word += c;
-    } else if ((c === "`" || command.startsWith("$(", i)) && quote !== "'") {
-      // A substitution runs its own command, wherever it sits.
-      cut();
-      if (c === "$") i++;
-    } else if (quote === '"') {
-      if (c === '"') quote = null;
-      else if (c === "\\" && i + 1 < command.length) word += command[++i];
-      else word += c;
-    } else if (c === "'" || c === '"') {
-      quote = c;
-      word ??= "";
-    } else if (c === "\\" && i + 1 < command.length) {
-      if (command[i + 1] === "\n") i++;
-      else word = (word ?? "") + command[++i];
-    } else if (c === "\n" || c === ";" || c === "&" || c === "|") cut();
-    else if (/\s/.test(c)) flush();
-    else word = (word ?? "") + c;
-  }
-  flush();
-  return out.filter((s) => s.length);
-}
-
-/** `gh` argument lists in a command, looking through env prefixes and `bash -c`. */
-function ghCalls(command, depth = 0) {
-  const calls = [];
-  for (const seg of segments(withoutHeredocBodies(command))) {
-    let i = 0;
-    while (
-      i < seg.length && /^(?:\$\(|[({`])*(\w+=|env$|command$|exec$|nohup$|time$|sudo$)/.test(seg[i])
-    ) {
-      i++;
-    }
-    const head = seg[i]?.replace(/^(?:\$\(|[({`])+/, "");
-    // A path to gh is gh; `xargs`, `eval` and `$GH` are known limits.
-    if (head?.split("/").pop() === "gh") calls.push(seg.slice(i + 1));
-    else if (/^(ba|z|da)?sh$/.test(head ?? "") && depth < 3) {
-      const c = seg.indexOf("-c", i);
-      if (c >= 0 && seg[c + 1]) calls.push(...ghCalls(seg[c + 1], depth + 1));
-    }
-  }
-  return calls;
-}
-
-/** Flags whose next word is a value, not a subcommand or a positional. */
-const VALUED = new Set([
-  "-R",
-  "--repo",
-  "-X",
-  "--method",
-  "-f",
-  "-F",
-  "--field",
-  "--raw-field",
-  "--input",
-  "-H",
-  "--header",
-  "-q",
-  "--jq",
-  "-t",
-  "--template",
-  "--hostname",
-  "--cache",
-  "-p",
-  "--preview",
-]);
-
-/** The non-flag words of a gh argument list, with their indexes, skipping flag values. */
-function subcommand(args) {
-  const words = [];
-  const at = [];
-  for (let i = 0; i < args.length; i++) {
-    if (VALUED.has(args[i])) i++;
-    else if (!args[i].startsWith("-")) {
-      words.push(args[i]);
-      at.push(i);
-    }
-  }
-  return { words, at };
-}
-
-/** Value of a flag in any of `--flag v`, `--flag=v`, `-f v` forms. */
-function flagValue(args, names) {
-  for (let i = 0; i < args.length; i++) {
-    for (const n of names) {
-      if (args[i] === n) return args[i + 1];
-      if (n.startsWith("--") && args[i].startsWith(`${n}=`)) return args[i].slice(n.length + 1);
-    }
-  }
-  return undefined;
-}
-
-/** `key=value` fields given to `gh api` with -f/-F/--field/--raw-field. */
-function apiFields(args) {
-  const fields = {};
-  for (let i = 0; i < args.length; i++) {
-    if (!/^(-f|-F|--field|--raw-field)$/.test(args[i])) continue;
-    const eq = (args[i + 1] ?? "").indexOf("=");
-    if (eq > 0) fields[args[i + 1].slice(0, eq)] = args[i + 1].slice(eq + 1);
-  }
-  return fields;
-}
-
-function run(cmd, args) {
-  const r = spawnSync(cmd, args, { encoding: "utf8" });
   return r.error || r.status !== 0 ? null : r.stdout;
-}
-
-/** owner/repo from a git remote URL, including a proxy URL ending in owner/repo. */
-function repoFromRemote() {
-  const url = run("git", ["remote", "get-url", "origin"])?.trim();
-  const m = url?.match(/([^/:]+)\/([^/]+?)(?:\.git)?$/);
-  return m ? { owner: m[1], repo: m[2] } : null;
 }
 
 const fromUrl = (u) => u?.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
@@ -214,7 +82,7 @@ function prOfGhMerge(args, positional) {
     "url",
     "-q",
     ".url",
-  ]);
+  ], "which pull request this merges is unknown");
   const v = fromUrl(out ?? "");
   return v ? { owner: v[1], repo: v[2], number: Number(v[3]) } : null;
 }
@@ -236,7 +104,15 @@ function attempts(input) {
   }
   if (input.tool_name !== "Bash" || typeof ti.command !== "string") return [];
   const found = [];
-  for (const args of ghCalls(ti.command)) {
+  let calls;
+  try {
+    calls = ghCalls(ti.command);
+  } catch (e) {
+    block(
+      `the command could not be read for a gh call (${e.message}), so it cannot be told from a merge`,
+    );
+  }
+  for (const args of calls) {
     const { words, at } = subcommand(args);
     if (words[0] === "api" && words[1] === "graphql") {
       if (args.some((a) => /mergePullRequest|enablePullRequestAutoMerge/.test(a))) {
@@ -272,7 +148,9 @@ function attempts(input) {
         auto: rest.includes("--auto"),
       });
     } else if (words[0] === "api") {
-      const path = words.slice(1).find((w) => /pulls\/\d+\/merge\/?$/.test(w));
+      // Any number, a substitution included: one the hook cannot read is a
+      // pull request it cannot name, which it refuses below.
+      const path = words.slice(1).find((w) => /pulls\/[^/]+\/merge\/?$/.test(w));
       if (!path) continue;
       // Without PUT or a body, `gh api .../merge` is the is-merged GET.
       const put = /^put$/i.test(flagValue(args, ["--method", "-X"]) ?? "");
@@ -297,14 +175,14 @@ function verdictsFor(pr, sha) {
     `repos/${pr.owner}/${pr.repo}/issues/${pr.number}/comments`,
     "--paginate",
     "--jq",
-    '.[] | (.body // "" | split("\\n") | .[0]) | @json',
-  ]);
+    '.[] | {body: (.body // "" | split("\\n") | .[0]), author_association} | @json',
+  ], `the review comments of ${pr.owner}/${pr.repo}#${pr.number} cannot be confirmed`);
   if (out === null) return null;
   try {
     return out.split("\n").filter(Boolean)
-      .map((l) => JSON.parse(l).trim().match(VERDICT_LINE))
-      .filter((m) => m && m[1].toLowerCase() === sha.toLowerCase())
-      .map((m) => m[2].toLowerCase());
+      .map((l) => JSON.parse(l))
+      .map((c) => verdictOn(c, sha) ?? (unreadableVerdictOn(c, sha) ? UNREADABLE : null))
+      .filter((v) => v !== null);
   } catch {
     return null;
   }
@@ -357,8 +235,12 @@ for (const a of attempts(input)) {
   }
   if (verdicts.at(-1) !== "merge") {
     block(
-      `no comment on ${a.pr.owner}/${a.pr.repo}#${a.pr.number} reads \`Review verdict on head ${a.pin}: **merge**.\``
-        + (verdicts.length ? ` (the latest verdict on that head is \`${verdicts.at(-1)}\`)` : "")
+      `no comment by an author with write access on ${a.pr.owner}/${a.pr.repo}#${a.pr.number} reads \`Review verdict on head ${a.pin}: **merge**.\``
+        + (verdicts.length
+          ? ` (the latest verdict on that head is ${
+            verdicts.at(-1) === UNREADABLE ? UNREADABLE : `\`${verdicts.at(-1)}\``
+          })`
+          : "")
         + ". Run pr-review on this head and post its verdict, or carry an `Owner-directed:` line in the merge message when the owner said to merge.",
     );
   }

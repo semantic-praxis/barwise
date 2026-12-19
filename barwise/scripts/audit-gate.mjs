@@ -55,20 +55,7 @@ if (minRank < 0) {
 // Every entry needs a reason that would survive being read aloud in a
 // post-incident review. "Dev dependency" is not one; "the code path is
 // not reachable, and here is why" is.
-const ACCEPTED = [
-  {
-    ghsa: "GHSA-5c6j-r48x-rmvq",
-    package: "serialize-javascript",
-    expires: "2026-11-30",
-    reason: "RCE via RegExp.flags. Reachable only through mocha, which only "
-      + "@vscode/test-cli depends on, which only `npm run test:integration` "
-      + "in packages/vscode runs -- a command CI does not run and that "
-      + "executes our own test files. No upstream fix: mocha 11.8.0 (latest) "
-      + "declares serialize-javascript ^6.0.2 and the fix is 7.1.0, so the "
-      + "only routes are downgrading mocha or forcing a major it has never "
-      + "been tested against. Revisit when mocha widens the range.",
-  },
-];
+const ACCEPTED = [];
 
 // Refuse rather than answer a question about the wrong directory.
 // `npm audit` on a tree with no manifest reports zero vulnerabilities
