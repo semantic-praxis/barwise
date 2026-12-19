@@ -8,13 +8,11 @@ import { getAnthropicApiKey } from "../llm/anthropicKey.js";
 import { CopilotLlmClient } from "../llm/CopilotLlmClient.js";
 import { type ImportSource, readExistingTarget, writeImport } from "./mergeImport.js";
 
-// Kept for the tests and callers that read the target through this module.
-export { readExistingTarget };
-
 const TRANSCRIPT_SOURCE: ImportSource = {
   name: "the transcript",
   changes: "extracted changes",
   output: "the draft",
+  adds: "adds the extraction's TODO and NOTE comments",
 };
 
 const serializer = new OrmYamlSerializer();

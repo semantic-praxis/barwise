@@ -174,6 +174,21 @@ describe.each(commands)("the %s import onto its target", (_label, run) => {
     expect(state.reviewPlaceholders[0]).toContain("drops its 1 comment");
   });
 
+  it("says in the review that the whole file is rewritten, even with nothing to drop", async () => {
+    state.files.set(TARGET, modelYaml("Customer"));
+    await run();
+    expect(state.reviewPlaceholders[0]).toContain("Accepting rewrites the whole file.");
+  });
+
+  it("names the format a 3.0 target is rewritten as, read from the core loader", async () => {
+    state.files.set(
+      TARGET,
+      modelYaml("Customer").replace('orm_version: "4.0"', 'orm_version: "3.0"'),
+    );
+    await run();
+    expect(state.reviewPlaceholders[0]).toContain("Accepting writes the file as format 4.0.");
+  });
+
   it("leaves the target alone when every change is rejected", async () => {
     state.files.set(TARGET, modelYaml("Supplier"));
     state.rejectAll = true;

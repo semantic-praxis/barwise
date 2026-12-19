@@ -36,6 +36,8 @@ export interface ImportSource {
   readonly changes: string;
   /** What the stop messages call the text not written: "the draft", "the import". */
   readonly output: string;
+  /** What writing the model adds to the file beyond the model, if anything. */
+  readonly adds?: string;
 }
 
 /** The merge left the existing model as it was. */
@@ -47,8 +49,18 @@ const NOTHING_TO_WRITE = Symbol("nothing to write");
  */
 export type ExistingTarget =
   | { readonly kind: "absent"; }
-  | { readonly kind: "model"; readonly model: OrmModel; readonly text: string; }
+  | {
+    readonly kind: "model";
+    readonly model: OrmModel;
+    readonly text: string;
+    /** The `orm_version` the file states. */
+    readonly from: string;
+    /** The 2.0 `is_preferred` flags the read dropped (`MigrationNote`). */
+    readonly droppedFlags: number;
+  }
   | { readonly kind: "unreadable"; readonly reason: string; };
+
+type ModelTarget = Extract<ExistingTarget, { kind: "model"; }>;
 
 /**
  * Read the import's target. Only a missing or empty file counts as absent:
@@ -78,7 +90,9 @@ export async function readExistingTarget(uri: vscode.Uri): Promise<ExistingTarge
   // location is a fresh import.
   if (text.trim() === "") return { kind: "absent" };
   try {
-    return { kind: "model", model: serializer.deserialize(text), text };
+    const read = serializer.migrate(text);
+    const droppedFlags = read.notes.filter((n) => n.kind === "flag-dropped").length;
+    return { kind: "model", model: read.model, text, from: read.from, droppedFlags };
   } catch (err) {
     return { kind: "unreadable", reason: `is not a readable ORM model (${errorText(err)})` };
   }
@@ -158,7 +172,7 @@ function buildSynonymNotes(
  * the draft's annotations; the CLI already skips that write.
  */
 async function mergeIntoExisting(
-  existing: { readonly model: OrmModel; readonly text: string; },
+  existing: ModelTarget,
   incomingModel: OrmModel,
   source: ImportSource,
 ): Promise<OrmModel | typeof NOTHING_TO_WRITE | undefined> {
@@ -184,7 +198,7 @@ async function mergeIntoExisting(
       actionableDeltas,
       diff.synonymCandidates,
       source,
-      writeCost(existing.text),
+      writeCost(existing, source),
     );
     if (accepted === undefined) return undefined; // Cancelled.
 
@@ -245,7 +259,7 @@ async function reviewDeltas(
   items: { delta: ModelDelta; index: number; }[],
   synonymCandidates: readonly SynonymCandidate[],
   source: ImportSource,
-  cost: string | undefined,
+  cost: string,
 ): Promise<Set<number> | undefined> {
   interface DeltaQuickPickItem extends vscode.QuickPickItem {
     deltaIndex: number;
@@ -298,9 +312,7 @@ async function reviewDeltas(
     {
       canPickMany: true,
       title: `Review ${source.changes} (uncheck to reject)`,
-      placeHolder: cost === undefined
-        ? "Grouped by risk level. Confirm your selections."
-        : `Grouped by risk level. ${cost} Confirm your selections.`,
+      placeHolder: `Grouped by risk level. ${cost} Confirm your selections.`,
     },
   );
 
@@ -314,21 +326,38 @@ async function reviewDeltas(
 }
 
 /**
- * What writing the merge costs the file, or undefined when nothing: the
- * merged model is written by the serializer, so an older format becomes
- * the current one and every comment goes (the CLI's merge does the same).
- * Said in the review, so accepting is a choice made knowing it.
+ * What writing the merge does to the file. The merged model is written by
+ * the serializer, so the whole file is rewritten even when nothing else
+ * is lost: an older format becomes the current one, every comment goes,
+ * and so does each 2.0 flag the read could not place (the CLI's merge
+ * does the same). Said in the review, so accepting is a choice made
+ * knowing it. The version and the flags come from the core read, not
+ * from the text, so the review and the write agree on what the file is.
  */
-function writeCost(text: string): string | undefined {
-  const comments = countComments(text);
-  const version = /^orm_version:\s*["']?([^"'\s]+)/m.exec(text)?.[1];
-  const older = version !== undefined && version !== CURRENT_ORM_VERSION;
-  if (comments === 0 && !older) return undefined;
+function writeCost(
+  existing: ModelTarget,
+  source: ImportSource,
+): string {
+  const comments = countComments(existing.text);
+  const older = existing.from !== CURRENT_ORM_VERSION;
   const parts = [
     older ? `writes the file as format ${CURRENT_ORM_VERSION}` : "rewrites the whole file",
-    ...(comments > 0 ? [`drops its ${comments} comment${comments === 1 ? "" : "s"}`] : []),
+    ...(comments > 0 ? [`drops its ${countOf(comments, "comment")}`] : []),
+    ...(existing.droppedFlags > 0
+      ? [
+        `drops ${
+          countOf(existing.droppedFlags, "is_preferred flag")
+        } the 2.0 reader could not place`,
+      ]
+      : []),
+    ...(source.adds === undefined ? [] : [source.adds]),
   ];
-  return `Accepting ${parts.join(" and ")}.`;
+  const last = parts.pop()!;
+  return `Accepting ${parts.length === 0 ? last : `${parts.join(", ")} and ${last}`}.`;
+}
+
+function countOf(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 
 /**

@@ -100,6 +100,12 @@ export class ImportDbtCommand {
       }
     }
 
+    // The gap report describes the annotations just written, so it shows
+    // whether or not a model is written after them.
+    const config = vscode.workspace.getConfiguration("barwise");
+    const verbose = config.get<boolean>("verboseLogging") ?? false;
+    this.showReportInChannel(result.report, yamlUris, importLatencyMs, verbose);
+
     // Step 6: Ask for model name and output location.
     const dbtDirName = path.basename(dbtRoot.fsPath);
     const modelName = await vscode.window.showInputBox({
@@ -129,11 +135,6 @@ export class ImportDbtCommand {
           : summary,
       );
     }
-
-    // Show gap report in output channel.
-    const config = vscode.workspace.getConfiguration("barwise");
-    const verbose = config.get<boolean>("verboseLogging") ?? false;
-    this.showReportInChannel(result.report, yamlUris, importLatencyMs, verbose);
   }
 
   /**
