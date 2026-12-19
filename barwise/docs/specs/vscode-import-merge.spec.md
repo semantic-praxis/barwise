@@ -19,8 +19,8 @@ settled on 2026-12-16 that an import onto an existing model is a merge
 that asks about each change (`import-merge-review.spec.md`). The CLI
 does that once PRs #1171 to #1173 land, and VS Code's transcript import
 already does it with a review list. VS Code's other two palette imports
-do not: "Import from dbt Project" and "Import from TypeScript/Java/Kotlin
-Project" write `<name>.orm.yaml` beside the project with
+do not: `Barwise: Import...` (`barwise.import`), with "From dbt Project"
+or "From TypeScript/Java/Kotlin Project" picked, writes `<name>.orm.yaml` beside the project with
 `workspace.fs.writeFile`, and a file already there is replaced with no
 question (`ImportDbtCommand.ts` and `ImportCodeCommand.ts`, step "write
 the model"). Re-importing a changed project into a model someone edited
@@ -35,24 +35,36 @@ In scope:
 
 - When the dbt or code import's target file holds a model, the system
   shall show the transcript import's review (the changes in review
-  order, additions and modifications selected) and write only what the
-  user accepts.
+  order, additions and modifications selected) and write a model holding
+  only the changes the user accepts.
+- When the target holds comments or is an older format than 4.0, the
+  system shall say in the review that accepting writes the whole file as
+  format 4.0 and drops its comments, with the count, because the merged
+  model is written by the serializer, as the CLI's merge (#1173) and the
+  transcript import's are.
 - When the review leaves the model unchanged (no changes, or every
-  change rejected), the system shall leave the file as it is and open
-  it.
+  change rejected), the system shall leave the target as it is, open it,
+  and say that nothing was written.
 - When the target does not read as a model, has unsaved edits in an
-  editor, or cannot be read, the system shall write nothing and say why,
-  as the transcript import does (barwise-akb).
+  editor, or cannot be read, the system shall leave the target unchanged
+  and say why, as the transcript import does (barwise-akb).
 - When the target changed on disk between the read and the write, the
-  system shall write nothing and say so.
-- When there is no target file, or it is empty, the import writes as
-  today.
+  system shall leave the target unchanged and say so.
+- When the target is absent or empty, the system shall write the
+  imported model to it and open it, as today.
+- The review's title and the stop messages name the import's source
+  (transcript, dbt project, code project), not always "transcript".
 
 Out of scope:
 
 - The MCP server (writes no file).
 - The dbt import's in-place annotation of the project's own YAML, which
-  is a different file and unchanged.
+  is a different file and unchanged: it is written before the target is
+  read, so a stop at the target, or Escape at the name box or the
+  review, still leaves those annotations, as today.
+- Keeping the target's comments through a merge. That needs a text-level
+  merge (the span-edit planner in `model-issues-tab.spec.md`); this spec
+  says what is lost instead of losing it silently.
 - Asking for the target before the import runs. Both imports are local
   and free, and the target's name comes from the model name asked for
   after the import, so the read happens then.
@@ -111,6 +123,10 @@ and no target (written as today).
 
 - No public API change; the helpers are internal to the extension.
 - Behavior: an existing model file is merged into, not replaced.
+- The capability matrix in the root `CLAUDE.md` records reach, and the
+  `import` row's reach does not change: every surface can import. MCP's
+  `import_model` returns text and writes no file, so it has no target to
+  merge into; the row stays as it is.
 
 ## Open decisions (for review)
 
@@ -130,6 +146,10 @@ and no target (written as today).
 - The merge runs on a model read strictly, as the transcript import's
   does: a target with a dangling reference reads as unreadable and is
   left alone, which is the safe side.
+- The dirty-editor check compares paths exactly, so on a case-insensitive
+  file system an editor open under a differently cased path is missed.
+  That is in today's transcript import too; it moves as is and is filed
+  separately.
 
 ## Non-goals
 
