@@ -26,6 +26,7 @@ import {
 } from "@barwise/core";
 import { diffModels, MERGE_DIFF_OPTIONS } from "@barwise/core/diff";
 import type { Command } from "commander";
+import { resolve } from "node:path";
 import { readModel, writeOutput } from "../workspace/io.js";
 import { reviewMerge, terminalIo } from "../workspace/mergeReview.js";
 
@@ -102,14 +103,24 @@ export function registerMergeCommand(program: Command): void {
           }
 
           if (outcome.kind === "quit") {
+            if (opts.format === "json") {
+              process.stdout.write(
+                JSON.stringify({ hasChanges: true, quit: true, valid: true }, null, 2) + "\n",
+              );
+            }
             process.stderr.write("Nothing written.\n");
             return;
           }
           if (outcome.kind === "unchanged") {
+            // Every change skipped: the merge is the base as it was. It is
+            // still written, as before the review existed, so a caller that
+            // sent stdout to a file (which the shell has already emptied)
+            // gets a model, not an empty file.
+            const yaml = serializer.serialize(baseModel);
             if (opts.format === "json") {
               process.stdout.write(
                 JSON.stringify(
-                  { hasChanges: true, applied: 0, valid: true, diagnostics: [] },
+                  { hasChanges: true, applied: 0, valid: true, yaml, diagnostics: [] },
                   null,
                   2,
                 )
@@ -117,7 +128,18 @@ export function registerMergeCommand(program: Command): void {
               );
               return;
             }
-            process.stderr.write("No change applied; nothing written.\n");
+            // An --output that is the base itself already holds it, comments
+            // and all; rewriting it would only reformat it.
+            if (opts.output && resolve(opts.output) === resolve(base)) {
+              process.stderr.write(`No change applied; ${base} was left unchanged.\n`);
+              return;
+            }
+            writeOutput(yaml, opts.output);
+            process.stderr.write(
+              opts.output
+                ? `No change applied; wrote the base model to ${opts.output}.\n`
+                : "No change applied; wrote the base model unchanged.\n",
+            );
             return;
           }
           if (outcome.kind === "refused" && outcome.exitCode === 2) {

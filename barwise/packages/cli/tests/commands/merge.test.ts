@@ -106,6 +106,57 @@ describe("barwise merge", () => {
     expect(readFileSync(out, "utf8")).toContain("Email");
   });
 
+  describe("when every change is skipped", () => {
+    // The incoming model only drops Email, and --yes never applies a
+    // removal, so nothing is accepted: the merge is the base as it was.
+    let dir: string;
+    let withEmail: string;
+    let withoutEmail: string;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "barwise-merge-skip-"));
+      withEmail = join(dir, "with-email.orm.yaml");
+      withoutEmail = join(dir, "without-email.orm.yaml");
+      const text = readFileSync(incoming, "utf8");
+      writeFileSync(withEmail, text);
+      const dropped = text.replace(
+        '    - id: "ot-email"\n      name: "Email"\n      kind: "value"\n\n',
+        "",
+      );
+      expect(dropped).not.toBe(text);
+      writeFileSync(withoutEmail, dropped);
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    it("still writes the base model, so stdout sent to a file is not left empty", async () => {
+      const result = await runCli(["merge", "--yes", withEmail, withoutEmail]);
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toContain("Email");
+      expect(result.stderr).toContain("No change applied");
+    });
+
+    it("carries the base model in JSON", async () => {
+      const result = await runCli(["merge", "--yes", withEmail, withoutEmail, "--format", "json"]);
+      expect(result.exitCode).toBe(0);
+      const parsed = JSON.parse(result.stdout);
+      expect(parsed.applied).toBe(0);
+      expect(parsed.yaml).toContain("Email");
+    });
+
+    it("leaves an --output that is the base itself byte for byte as it was", async () => {
+      const before = readFileSync(withEmail, "utf8");
+      const result = await runCli([
+        "merge",
+        "--yes",
+        withEmail,
+        withoutEmail,
+        "--output",
+        withEmail,
+      ]);
+      expect(result.exitCode).toBe(0);
+      expect(readFileSync(withEmail, "utf8")).toBe(before);
+    });
+  });
+
   it("emits a machine-readable result under --format json", async () => {
     const result = await runCli(["merge", "--yes", base, incoming, "--format", "json"]);
     expect(result.exitCode).toBe(0);

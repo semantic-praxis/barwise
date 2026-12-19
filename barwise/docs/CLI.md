@@ -275,8 +275,11 @@ nothing.
 Neither input file is modified. The merged model goes to stdout unless
 `--output` names a file. If the merge produces structural errors,
 nothing is written anywhere: under `--yes` the command exits 1, and in
-the review it names them and asks whether to review again or quit -- a
-broken model on disk is worse than no model.
+the review it names them and asks whether to review again or quit, and
+quitting there exits 1 -- a broken model on disk is worse than no model.
+When every change is skipped, the base model is written as it was, so
+output sent to a file is never left empty; an `--output` that names the
+base itself is left untouched.
 
 Merge never pairs elements by content. Its diff pairs by id and name
 only, so a new element of the same shape as one in the base (a
