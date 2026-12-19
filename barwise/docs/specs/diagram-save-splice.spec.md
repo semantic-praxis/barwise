@@ -10,6 +10,7 @@ Touches: barwise/packages/vscode/src/diagram/DiagramPanel.ts,
 barwise/packages/core/src/index.ts,
 barwise/packages/core/tests/public/exports.json,
 +barwise/packages/core/tests/serialization/diagramLayoutEdit.test.ts
+Plan-reviewed: bac55fd9 (code-review, pr-review)
 
 ## Principle
 
