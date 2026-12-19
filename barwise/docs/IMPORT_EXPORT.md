@@ -12,15 +12,30 @@ command is in [the CLI reference](CLI.md).
 
 ## Exports
 
-All export formats share these options:
+Three options are common to the exports, though not every export reads
+each one; an export ignores an option it does not read:
 
 - `--no-annotate` -- omit TODO/NOTE comments that flag missing
-  definitions, default data types, and expressible constraints
-- `--strict` -- refuse to export if the model has validation errors
-- `--no-examples` -- exclude population example data from output
+  definitions, default data types, and expressible constraints. Read by
+  DDL, OpenAPI, Avro and dbt.
+- `--strict` -- refuse to export if the model has validation errors.
+  Read by every export but Ossie.
+- `--no-examples` -- exclude population example data from output. Read
+  by DDL and dbt.
 
-Every export runs the validation engine first. In default (non-strict)
-mode, validation diagnostics appear as comments in the output.
+Every export but Ossie runs the validation engine first. In default
+(non-strict) mode, validation diagnostics appear as comments in the
+output.
+
+Given a `.orm-project.yaml` manifest, an export writes each domain, or
+only the one `--domain` names:
+`barwise export shop.orm-project.yaml --format ddl --domain catalog --output catalog.sql`.
+
+Each export section ends with **What it drops**: what a model can hold
+that the artifact does not carry, and how you learn of it (reported
+beside the artifact, written as a comment in it, or silent). Each entry
+says either "format limit", when the target format has no way to say
+it, or names the issue that tracks carrying it.
 
 The DDL, OpenAPI, Avro, dbt and Ossie exports report the constraints
 they could not carry,
@@ -46,9 +61,11 @@ the mapping does not enforce is reported too; DDL comments it with the reason fo
 
 **Output**: one file of SQL.
 
-**What it produces**: ANSI-compatible `CREATE TABLE` statements with
-primary keys, foreign keys, `NOT NULL` constraints, and `UNIQUE`
-constraints. Population data renders as `INSERT INTO` statements.
+**What it produces**: `CREATE TABLE` statements for one SQL dialect
+(`--dialect`, `ansi` when it is not given; see [Dialects](#dialects))
+with primary keys, foreign keys, `NOT NULL` constraints, and `UNIQUE`
+and `CHECK` constraints where the dialect has them. Population data
+renders as `INSERT INTO` statements.
 
 **When to use it**:
 
@@ -63,6 +80,7 @@ constraints. Population data renders as `INSERT INTO` statements.
 barwise export clinic.orm.yaml --format ddl
 barwise export clinic.orm.yaml --format ddl --output schema.sql
 barwise export clinic.orm.yaml --format ddl --strict --no-annotate
+barwise export clinic.orm.yaml --format ddl --dialect snowflake --output schema.sql
 ```
 
 ```
@@ -105,6 +123,61 @@ constraints (acyclic, intransitive, etc.), and complex multi-role
 uniqueness constraints are documented as SQL comments with the FORML
 verbalization and pseudocode predicate.
 
+**Generated keys**: `--surrogate-keys` gives every table keyed on
+several columns a generated key and makes each reference to it one
+column; the dbt export takes it too
+(`barwise export clinic.orm.yaml --format ddl --surrogate-keys`). The
+details are under [`export`](CLI.md#export).
+
+#### Dialects
+
+`--dialect` names the engine the DDL is for. Each dialect routes four
+kinds of constraint one of three ways
+(`core/src/mapping/dialectCapabilities.ts`):
+
+- **native**: the engine parses and enforces the clause.
+- **informational**: the engine accepts the clause but does not enforce
+  it. The export marks it `NOT ENFORCED` where the dialect has that
+  syntax, and otherwise with a comment.
+- **absent**: the engine has no such clause. The constraint becomes a
+  SQL comment and is reported beside the artifact.
+
+| Dialect      | Primary key   | Foreign key   | UNIQUE        | CHECK  |
+| ------------ | ------------- | ------------- | ------------- | ------ |
+| `ansi`       | native        | native        | native        | native |
+| `snowflake`  | informational | informational | informational | absent |
+| `bigquery`   | informational | informational | absent        | absent |
+| `postgres`   | native        | native        | native        | native |
+| `mysql`      | native        | native        | native        | native |
+| `redshift`   | informational | informational | informational | absent |
+| `databricks` | informational | informational | absent        | native |
+
+`NOT NULL` is enforced by every dialect and is not routed. Data types
+are written the same way for every dialect. Any other `--dialect`
+value is refused.
+
+**What it drops**:
+
+- Ring, frequency, exclusion, subset and equality constraints, and
+  constraints over subtypes: a `-- Constraint` comment, and reported.
+  Format limit: SQL has no clause that ranges across rows or tables.
+- A constraint whose clause the dialect lacks (`absent` above): a
+  comment, and reported. Format limit of that engine.
+- A mandatory role played by a value type: reported. Format limit: the
+  mapping gives a value type no table to require it in.
+- A fact type between two value types: silent. barwise-hyw.
+- Deontic modality: silent, and the constraint is written as an enforced
+  one (`NOT NULL`, `UNIQUE`). barwise-l9o.
+- Derivation rules: silent; a derived fact type becomes a stored table or
+  column. barwise-52s.
+- Populations of fact types absorbed into an entity's table: no
+  `INSERT` is written for them. barwise-dqx.
+- Readings, definitions, subtypes and objectification: carried only in
+  comments, and only with annotations on. Format limit: DDL has no clause
+  for them. A re-import does not read them back whole (barwise-dnm).
+- A unary fact type's reading, notes, aliases and the model name: silent.
+  barwise-s0g.
+
 ---
 
 ### OpenAPI
@@ -141,6 +214,25 @@ barwise export clinic.orm.yaml --format openapi --output api-spec.json
 - `title` -- OpenAPI spec title (defaults to model name)
 - `version` -- API version string (defaults to `"1.0.0"`)
 - `basePath` -- API base path prefix
+
+**What it drops**:
+
+- Value constraints, data-type lengths and precision, and value-type
+  definitions: value constraints are reported and noted, the rest
+  silent; the properties carry only the base type. barwise-a0h.
+- Uniqueness other than the key, and constraints that span tables:
+  reported. Format limit: a schema validates one resource at a time.
+- Constraints over several nullable columns of one table: reported,
+  though `anyOf` or `oneOf` could state them. barwise-f4e.
+- Default values, population examples, subtypes (no `allOf`), a foreign
+  key's own type (the column becomes a `$ref` to the referenced object),
+  fact-type definitions and readings, derivation rules and
+  objectification: silent. barwise-f4e.
+- Deontic modality: a deontic mandatory becomes a required property.
+  barwise-l9o.
+- A fact type between two value types: silent. barwise-hyw.
+- Primary keys: written only as the item path's parameters. Format
+  limit: JSON Schema has no key.
 
 ---
 
@@ -219,6 +311,24 @@ dbt_project/
 `# NOTE:` comments for missing descriptions, default data types, and
 constraints that need manual test implementation.
 
+**What it drops**:
+
+- Ring, frequency, exclusion, subset and equality constraints, and
+  constraints over subtypes: reported only; no singular test is written.
+  barwise-nkn.
+- Value constraints: reported only; no `accepted_values` or range test
+  is written. barwise-hdo.
+- Deontic modality: written as an ordinary `not_null` or `unique`
+  test, with no `severity: warn`. barwise-l9o.
+- Derivation rules: silent; a derived fact type becomes a plain model.
+  barwise-52s.
+- Definitions, subtypes and objectification: silent, apart from an
+  entity's definition in a `# NOTE` comment. barwise-vsp.
+- Readings, notes, aliases and the model name: silent. barwise-s0g.
+- Populations of fact types absorbed into an entity's model: no seed is
+  written for them. barwise-dqx.
+- A fact type between two value types: silent. barwise-hyw.
+
 ---
 
 ### Avro
@@ -274,6 +384,21 @@ Each `.avsc` file contains a standard Avro record schema:
 }
 ```
 
+**What it drops**:
+
+- Value ranges, uniqueness, constraints across records, text lengths,
+  references between records (a foreign key column is a plain field),
+  subtypes, keys (a `doc` line only) and populations. Constraints are
+  reported; the rest is silent. Format limit: Avro has no constraints,
+  references, inheritance or instances.
+- Decimal precision (written as `double`, though Avro has a `decimal`
+  logical type), a string enumeration as an Avro `enum`, default
+  values, fact-type definitions and readings, derivation rules and
+  objectification: silent. barwise-f4e.
+- Deontic modality: a deontic mandatory becomes a non-null field.
+  barwise-l9o.
+- A fact type between two value types: silent. barwise-hyw.
+
 ---
 
 ### NORMA XML
@@ -304,6 +429,23 @@ and can fail validation (barwise-oph). Both are open. The construct by
 construct comparison is [NORMA XML vs `.orm.yaml`](NORMA_VS_ORM_YAML.md);
 the design is `docs/specs/norma-export.spec.md`.
 
+**What it drops** (the export reports nothing beside the file, so all of
+it is silent):
+
+- Glossary definitions. barwise-ro8.
+- A population's sample flag, so a sample population comes back as a
+  real one. barwise-oph. A population's description: format limit, since
+  NORMA has no population object to carry one.
+- Fact-instance and entity-instance ids, renumbered by position.
+  barwise-1i6.
+- A disjunctive mandatory over one subtype. barwise-yx8.
+- A second cardinality constraint on one role. barwise-icw.
+- Aliases, a derivation rule's formality, a subtype's defining rule, and
+  the model's namespace, imports, source context and domain context.
+  barwise-uq9.
+- A `uuid` or `binary` data type: written, but not read back by the
+  NORMA importer. barwise-ro8 (its data-type part).
+
 ---
 
 ### Ossie
@@ -326,6 +468,26 @@ barwise export clinic.orm.yaml --format ossie --output clinic.ossie.yaml
 ```
 
 The format and its mapping are `docs/specs/ossie-ontology-format.spec.md`.
+
+**What it drops** (every entry is named in the comment block, so
+nothing is silent; an Ossie concept has a seat for none of it.
+barwise-83g proposes `x-` extensions that would carry the
+non-constraint entries, and barwise-pl9 is the round trip that would
+check this list):
+
+- Constraints Ossie cannot express (ring, subset, frequency, exclusion,
+  equality, a disjunctive mandatory, an external uniqueness that does
+  not identify): a comment line, and reported beside the artifact.
+  Format limit.
+- Populations, objectification, glossary definitions, diagram layouts,
+  notes, aliases, independence, cardinality, default values, how a
+  derived fact type is stored, and the model's domain context,
+  namespace, imports and source context: a comment line. Format limit.
+- Data types Ossie lacks (`money`, `auto_counter`), lengths and
+  scales, and value constraints of a shape it cannot state: a comment
+  line. Format limit.
+- Deontic modality and a derivation rule's formality: named by the
+  read-back check. Format limit.
 
 ---
 
@@ -366,6 +528,12 @@ barwise import model schema.sql --format ddl
 barwise import model schema.sql --format ddl --output clinic.orm.yaml
 barwise import model schema.sql --format ddl --name "Clinic Model"
 ```
+
+A warehouse schema that declares no `FOREIGN KEY` can have its
+references inferred from column names:
+`barwise import model schema.sql --format ddl --infer-references`. Each
+inference is a warning; the rule is under
+[`import model`](CLI.md#import-model).
 
 ```
 @barwise /import-model this DDL as format ddl
@@ -525,7 +693,12 @@ queries, builds its entity types from the tables those patterns mention.
 ```sh
 barwise import sql schema.sql
 barwise import sql migrations/ --output warehouse.orm.yaml
+barwise import sql migrations/ --dialect snowflake --infer-references
 ```
+
+`--dialect` takes the values in the DDL export's [Dialects](#dialects)
+table and refuses any other. `--infer-references` reads references from
+column names, as for the DDL import.
 
 **Confidence**: `medium` when it found any object type, `low` when it
 found none. The design is `docs/specs/sql-import-reads-tables.spec.md`.
@@ -658,6 +831,19 @@ barwise import transcript meeting-notes.md --model claude-sonnet-4-5-20250929
 ```
 @barwise /import extract an ORM model from this transcript
 ```
+
+Three options change what the command returns (all in
+[`import transcript`](CLI.md#import-transcript)):
+
+- `barwise import transcript notes.md --samples 3` extracts 3 times (2
+  to 5; 1 is the plain import) and reports where the runs disagree as
+  ambiguities. The model written is the run that agrees most with the
+  others. It multiplies the model cost by the number of samples.
+- `barwise import transcript notes.md --alternatives` also reports one
+  alternative framing at the top structural fork.
+- `barwise import transcript notes.md --output notes.orm.yaml --trail`
+  writes a `notes.trail.json` reasoning-trail file beside the model.
+  Without `--output` no trail is written.
 
 **What it extracts**:
 

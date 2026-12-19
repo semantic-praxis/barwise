@@ -22,6 +22,27 @@ describe("verbalize_model tool", () => {
     expect(result.content[0]!.text).toContain("Name");
   });
 
+  // The CLI's layout, so `barwise verbalize` and verbalize_model print the
+  // same text (barwise-j82): MCP once joined every reading flat.
+  it("indents a fact type's constraint readings under its readings, as the CLI does", () => {
+    const lines = executeVerbalize(ws.fixture("simple.orm.yaml")).content[0]!.text.split("\n");
+    expect(lines.slice(0, 4)).toEqual([
+      "Customer has Name",
+      "Name is of Customer",
+      "  Each Customer has at most one Name.",
+      "  Each Customer has at least one Name.",
+    ]);
+  });
+
+  it("indents the constraint readings of one chosen fact type too", () => {
+    const text = executeVerbalize(ws.fixture("simple.orm.yaml"), "Customer has Name")
+      .content[0]!.text;
+    expect(text).toBe(
+      "Customer has Name\nName is of Customer\n"
+        + "  Each Customer has at most one Name.\n  Each Customer has at least one Name.",
+    );
+  });
+
   it("filters by fact type name", () => {
     const result = executeVerbalize(
       ws.fixture("simple.orm.yaml"),

@@ -8,7 +8,8 @@
 import { clearFormats, formatRegistry, registerFormat } from "@barwise/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { openApiExportFormat } from "../src/openapi/OpenApiExportFormat.js";
-import { ModelBuilder } from "./helpers/ModelBuilder.js";
+import { OpenApiImportFormat } from "../src/openapi/OpenApiImportFormat.js";
+import { ModelBuilder, roleId } from "./helpers/ModelBuilder.js";
 import { MENTOR_RING_PSEUDOCODE, mentorsModel } from "./helpers/unreportedFixture.js";
 
 describe("OpenApiExportFormat", () => {
@@ -85,27 +86,59 @@ describe("OpenApiExportFormat", () => {
       expect(pathKeys.some((p) => p.startsWith("/api/v1"))).toBe(true);
     });
 
-    it("includes validation warnings when model has errors", () => {
-      // Create a model with structural errors (entity with no reference).
-      // Note: Can't easily create a truly invalid model because FactType
-      // constructor validates roles. This test is limited in what it can check.
-      const model = new ModelBuilder("Test")
-        .withEntityType("Customer", { referenceMode: "cust_id" })
-        .withEntityType("Order", { referenceMode: "order_num" })
-        .withBinaryFactType("Customer places Order", {
-          role1: { player: "Customer", name: "places" },
-          role2: { player: "Order", name: "is placed by" },
-          uniqueness: "role2",
+    // An incomplete population instance is a validation error, so a
+    // non-strict export goes ahead and has to say so.
+    const withError = () =>
+      new ModelBuilder("School")
+        .withEntityType("Student", { referenceMode: "student_id" })
+        .withEntityType("Course", { referenceMode: "course_id" })
+        .withBinaryFactType("Student enrolls Course", {
+          role1: { player: "Student", name: "enrolls" },
+          role2: { player: "Course", name: "is enrolled by" },
+          uniqueness: "role1",
         })
+        .withPopulation("Student enrolls Course", [
+          { roleValues: { [roleId("Student enrolls Course", 1)]: "S002" } },
+        ])
         .build();
 
-      const result = openApiExportFormat.export(model);
+    it("puts validation errors in an extension field, so the file stays JSON (barwise-sxh)", () => {
+      const result = openApiExportFormat.export(withError());
 
-      // Should still produce output (not strict mode).
-      expect(result.text).toBeDefined();
-      // Model is valid so no warnings expected, but export should succeed.
       const spec = JSON.parse(result.text);
       expect(spec.openapi).toBe("3.0.0");
+      const errors = spec.info["x-barwise-validation-errors"];
+      expect(errors).toEqual([
+        {
+          severity: "error",
+          ruleId: expect.any(String),
+          elementId: expect.any(String),
+          message: expect.stringContaining("has no value for role"),
+        },
+      ]);
+    });
+
+    it("reads back through the OpenAPI importer when the model has errors (barwise-sxh)", () => {
+      const result = openApiExportFormat.export(withError());
+
+      const back = new OpenApiImportFormat().parse(result.text);
+
+      expect(back.warnings).not.toContainEqual(
+        expect.stringMatching(/No schemas found|Failed to parse/),
+      );
+      expect(back.model.objectTypes.map((o) => o.name)).toEqual(
+        expect.arrayContaining(["Student", "Course"]),
+      );
+    });
+
+    it("adds no validation extension when the model has no errors", () => {
+      const model = new ModelBuilder("Test")
+        .withEntityType("Customer", { referenceMode: "cust_id" })
+        .build();
+
+      const spec = JSON.parse(openApiExportFormat.export(model).text);
+
+      expect(spec.info).toEqual({ title: "Test", version: "1.0.0" });
     });
 
     it("exports successfully in strict mode with valid model", () => {

@@ -17,29 +17,48 @@
  *     leaves the choice to a default nobody verified;
  *   - it is not auto-merge, which merges whatever head arrives later and so
  *     cannot carry a pin;
- *   - a comment on the pull request reads `Review verdict on head <that
- *     sha>: **merge**.`, unless the merge message carries `Owner-directed:`.
+ *   - the latest verdict comment on that head reads `Review verdict on
+ *     head <that sha>: **merge**.`, unless the merge message carries
+ *     `Owner-directed:`. Which comments are verdicts (the line's grammar, a
+ *     head given as a 7 to 40 character prefix, an author with write
+ *     access) is check:merge-record's `verdictOn`, so the guard before a
+ *     merge and the gate after it read the same comments as verdicts. A
+ *     line by such an author that opens as a verdict on the head but does
+ *     not read as one counts here as a verdict other than `merge`.
  *
  * Exit codes are Claude Code's hook contract: 2 blocks and hands stderr to
  * the agent. Unlike python-uv-guard, an unreadable API also blocks: the
- * merge needs the same API, so blocking loses nothing.
+ * merge needs the same API, so blocking loses nothing. So does one that does
+ * not answer within GH_MS: left to run, the read would be killed by the
+ * harness's own hook timeout instead, and what a timed-out PreToolUse hook
+ * does there has not been measured; if it does not block, the merge would go
+ * ahead unchecked (barwise-me4).
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { apiFields, flagValue, ghCalls, repoFromRemote, subcommand } from "../lib/gh-command.mjs";
+import { unreadableVerdictOn, verdictOn } from "../lib/merge-record.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;
+const GH_MS = 15_000;
 const OWNER_DIRECTED = /^Owner-directed:/m;
-const VERDICT_LINE =
-  /^\*{0,2}Review verdict on head ([0-9a-f]{40})\*{0,2}: \*{0,2}(.+?)\*{0,2}\.$/i;
+const UNREADABLE = "a line that does not read as one of the five verdicts";
 
 function block(...reasons) {
   console.error(`merge-guard: refused.\n${reasons.map((r) => `  - ${r}`).join("\n")}`);
   process.exit(2);
 }
 
-function run(cmd, args) {
-  const r = spawnSync(cmd, args, { encoding: "utf8" });
+/** gh's output, or null when it failed; blocks, naming `what`, when it does not answer. */
+function run(cmd, args, what) {
+  const r = spawnSync(cmd, args, { encoding: "utf8", timeout: GH_MS });
+  if (r.error?.code === "ETIMEDOUT") {
+    block(
+      `\`${cmd} ${args.slice(0, 2).join(" ")}\` did not answer within ${
+        GH_MS / 1000
+      } seconds, so ${what}`,
+    );
+  }
   return r.error || r.status !== 0 ? null : r.stdout;
 }
 
@@ -63,7 +82,7 @@ function prOfGhMerge(args, positional) {
     "url",
     "-q",
     ".url",
-  ]);
+  ], "which pull request this merges is unknown");
   const v = fromUrl(out ?? "");
   return v ? { owner: v[1], repo: v[2], number: Number(v[3]) } : null;
 }
@@ -85,7 +104,15 @@ function attempts(input) {
   }
   if (input.tool_name !== "Bash" || typeof ti.command !== "string") return [];
   const found = [];
-  for (const args of ghCalls(ti.command)) {
+  let calls;
+  try {
+    calls = ghCalls(ti.command);
+  } catch (e) {
+    block(
+      `the command could not be read for a gh call (${e.message}), so it cannot be told from a merge`,
+    );
+  }
+  for (const args of calls) {
     const { words, at } = subcommand(args);
     if (words[0] === "api" && words[1] === "graphql") {
       if (args.some((a) => /mergePullRequest|enablePullRequestAutoMerge/.test(a))) {
@@ -121,7 +148,9 @@ function attempts(input) {
         auto: rest.includes("--auto"),
       });
     } else if (words[0] === "api") {
-      const path = words.slice(1).find((w) => /pulls\/\d+\/merge\/?$/.test(w));
+      // Any number, a substitution included: one the hook cannot read is a
+      // pull request it cannot name, which it refuses below.
+      const path = words.slice(1).find((w) => /pulls\/[^/]+\/merge\/?$/.test(w));
       if (!path) continue;
       // Without PUT or a body, `gh api .../merge` is the is-merged GET.
       const put = /^put$/i.test(flagValue(args, ["--method", "-X"]) ?? "");
@@ -146,14 +175,14 @@ function verdictsFor(pr, sha) {
     `repos/${pr.owner}/${pr.repo}/issues/${pr.number}/comments`,
     "--paginate",
     "--jq",
-    '.[] | (.body // "" | split("\\n") | .[0]) | @json',
-  ]);
+    '.[] | {body: (.body // "" | split("\\n") | .[0]), author_association} | @json',
+  ], `the review comments of ${pr.owner}/${pr.repo}#${pr.number} cannot be confirmed`);
   if (out === null) return null;
   try {
     return out.split("\n").filter(Boolean)
-      .map((l) => JSON.parse(l).trim().match(VERDICT_LINE))
-      .filter((m) => m && m[1].toLowerCase() === sha.toLowerCase())
-      .map((m) => m[2].toLowerCase());
+      .map((l) => JSON.parse(l))
+      .map((c) => verdictOn(c, sha) ?? (unreadableVerdictOn(c, sha) ? UNREADABLE : null))
+      .filter((v) => v !== null);
   } catch {
     return null;
   }
@@ -206,8 +235,12 @@ for (const a of attempts(input)) {
   }
   if (verdicts.at(-1) !== "merge") {
     block(
-      `no comment on ${a.pr.owner}/${a.pr.repo}#${a.pr.number} reads \`Review verdict on head ${a.pin}: **merge**.\``
-        + (verdicts.length ? ` (the latest verdict on that head is \`${verdicts.at(-1)}\`)` : "")
+      `no comment by an author with write access on ${a.pr.owner}/${a.pr.repo}#${a.pr.number} reads \`Review verdict on head ${a.pin}: **merge**.\``
+        + (verdicts.length
+          ? ` (the latest verdict on that head is ${
+            verdicts.at(-1) === UNREADABLE ? UNREADABLE : `\`${verdicts.at(-1)}\``
+          })`
+          : "")
         + ". Run pr-review on this head and post its verdict, or carry an `Owner-directed:` line in the merge message when the owner said to merge.",
     );
   }

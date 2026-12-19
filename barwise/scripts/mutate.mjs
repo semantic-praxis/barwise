@@ -34,8 +34,29 @@
  *
  * Usage:
  *   node scripts/mutate.mjs --file <path> --old <text> --new <text>
- *                           [--count N] [--expect-exit N] [--backup-dir <path>]
+ *                           [--count N] [--occurrence N] [--expect-exit N]
+ *                           [--backup-dir <path>] [--parse-check on|off]
+ *                           [--pre <shell command>]
  *                           -- <command> [args...]
+ *
+ * --count N asserts the anchor occurs exactly N times, and replaces all of
+ * them. --occurrence N replaces only the Nth (from 1); the total is still
+ * asserted against --count, so a file that gained or lost an identical line
+ * -- which moves every later index -- is refused rather than mutated at the
+ * wrong place. It exists because every multi-line `refuse(` call opens with
+ * the same line, so most refusal sites have no unique anchor (barwise-1049,
+ * docs/specs/script-refusal-sweep.spec.md).
+ *
+ * --pre runs a step that must SUCCEED before the command, such as a build
+ * the test reads (`cd packages/learn && npx tsc`). Put in the command, a
+ * build that fails on the mutated source exits non-zero and reads CAUGHT,
+ * byte-identical to the test catching the defect (barwise-gtr). As --pre,
+ * its failure with the mutation applied is a refusal (2): the mutation
+ * never reached the test, so there is no reading. It runs through `sh -c`
+ * in the caller's cwd, so its status is the shell's: a pipe inside it
+ * reports its last stage, as a pipe anywhere does. It runs once more after
+ * the restore, so the build output does not keep the mutation, and a
+ * failure then is a refusal too.
  *
  * --expect-exit N makes CAUGHT mean the command exited exactly N with the
  * mutation applied. Without it any non-zero exit is a catch, which is
@@ -66,12 +87,23 @@
  *                  command ALREADY FAILS unmutated (CAUGHT is read from
  *                  the exit status, so a red command reports CAUGHT for
  *                  every mutation -- barwise-1019), or, with
- *                  --expect-exit N other than 2, the command exited 2
+ *                  --expect-exit N other than 2, the command exited 2,
+ *                  or the mutated file no longer PARSES where the original
+ *                  did: the command then fails on the syntax error before
+ *                  any test runs, which reads as CAUGHT whatever the tests
+ *                  check (barwise-iyi). The kinds read, and what counts as
+ *                  syntax, are in scripts/lib/parse-errors.mjs; the check
+ *                  needs barwise's node_modules (typescript, yaml), and
+ *                  --parse-check off skips it for a probe whose point is a
+ *                  syntax error,
+ *                  or the --pre step failed (before the mutation, with
+ *                  it, or after the restore)
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
+import { parseErrors } from "./lib/parse-errors.mjs";
 import { REPO_ROOT } from "./lib/tracked.mjs";
 
 const REFUSED = 2;
@@ -85,10 +117,23 @@ function sha256(text) {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
+const FLAGS = [
+  "file",
+  "old",
+  "new",
+  "count",
+  "occurrence",
+  "expect-exit",
+  "backup-dir",
+  "parse-check",
+  "pre",
+];
+
 /**
  * Split argv at the first bare `--`. Everything after it is the command,
  * verbatim -- no shell, so a quoted argument stays one argument.
  */
+
 function parseArgs(argv) {
   const flags = {};
   let command = null;
@@ -100,8 +145,15 @@ function parseArgs(argv) {
     }
     if (!arg.startsWith("--")) refuse(`unexpected positional argument "${arg}"`);
     const name = arg.slice(2);
+    // An unknown flag used to be read and ignored, so a misspelt
+    // `--occurence 2` with `--count 3` replaced all three anchors and
+    // reported on a mutation nobody asked for.
+    if (!FLAGS.includes(name)) refuse(`unknown option --${name}`);
     const value = argv[i + 1];
     if (value === undefined || value === "--") refuse(`--${name} needs a value`);
+    // Same hazard as an unknown option: a sweep template that leaves an
+    // earlier `--occurrence` in place would report on the wrong site.
+    if (Object.hasOwn(flags, name)) refuse(`--${name} given twice`);
     flags[name] = value;
     i++;
   }
@@ -118,8 +170,21 @@ if (!command || command.length === 0) {
 }
 
 const expected = flags.count === undefined ? 1 : Number(flags.count);
-if (!Number.isInteger(expected) || expected < 1) {
+if (flags.count !== undefined && !(/^\d+$/.test(flags.count) && expected >= 1)) {
   refuse(`--count must be a positive integer, got "${flags.count}"`);
+}
+
+const occurrenceRaw = flags.occurrence;
+const occurrence = occurrenceRaw === undefined ? null : Number(occurrenceRaw);
+if (occurrenceRaw !== undefined && !(/^\d+$/.test(occurrenceRaw) && occurrence >= 1)) {
+  refuse(`--occurrence must be a positive integer, got "${occurrenceRaw}"`);
+}
+if (occurrence !== null && occurrence > expected) {
+  refuse(
+    flags.count === undefined
+      ? `--occurrence ${occurrence} needs --count to state how many times the anchor occurs`
+      : `--occurrence ${occurrence} is beyond --count ${expected}`,
+  );
 }
 
 const expectRaw = flags["expect-exit"];
@@ -128,10 +193,36 @@ if (expectRaw !== undefined && (expectExit === null || expectExit < 1 || expectE
   refuse(`--expect-exit must be an exit code from 1 to 255, got "${flags["expect-exit"]}"`);
 }
 
+const parseCheckRaw = flags["parse-check"] ?? "on";
+if (parseCheckRaw !== "on" && parseCheckRaw !== "off") {
+  refuse(`--parse-check must be on or off, got "${parseCheckRaw}"`);
+}
+const parseCheck = parseCheckRaw === "on";
+
+const pre = flags.pre;
+if (pre !== undefined && pre.trim() === "") refuse("--pre needs a command");
+
+/**
+ * Run the --pre step, if there is one. Returns why it did not succeed, or
+ * undefined. Output goes to the caller, as the command's does.
+ */
+function runPre() {
+  if (pre === undefined) return undefined;
+  const run = spawnSync("sh", ["-c", pre], { cwd: process.cwd(), stdio: "inherit" });
+  if (run.error) return `could not run --pre: ${run.error.message}`;
+  if (run.signal) return `--pre was killed by ${run.signal} rather than exiting`;
+  if (run.status !== 0) return `--pre failed (exit ${run.status})`;
+  return undefined;
+}
+
 const target = isAbsolute(flags.file) ? flags.file : resolve(REPO_ROOT, flags.file);
 if (!existsSync(target)) {
   refuse(`no such file: ${target}\n  (paths resolve against the repo root, not the cwd)`);
 }
+
+// An empty anchor splits the file into characters, so --occurrence would
+// insert --new at a character offset rather than replace anything.
+if (flags.old === "") refuse("--old is empty; there is nothing to replace");
 
 const original = readFileSync(target, "utf8");
 const originalHash = sha256(original);
@@ -152,9 +243,55 @@ if (flags.new === flags.old) {
   refuse("--new is identical to --old; a no-op mutation proves nothing");
 }
 
-const mutated = original.split(flags.old).join(flags.new);
+// Which site was mutated, for the report: with --occurrence the anchor
+// text is the same for every index, so it alone does not say.
+const site = occurrence === null ? "" : ` (occurrence ${occurrence} of ${expected})`;
+const parts = original.split(flags.old);
+const mutated = occurrence === null
+  ? parts.join(flags.new)
+  : parts.slice(0, occurrence).join(flags.old) + flags.new
+    + parts.slice(occurrence).join(flags.old);
 if (mutated === original) {
   refuse("the replacement leaves the file byte-identical; nothing to run");
+}
+
+// A mutant that does not parse fails the command before any test reads it,
+// with the exit 1 a failing assertion gives, so CAUGHT would be a false kill
+// (barwise-iyi). Only a file that parses unmutated is judged: one the parser
+// already objects to cannot say which errors the mutation added, since the
+// messages carry positions. `--parse-check off` skips the check, for a
+// probe whose point is a syntax error: a test that a reader reports one.
+let parse = [];
+if (parseCheck) {
+  try {
+    const originalErrors = parseErrors(target, original);
+    if (originalErrors !== null && originalErrors.length === 0) {
+      parse = parseErrors(target, mutated);
+    }
+  } catch (err) {
+    const missing = err?.code === "MODULE_NOT_FOUND";
+    refuse(
+      `could not check that the mutated ${flags.file} still parses: ${
+        err instanceof Error ? err.message : String(err)
+      }\n`
+        + (missing
+          ? `  The parsers come from barwise's node_modules, which is missing here: run\n`
+            + `  npm ci in barwise/, or pass --parse-check off to take the reading without it.\n`
+          : `  The parser itself failed on this input; --parse-check off takes the reading\n`
+            + `  without the check.\n`)
+        + `  Nothing was written.`,
+    );
+  }
+}
+if (parse.length > 0) {
+  refuse(
+    `the mutation leaves ${flags.file} unparsable:\n`
+      + parse.slice(0, 3).map((m) => `    ${m}\n`).join("")
+      + `  The command would fail on the syntax before any test ran, which reads\n`
+      + `  as CAUGHT whatever the tests check. Choose a mutation that still parses,\n`
+      + `  or pass --parse-check off when the syntax error is the point.\n`
+      + `  Nothing was written.`,
+  );
 }
 
 const backupDir = flags["backup-dir"]
@@ -281,6 +418,15 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 // So the baseline run is unconditional. It costs a second execution of the
 // command, which is the same bargain every other refusal here makes: a reading
 // you did not earn is worth less than no reading.
+const preBefore = runPre();
+if (preBefore !== undefined) {
+  process.stderr.write(
+    `mutate: ${preBefore} WITHOUT the mutation.\n`
+      + `  A step that fails on the original says nothing about the mutation.\n`
+      + `  Nothing was mutated.\n`,
+  );
+  process.exit(REFUSED);
+}
 const before = spawnSync(command[0], command.slice(1), {
   cwd: process.cwd(),
   stdio: "inherit",
@@ -314,13 +460,22 @@ let status;
 let refusal;
 try {
   writeFileSync(target, mutated, "utf8");
+  // A build that cannot compile the mutation never runs the test, so its
+  // failure is not the test noticing anything (barwise-gtr).
+  const preFailed = runPre();
   // No shell, so the status is this process's own and not a pipeline's.
-  const run = spawnSync(command[0], command.slice(1), {
-    cwd: process.cwd(),
-    stdio: "inherit",
-    encoding: "utf8",
-  });
-  if (run.error) {
+  const run = preFailed === undefined
+    ? spawnSync(command[0], command.slice(1), {
+      cwd: process.cwd(),
+      stdio: "inherit",
+      encoding: "utf8",
+    })
+    : undefined;
+  if (run === undefined) {
+    refusal = `${preFailed} with the mutation applied, so the command never ran.\n`
+      + `  The mutation did not reach the test: this is neither CAUGHT nor UNCAUGHT.\n`
+      + `  A build that rejects the mutated source is not a test that catches it.`;
+  } else if (run.error) {
     refusal = `could not run the command: ${run.error.message}`;
   } else if (run.signal) {
     // A killed child is the third answer, not a failure. This line used
@@ -343,6 +498,17 @@ try {
   }
 }
 
+// Rebuilt from the restored source, so nothing built from the mutation is
+// left for the next command to read.
+const preAfter = runPre();
+if (preAfter !== undefined) {
+  process.stderr.write(
+    `mutate: ${preAfter} after the restore. The file under test is restored,\n`
+      + `  but what --pre builds may still hold the mutation. Run it by hand.\n`,
+  );
+  process.exit(REFUSED);
+}
+
 if (refusal !== undefined) {
   process.stderr.write(`mutate: ${refusal}\n`);
   process.exit(REFUSED);
@@ -362,7 +528,7 @@ if (status === 2 && expectExit !== null && expectExit !== 2) {
 if (status !== 0 && expectExit !== null && status !== expectExit) {
   process.stdout.write(
     `mutate: UNCAUGHT -- the command failed with exit ${status}, not the expected ${expectExit}.\n`
-      + `  ${flags.file}: "${flags.old}" -> "${flags.new}"\n`
+      + `  ${flags.file}: "${flags.old}" -> "${flags.new}"${site}\n`
       + `  It failed, but not the way asked for, so this is not the catch.\n`,
   );
   process.exit(1);
@@ -370,14 +536,14 @@ if (status !== 0 && expectExit !== null && status !== expectExit) {
 
 if (status !== 0) {
   process.stdout.write(
-    `mutate: CAUGHT -- the command failed (exit ${status}) with the mutation applied.\n`,
+    `mutate: CAUGHT -- the command failed (exit ${status}) with the mutation applied${site}.\n`,
   );
   process.exit(0);
 }
 
 process.stdout.write(
   `mutate: UNCAUGHT -- the command PASSED with the mutation applied.\n`
-    + `  ${flags.file}: "${flags.old}" -> "${flags.new}"\n`
+    + `  ${flags.file}: "${flags.old}" -> "${flags.new}"${site}\n`
     + `  Nothing in that command distinguishes the mutated file from the original.\n`,
 );
 process.exit(1);

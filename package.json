@@ -26,6 +26,7 @@
     "check:review-tiers": "npm --prefix barwise run check:review-tiers --",
     "check:review-workflows": "npm --prefix barwise run check:review-workflows --",
     "check:spec-touches": "npm --prefix barwise run check:spec-touches --",
+    "check:test-types": "npm --prefix barwise run check:test-types --",
     "check:spec-form": "npm --prefix barwise run check:spec-form --",
     "check:plan-review": "npm --prefix barwise run check:plan-review --",
     "check:spec-first": "npm --prefix barwise run check:spec-first --",

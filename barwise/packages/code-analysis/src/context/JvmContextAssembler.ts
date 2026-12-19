@@ -12,7 +12,7 @@ import type { CodeContext, CodeImportOptions, LspSession } from "../types.js";
 import { collectAnnotations } from "./AnnotationCollector.js";
 import { filterByGuidingModel, loadGuidingEntityNames } from "./GuidingModelLoader.js";
 import { collectStateTransitions } from "./StateTransitionCollector.js";
-import { collectTypeDefinitions } from "./TypeCollector.js";
+import { collectKotlinTypeDefinitions, collectTypeDefinitions } from "./TypeCollector.js";
 import { collectValidations } from "./ValidationCollector.js";
 
 const DEFAULT_JAVA_EXCLUDE = [
@@ -79,8 +79,11 @@ async function assembleJvmContext(
       const source = readFileSync(filePath, "utf8");
       const relPath = relative(workspaceRoot, filePath);
 
-      // Collect type definitions (reuses TypeCollector regex patterns)
-      const types = collectTypeDefinitions(source, relPath);
+      // Collect type definitions. Kotlin declares properties in the
+      // primary constructor, which the shared class pattern cannot read.
+      const types = language === "kotlin"
+        ? collectKotlinTypeDefinitions(source, relPath)
+        : collectTypeDefinitions(source, relPath);
       allTypes.push(...types);
 
       // Collect validation functions

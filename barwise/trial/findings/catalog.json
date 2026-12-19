@@ -41,12 +41,12 @@
       "note": "barwise-oph reached from the sprint-1 round trip: NORMA has no place for the population sample flag, so the re-imported populations count as real, their instances enter the object universe, and every mandatory role they do not play reports a violation. The model that was exported validates clean."
     },
     {
-      "id": "openapi-export-comment-header",
-      "issue": "barwise-sxh",
+      "id": "openapi-import-roundtrip",
+      "issue": "barwise-j8c",
       "severity": "S1",
-      "step": "^roundtrip-(diff|reimport):",
+      "step": "^roundtrip-diff:",
       "importer": "openapi",
-      "note": "The default OpenAPI export writes a /* comment */ header when the model has diagnostics (which it always has after barwise-lh9), so the .json is not JSON and the importer returns an empty model with exit 0 (barwise-sxh)."
+      "note": "An imported OpenAPI model exported as OpenAPI and imported again is not the same model: reference modes come back renamed (patientId to patient_id), entities gain preferred identifiers, and reference fact types come back named by their property (barwise-j8c). Until barwise-sxh these rows read as an empty re-import; the imported models carry no validation errors, so that header was no longer what failed them."
     },
     {
       "id": "openapi-roundtrip-loss",
@@ -85,14 +85,6 @@
       "note": "Reading barwise's own NORMA export back yields a model that fails barwise's own validation with population/mandatory-violation. The cause is the lost `sample: true` flag: NORMA has no seat for a sample instance, so the populations come back significant, their instances enter the object universe, and every mandatory role they must play reports a violation (barwise-oph). Restoring only that flag takes the round-tripped model from 49 errors to 0."
     },
     {
-      "id": "kotlin-importer-empty",
-      "issue": "barwise-dyq",
-      "severity": "S1",
-      "step": "^import:",
-      "importer": "kotlin",
-      "note": "The Kotlin importer returns an empty model for data classes and sealed classes with constructor properties, exit 0, no warning naming a class (barwise-dyq)."
-    },
-    {
       "id": "merge-rename-structural-error",
       "issue": "barwise-hex",
       "severity": "S3",
@@ -121,13 +113,6 @@
       "note": "Edit distance to acceptance on a dbt project. Nothing is declared not_expressible for dbt: a singular test is SQL, so even a ring constraint can be stated (PR #575 review). What remains are checks the round trip does not carry: rings, multi-column uniqueness, warn-severity rules, subtypes, relationship roles, composite-key ternaries (barwise-nkn)."
     },
     {
-      "id": "acceptance-edit-distance-kotlin",
-      "issue": "barwise-dyq",
-      "severity": "S5",
-      "step": "^acceptance:.*:(?!kernel).*-kotlin$",
-      "note": "Edit distance to acceptance on a Kotlin repo: the persona's checks fail because the Kotlin importer returned an empty model (barwise-dyq). A consequence row; closes with that importer issue."
-    },
-    {
       "id": "acceptance-edit-distance-norma",
       "issue": "barwise-76l",
       "severity": "S5",
@@ -147,13 +132,6 @@
       "step": "^acceptance:",
       "importer": "openapi",
       "note": "Edit distance to acceptance on an OpenAPI artifact. Checks OpenAPI cannot state (rings, deontic rules, composite and value-side uniqueness, n-ary uniqueness) are declared not_expressible on the personas (barwise-1079). What remains is the importer ignoring discriminator subtypes (barwise-1080)."
-    },
-    {
-      "id": "verbalize-parity",
-      "issue": "barwise-j82",
-      "severity": "S1",
-      "step": "^parity:verbalize$",
-      "note": "The CLI indents a fact type's constraint readings by two spaces under its readings and MCP verbalize_model joins every reading flat (barwise-j82). The lane saw it only once parity stopped skipping spilled results; the capability matrix still says verbalize has no divergence."
     }
   ]
 }

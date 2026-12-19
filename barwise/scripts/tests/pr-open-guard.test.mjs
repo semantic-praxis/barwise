@@ -24,11 +24,12 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { envWithoutRepoLocation, envWithoutUserGitConfig } from "../lib/git-env.mjs";
 import { CHECKLIST as CHECKLIST_REL } from "../lib/review-record.mjs";
@@ -47,6 +48,10 @@ const OTHER = join(T, "other");
 const CHECKLIST = join(WORK, CHECKLIST_REL);
 const ENV = { ...envWithoutRepoLocation(envWithoutUserGitConfig()), TMPDIR: TMP };
 const BASE = join(TMP, `barwise-exit-${process.getuid?.() ?? "user"}`);
+// The bare repository, both clones and the record go with the run. No test
+// here can see its own file's cleanup; a run leaves no pr-open-guard-*
+// directory in the system tmpdir, checked by hand (barwise-0w8).
+after(() => rmSync(T, { recursive: true, force: true }));
 
 function git(cwd, ...args) {
   return execFileSync("git", args, { cwd, encoding: "utf8", env: ENV }).trim();
@@ -435,6 +440,10 @@ test("a call that opens nothing passes whatever the session state is", () => {
       bash(undefined, "gh api -XGET repos/o/r/pulls -f state=open"),
       bash(undefined, "gh api 'repos/o/r/pulls?state=open&per_page=5'"),
       bash(undefined, "gh api --method=get repos/o/r/pulls --field=state=open"),
+      // HEAD writes nothing, and another flag's value is not a field (barwise-0w8).
+      bash(undefined, "gh api -X HEAD repos/o/r/pulls"),
+      bash(undefined, "gh api repos/o/r/pulls --jq '-f'"),
+      bash(undefined, "gh pr create --repo o/r -dh"),
       bash(undefined, "gh pr create --fill --help"),
       bash(undefined, "gh pr create --repo o/r --head feat --label x -h"),
       bash(undefined, "gh api graphql -f query='{ viewer { login } }'"),
@@ -495,7 +504,24 @@ test(`a body that only shows the key is not an override ${TAG}`, () => {
     // Said when the key starts a line that does not count, and only then.
     const atLineStart = /^Opened-without-review:/m.test(body);
     assert.equal(/inside a code block or an HTML comment/.test(r.stderr), atLineStart, body);
+    // And when it follows leading whitespace, which is said too (barwise-0w8).
+    const indented = /^[ \t]+Opened-without-review:/m.test(body);
+    assert.equal(/comes after leading whitespace/.test(r.stderr), indented, body);
   }
+  // Said on a refusal that comes before the last one, too.
+  refused(mcp(session(), { owner: "x", body: "```\nOpened-without-review: go\n```" }), [
+    /names the repository `x\/r`/,
+    /inside a code block or an HTML comment/,
+  ]);
+  // A line that starts with an inline span of three backticks opens no fence:
+  // a backtick fence's info string holds no backtick.
+  const inline = session();
+  allowed(mcp(inline, { body: "```x``` is a span.\nOpened-without-review: go\n" }));
+  assert.equal(recorded(inline)[0].text, "go");
+  // A bare CR ends a line, as it does where GitHub renders the body.
+  const cr = session();
+  allowed(mcp(cr, { body: "Why.\rOpened-without-review: go\r" }));
+  assert.equal(recorded(cr)[0].text, "go");
   // A comment opener in an inline code span is text, not a comment.
   const spans = session();
   allowed(
@@ -570,6 +596,8 @@ test(`a gh pr create that is almost the literal form is refused with the reason 
       /`--dry-run` is not part of the literal form/,
     ],
     ["gh pr create --repo o/r --head feat extra", /`extra` is not part of the literal form/],
+    // gh reads -dt --help as a draft titled --help, not a call for help.
+    ["gh pr create --repo o/r --head feat -dt --help", /`-dt` is not part of the literal form/],
     ["gh pr create --repo o/r --head feat --title", /--title has no value/],
     ["gh pr create --repo o/r --head feat --body-file body.md", /must be an absolute path/],
     ["gh pr create --repo o/r --head feat --body-file -", /must be an absolute path/],
@@ -597,6 +625,7 @@ test(`every other gh opening the shared parser sees is refused, reviewed or not 
       `sh -c "${LITERAL("feat", "")}"`,
       `echo $(${LITERAL("feat", "")})`,
       'gh pr create --repo o/r --head feat --title "T" --body "B"',
+      "gh pr create --repo o/r --head feat -dt --help | cat",
       'gh pr create --repo o/r --head "$BRANCH"',
       "gh pr create --repo o/r --head feat --body \"$(cat <<'EOF'\nbody\nEOF\n)\"",
       "gh -R o/r pr create --head feat",
@@ -659,12 +688,63 @@ test("the forms the shared parser does not see pass unguarded: the stated limits
       `xargs ${open}`,
       `eval "${open}"`,
       "$GH pr create --repo o/r --head feat",
-      // A substitution inside double quotes, and one inside an argument
-      // (barwise-hig): the parser's own defect, shared with merge-guard.
-      `PR_URL="$(${open})"`,
-      'gh api "repos/$(git config --get x.slug)/pulls" -f title=t -f head=feat -f base=main',
     ]
   ) allowed(bash(session(), command));
+});
+
+test("an opening inside a double-quoted substitution, or behind one in an argument, is refused", () => {
+  // Stated limits until barwise-hig (2026-12-11): a substitution ended the
+  // segment it sat in, so the first hid its gh call and the second cut the
+  // call before its fields.
+  branch("feat");
+  for (
+    const command of [
+      'PR_URL="$(gh pr create --repo o/r --head feat)"',
+      'echo "opened: `gh pr create --repo o/r --head feat`"',
+      'gh api "repos/$(git config --get x.slug)/pulls" -f title=t -f head=feat -f base=main',
+      'gh api "repos/o/$(basename "$PWD")/pulls" -f head=feat -f base=main',
+      // A `?` or a `/` in the substitution's text is not the path's.
+      String
+        .raw`gh api "repos/$(git remote get-url origin | sed -E 's#.*[:/]([^/]+/[^/]+)(\.git)?$#\1#')/pulls" -f head=feat`,
+      "cat <(gh pr create --repo o/r --head feat)",
+      // Where the substitution ends: a bare parenthesis, a quoted one, a
+      // nested substitution, and an escaped one inside backticks.
+      'X="$( (git push) ; gh pr create --repo o/r --head feat)"',
+      "X=\"$(echo ')' && gh pr create --repo o/r --head feat)\"",
+      'X="$(echo "$(echo ")")" && gh pr create --repo o/r --head feat)"',
+      "echo `echo \\$(gh pr create --repo o/r --head feat)`",
+      'X="$(case $m in a) echo;; esac; gh pr create --repo o/r --head feat)"',
+      'X="$(case $m in a) echo;; esac)"; gh pr create --repo o/r --head feat',
+      'X="$(# a comment )\ngh pr create --repo o/r --head feat)"',
+      // `$#` and `${#x}` start no comment, `cased` is not `case`: read
+      // as either, the substitution would not end and its open quote would
+      // hide the call after it.
+      'X="$(echo $#)"; gh pr create --repo o/r --head feat',
+      'X="$(echo ${#x})"; gh pr create --repo o/r --head feat',
+      'X="$(echo cased)"; gh pr create --repo o/r --head feat',
+      // `case` as an argument opens nothing; after `then` it does.
+      'X="$(echo case)"; gh pr create --repo o/r --head feat',
+      'X="$(if true; then case $m in a) echo;; esac; gh pr create --repo o/r --head feat; fi)"',
+    ]
+  ) refused(bash(session(), command), /opens a pull request with gh/);
+  // The words after the substitution decide, as they do without one.
+  for (
+    const command of [
+      'gh api "repos/$(git config --get x.slug)/pulls"',
+      'gh api "repos/$(git config --get x.slug)/pulls" -X GET -f state=open',
+      'X="$(gh pr list --repo o/r)"',
+      // The loose middle stops at the query: this opens an issue.
+      'gh api "repos/o/r/issues?labels=a/pulls" -f title=t',
+      // Three segments before /pulls: the pull requests of a commit.
+      "gh api repos/o/r/commits/abc123/pulls -f per_page=100",
+    ]
+  ) allowed(bash(session(), command));
+});
+
+test("a command too deeply nested to read is refused, not passed", () => {
+  branch("feat");
+  const deep = "$(".repeat(20_000) + "gh pr create --repo o/r --head feat";
+  refused(bash(session(), deep), /could not be read for a gh call/);
 });
 
 // ---------------------------------------------------------------- wiring
