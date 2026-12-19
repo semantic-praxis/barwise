@@ -12,7 +12,7 @@ fi
 cd barwise || exit 1
 
 # Its exit status passes through: 2 is "could not validate", not "invalid".
-# husky runs this file with `sh -e`, so the status is caught with `||`;
+# barwise/.githooks/run runs this file with `sh -e`, so the status is caught with `||`;
 # a bare failing command would end the hook before the message below.
 status=0
 sh scripts/hooks/check-staged-tracker.sh || status=$?

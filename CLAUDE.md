@@ -368,6 +368,13 @@ the pre-commit hook with "Property X does not exist on type Y" naming
 something you plainly just added. Run `npm run build` from `barwise/`
 first whenever a change crossed a package boundary.
 
+**Tests are type-checked against a ratchet.** `npm run check:test-types`
+runs tsc over every package's tests but vscode's (which has its own
+`check`) and compares the errors with `barwise/test-types-baseline.json`.
+A new error fails; a fixed one fails too until the same change runs
+`npm run check:test-types -- --write`, which only ever lowers the
+baseline (`docs/specs/test-type-ratchet.spec.md`).
+
 **Runtimes are pinned.** Node is the version in `.nvmrc`, which every
 workflow reads -- v8 coverage thresholds are not portable across Node
 versions. Python is pinned to the minor in `.python-version`. Verify the
@@ -388,11 +395,15 @@ passed here because `dist` existed and failed in CI
 (`docs/specs/pushed-tree-verification.spec.md`). A docs-only change skips
 what CI skips, and `--all` runs everything. Plain `npm run ci:local`
 checks the working tree, for use before a commit. `git push --no-verify`
-is the escape hatch for work in progress. The hooks exist only after
-`npm run prepare`, and do not run at all in a `git worktree` checkout
-(barwise-mdp): there, run `npm run prepare` first, or run
-`npm run check:secrets -- --staged` before committing and
-`npm run ci:local -- --commit <sha>` before pushing.
+is the escape hatch for work in progress. The hooks are wired by
+`npm run prepare`, which points `core.hooksPath` at the tracked
+`barwise/.githooks/`, so every `git worktree` checkout of the clone runs
+them as well. A worktree whose dependencies are not installed refuses
+a commit or push by name; run `npm --prefix barwise ci` there first. A
+branch cut before the tracked hooks has none to run, in any checkout,
+the main one included, until it merges main
+(`docs/specs/hooks-in-worktrees.spec.md`; barwise-mdp and barwise-qma
+were the silent version).
 
 ## Versioning and Releases
 

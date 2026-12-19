@@ -259,7 +259,16 @@ test("--commit removes a worktree a killed run left behind, and spares a live on
 function hook(lines, exit, setup) {
   const dir = mkdtempSync(join(tmpdir(), "barwise-hook-"));
   try {
-    mkdirSync(join(dir, "barwise"));
+    // The hook refuses a checkout with no node_modules before its first npm
+    // call (docs/specs/hooks-in-worktrees.spec.md), so the fixture carries
+    // the check and a node_modules for it to find.
+    mkdirSync(join(dir, "barwise", "node_modules"), { recursive: true });
+    writeFileSync(join(dir, "barwise", "node_modules", ".package-lock.json"), "{}\n");
+    mkdirSync(join(dir, "barwise", "scripts", "hooks"), { recursive: true });
+    copyFileSync(
+      join(SCRIPTS, "hooks", "require-node-modules.sh"),
+      join(dir, "barwise", "scripts", "hooks", "require-node-modules.sh"),
+    );
     if (setup) lines = setup(dir);
     const bin = join(dir, "bin");
     mkdirSync(bin);
@@ -368,6 +377,13 @@ test("every hook sees the worktree's root when run from a linked worktree", () =
     // below, so it runs and passes.
     const secrets = join("scripts", "hooks", "check-staged-secrets.sh");
     copyFileSync(join(SCRIPTS, "hooks", "check-staged-secrets.sh"), join(main, "barwise", secrets));
+    // pre-commit and pre-push refuse a checkout with no node_modules; the
+    // worktree below gets one of its own.
+    const requireCheck = join("scripts", "hooks", "require-node-modules.sh");
+    copyFileSync(
+      join(SCRIPTS, "hooks", "require-node-modules.sh"),
+      join(main, "barwise", requireCheck),
+    );
     writeFileSync(
       join(main, "barwise", "scripts", "check-beads.sh"),
       `#!/bin/sh\ngit rev-parse --show-toplevel >> "${log}"\nexit 0\n`,
@@ -384,6 +400,8 @@ test("every hook sees the worktree's root when run from a linked worktree", () =
     git("commit", "-qm", "base");
     git("worktree", "add", "--detach", "--quiet", tree, "HEAD");
     const gitDir = join(main, ".git", "worktrees", "linked");
+    mkdirSync(join(tree, "barwise", "node_modules"));
+    writeFileSync(join(tree, "barwise", "node_modules", ".package-lock.json"), "{}\n");
     writeFileSync(join(tree, ".beads", "issues.jsonl"), "{}\n{}\n");
     execFileSync("git", ["add", ".beads/issues.jsonl"], { cwd: tree });
 

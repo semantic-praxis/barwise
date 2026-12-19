@@ -60,6 +60,7 @@ const ROOT_DEPENDENT_GATES = [
   "check-git-listing.mjs",
   "check-plan-review.mjs",
   "check-spec-first.mjs",
+  "check-test-types.mjs",
   // A test runner whose cases need git: it refused nothing and reported
   // failed cases as a finding until gate-contract-enforced WS1.
   "test-adr-model.mjs",
@@ -1354,6 +1355,110 @@ test("mutate refuses a no-op replacement", () => {
   }
 });
 
+// --pre (barwise-gtr): a build the test reads, kept out of the command, so
+// a build that cannot take the mutation is no reading rather than CAUGHT.
+
+/**
+ * A repo whose test reads a build: build.mjs copies the subject to
+ * built.txt, failing when the subject says BROKEN (a mutation that does not
+ * compile), and check-built.mjs passes while built.txt says GOOD.
+ */
+function buildRepo() {
+  const dir = mutateRepo({ subject: "value = GOOD\n" });
+  writeFileSync(
+    join(dir, "build.mjs"),
+    `import { readFileSync, writeFileSync } from "node:fs";\n`
+      + `const text = readFileSync("subject.txt", "utf8");\n`
+      + `if (text.includes("BROKEN")) process.exit(1);\n`
+      + `writeFileSync("built.txt", text);\n`,
+  );
+  writeFileSync(
+    join(dir, "check-built.mjs"),
+    `import { readFileSync } from "node:fs";\n`
+      + `process.exit(readFileSync("built.txt", "utf8").includes("GOOD") ? 0 : 1);\n`,
+  );
+  return dir;
+}
+const preBuild = `"${process.execPath}" build.mjs`;
+
+test("mutate --pre refuses when the build fails on the mutation, without running the command", () => {
+  const dir = buildRepo();
+  try {
+    const r = mutate(dir, [
+      "--file",
+      "subject.txt",
+      "--old",
+      "GOOD",
+      "--new",
+      "BROKEN",
+      "--pre",
+      preBuild,
+      "--",
+      process.execPath,
+      "check-built.mjs",
+    ]);
+    assert.equal(r.status, 2, `expected a refusal (2):\n${r.stdout}${r.stderr}`);
+    assert.match(
+      r.stderr,
+      /--pre failed \(exit 1\) with the mutation applied, so the command never ran/,
+    );
+    assert.doesNotMatch(r.stdout, /CAUGHT/);
+    assert.equal(readFileSync(join(dir, "subject.txt"), "utf8"), "value = GOOD\n");
+    assert.equal(readFileSync(join(dir, "built.txt"), "utf8"), "value = GOOD\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mutate --pre reads CAUGHT from the test over a build of the mutation, then rebuilds", () => {
+  const dir = buildRepo();
+  try {
+    const r = mutate(dir, [
+      "--file",
+      "subject.txt",
+      "--old",
+      "GOOD",
+      "--new",
+      "BAD",
+      "--pre",
+      preBuild,
+      "--",
+      process.execPath,
+      "check-built.mjs",
+    ]);
+    assert.equal(r.status, 0, `expected CAUGHT:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /CAUGHT/);
+    // Built again from the restored source, so no build of the mutation is left.
+    assert.equal(readFileSync(join(dir, "built.txt"), "utf8"), "value = GOOD\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mutate --pre refuses a build that already fails WITHOUT the mutation", () => {
+  const dir = buildRepo();
+  try {
+    const r = mutate(dir, [
+      "--file",
+      "subject.txt",
+      "--old",
+      "GOOD",
+      "--new",
+      "BAD",
+      "--pre",
+      `"${process.execPath}" -e "process.exit(3)"`,
+      "--",
+      process.execPath,
+      "check.mjs",
+    ]);
+    assert.equal(r.status, 2, `expected a refusal (2):\n${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /--pre failed \(exit 3\) WITHOUT the mutation/);
+    assert.equal(readFileSync(join(dir, "subject.txt"), "utf8"), "value = GOOD\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // The three fixtures below pass on the ORIGINAL and act only on the mutated
 // text, which is what a real check command does -- and is required since
 // mutate takes a baseline reading before mutating (barwise-1019). A fixture
@@ -1434,6 +1539,106 @@ test("mutate refuses a command that already fails WITHOUT the mutation [adr:gate
 
     // And nothing was written: the refusal lands before the mutation.
     assert.equal(readFileSync(join(dir, "subject.txt"), "utf8"), "value = GOOD\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mutate refuses a mutation that leaves the file unparsable (barwise-iyi) [adr:gate-refusal-contract#readers-keep-third]", () => {
+  // A syntax error fails the command before any test looks at the file:
+  // the loader throws and exits 1, the code a failing assertion gives, so
+  // CAUGHT would be a false kill. The command here fails on ANY change, the
+  // way a suite fails on a module it cannot load, so only the refusal keeps
+  // these readings from being CAUGHT.
+  const dir = mutateRepo({ subject: "value = GOOD\n" });
+  /** One mutate run over `file`, holding `text`, against a command that fails on any change. */
+  const probe = (file, text, old, next, extra = []) => {
+    writeFileSync(join(dir, file), text);
+    writeFileSync(
+      join(dir, "same.mjs"),
+      `import { readFileSync } from "node:fs";\n`
+        + `process.exit(readFileSync(${JSON.stringify(file)}, "utf8") === ${
+          JSON.stringify(text)
+        } ? 0 : 1);\n`,
+    );
+    return mutate(dir, [
+      "--file",
+      file,
+      "--old",
+      old,
+      "--new",
+      next,
+      ...extra,
+      "--",
+      process.execPath,
+      "same.mjs",
+    ]);
+  };
+  try {
+    const refusals = [
+      ["subject.mjs", "export const value = 1;\n", "= 1;", "= ;", /line 1/],
+      // An early error, which the TypeScript parser alone does not report:
+      // node refuses to load it all the same.
+      [
+        "subject.ts",
+        "export async function load(): Promise<number> {\n  return await 1;\n}\n",
+        "export async function",
+        "export function",
+        /reserved word/,
+      ],
+      ["subject.ts", "export const value: number = 1;\n", "number = 1;", "number = (1;", /line 1/],
+      ["subject.json", '{ "value": 1 }\n', '"value": 1', '"value": ', /JSON/],
+      ["subject.jsonl", '{"a":1}\n{"b":2}\n', '{"b":2}', '{"b":2,}', /line 2/],
+      ["subject.yaml", "value: [1, 2]\n", "[1, 2]", "[1, 2", /./],
+      ["tsconfig.json", '{ "compilerOptions": { "strict": true } }\n', "true", "", /./],
+    ];
+    for (const [file, text, old, next, says] of refusals) {
+      const r = probe(file, text, old, next);
+      assert.equal(
+        r.status,
+        2,
+        `${file}: expected refusal (2), got ${r.status}:\n${r.stdout}${r.stderr}`,
+      );
+      assert.match(r.stderr, /leaves \S+ unparsable/, file);
+      assert.match(r.stderr, says, file);
+      assert.doesNotMatch(r.stdout, /CAUGHT/, file);
+      assert.equal(readFileSync(join(dir, file), "utf8"), text, `${file} was written`);
+    }
+
+    // A mutation that still parses is read as before: a type change, a
+    // trailing comma in a tsconfig (which tsc reads as JSONC), and a kind of
+    // file that is not parsed at all. So is a file that did not parse before
+    // the mutation, since its errors cannot say which ones the mutation added.
+    const readings = [
+      ["subject.mjs", "export const value = ;\n", "value", "other"],
+      ["subject.ts", "export const value: number = 1;\n", "number = 1;", "string = 1;"],
+      ["tsconfig.json", '{ "compilerOptions": { "strict": true } }\n', "true", "true,"],
+      ["subject.txt", "value = GOOD\n", "GOOD", "(("],
+    ];
+    for (const [file, text, old, next] of readings) {
+      const r = probe(file, text, old, next);
+      assert.equal(
+        r.status,
+        0,
+        `${file}: expected CAUGHT, got ${r.status}:\n${r.stdout}${r.stderr}`,
+      );
+      assert.match(r.stdout, /CAUGHT/, file);
+    }
+
+    // --parse-check off takes the reading, for a probe whose point is the
+    // syntax error; anything else for the flag is refused.
+    const off = probe("subject.yaml", "value: [1, 2]\n", "[1, 2]", "[1, 2", [
+      "--parse-check",
+      "off",
+    ]);
+    assert.equal(off.status, 0, off.stdout + off.stderr);
+    assert.match(off.stdout, /CAUGHT/);
+    const bad = probe("subject.yaml", "value: [1, 2]\n", "[1, 2]", "[1, 3]", [
+      "--parse-check",
+      "no",
+    ]);
+    assert.equal(bad.status, 2, bad.stdout + bad.stderr);
+    assert.match(bad.stderr, /--parse-check must be on or off/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
