@@ -1,6 +1,9 @@
 # Saving a diagram layout changes only that layout's lines in the file
 
-Status: Draft -- no workstream implemented
+Status: Workstreams 1 and 2 implemented (barwise-1062). One deviation
+from the plan: `diagrams:` with no value or `~` does not load (the 4.0
+format wants a list), so it is refused with the load error rather than
+given a block list.
 
 Created: 2026-12-19
 Last-updated: 2026-12-19
@@ -210,8 +213,8 @@ without the second.
 - Indentation: a list written at a different indent from the
   serializer's (`- name:` at column 2 or 4). The entry is written at the
   item's own column, and tests cover both.
-- `diagrams:` with no value or `~`: replaced by a block list, never a
-  second `diagrams` key.
+- `diagrams:` with no value or `~`: the file does not load, so the save
+  is refused (found while implementing).
 - A `diagrams` entry with a duplicate name: the file does not load, so
   the save is refused with the load error.
 - A file whose `model` mapping is a flow map: reported as a rewrite,
