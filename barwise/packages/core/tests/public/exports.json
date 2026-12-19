@@ -175,6 +175,7 @@
     "mergeModels",
     "pairingNote",
     "renamePairing",
+    "reviewOrder",
     "sameConstraint"
   ],
   "./lineage": [

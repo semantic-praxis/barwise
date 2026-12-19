@@ -37,6 +37,7 @@ const state = vi.hoisted(() => ({
   dirty: [] as string[],
   logged: [] as string[],
   opened: [] as string[],
+  shown: [] as { label: string; description?: string; picked?: boolean; }[],
 }));
 
 vi.mock("vscode", () => ({
@@ -52,8 +53,10 @@ vi.mock("vscode", () => ({
     showInputBox: async (options: { value: string; }) => options.value,
     withProgress: async (_options: unknown, task: () => Promise<unknown>) => task(),
     // Accept the pre-selected changes, as a user pressing Enter would.
-    showQuickPick: async (items: { picked?: boolean; }[]) =>
-      state.rejectAll ? [] : items.filter((i) => i.picked),
+    showQuickPick: async (items: { label: string; picked?: boolean; }[]) => {
+      state.shown = items;
+      return state.rejectAll ? [] : items.filter((i) => i.picked);
+    },
     showTextDocument: async () => undefined,
     createOutputChannel: () => ({
       appendLine: (line: string) => state.logged.push(line),
@@ -133,6 +136,7 @@ function run(): Promise<void> {
 }
 
 beforeEach(() => {
+  state.shown = [];
   state.files.clear();
   state.readErrors.clear();
   state.written.clear();
@@ -205,6 +209,24 @@ describe("a target the import can read", () => {
 
     expect(state.errors).toEqual([]);
     expect(state.written.get(TARGET)).toContain("name: Order");
+  });
+
+  it("lists the changes in review order, each level under its separator", async () => {
+    // Customer is removed (breaking) and Order added (safe). The order
+    // itself is core's reviewOrder, tested there; this pins the list the
+    // user sees: a separator per level, removals left unticked.
+    state.files.set(TARGET, modelYaml("Person", "Customer"));
+    state.extracted = modelYaml("Person", "Order");
+    await run();
+
+    expect(state.shown.map((i) => i.label)).toEqual([
+      "Breaking changes",
+      expect.stringContaining("Object type: Customer"),
+      "Safe changes",
+      expect.stringContaining("Object type: Order"),
+    ]);
+    // Removals start unticked; additions start ticked.
+    expect(state.shown.map((i) => i.picked)).toEqual([undefined, false, undefined, true]);
   });
 
   it("leaves the target unwritten when the extraction changes nothing", async () => {

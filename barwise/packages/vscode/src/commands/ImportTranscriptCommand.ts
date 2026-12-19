@@ -7,6 +7,7 @@ import {
   MERGE_DIFF_OPTIONS,
   mergeAndValidate,
   type ModelDelta,
+  reviewOrder,
   type SynonymCandidate,
 } from "@barwise/core/diff";
 import { AnthropicLlmClient, processTranscript } from "@barwise/llm";
@@ -257,10 +258,12 @@ export class ImportTranscriptCommand {
       return NOTHING_TO_WRITE;
     }
 
-    // Filter to only the deltas that represent actual changes.
-    const actionableDeltas = diff.deltas
-      .map((d, i) => ({ delta: d, index: i }))
-      .filter(({ delta }) => delta.kind !== "unchanged");
+    // The actionable deltas in review order: breaking, caution, safe. The
+    // CLI walks the same order (reviewOrder), so the two surfaces agree.
+    const actionableDeltas = reviewOrder(diff).map((index) => ({
+      delta: diff.deltas[index]!,
+      index,
+    }));
 
     // Review loop: allows the user to re-review if validation fails.
     while (true) {
@@ -317,11 +320,11 @@ export class ImportTranscriptCommand {
 
   /**
    * Show a multi-select QuickPick where each item is one element-level
-   * change. Items are grouped by breaking level (breaking first, then
-   * caution, then safe) with separators. Synonym candidates are annotated
-   * on the relevant items. Items are pre-selected for additions and
-   * modifications. Returns the set of accepted delta indices, or
-   * undefined if cancelled.
+   * change. Items arrive in review order (breaking, then caution, then
+   * safe; core's reviewOrder) and a separator opens each level.
+   * Synonym candidates are annotated on the relevant items. Items are
+   * pre-selected for additions and modifications. Returns the set of
+   * accepted delta indices, or undefined if cancelled.
    */
   private async reviewDeltas(
     items: { delta: ModelDelta; index: number; }[],
@@ -334,57 +337,43 @@ export class ImportTranscriptCommand {
     // Build a lookup from delta index to synonym annotations.
     const synonymNotes = buildSynonymNotes(synonymCandidates, items);
 
-    // Group items by breaking level.
-    const groups: Record<BreakingLevel, { delta: ModelDelta; index: number; }[]> = {
-      breaking: [],
-      caution: [],
-      safe: [],
-    };
-    for (const item of items) {
-      groups[item.delta.breakingLevel].push(item);
-    }
-
     const separatorLabels: Record<BreakingLevel, string> = {
       breaking: "Breaking changes",
       caution: "Caution",
       safe: "Safe changes",
     };
 
-    // Build the QuickPick items with separators between groups.
+    // Build the QuickPick items, opening each level with a separator.
     const quickPickItems: (DeltaQuickPickItem | vscode.QuickPickItem)[] = [];
-    const levelOrder: BreakingLevel[] = ["breaking", "caution", "safe"];
+    let currentLevel: BreakingLevel | undefined;
 
-    for (const level of levelOrder) {
-      const group = groups[level];
-      if (group.length === 0) continue;
-
-      // Add separator.
-      quickPickItems.push({
-        label: separatorLabels[level],
-        kind: vscode.QuickPickItemKind.Separator,
-      });
-
-      for (const { delta, index } of group) {
-        const icon = breakingIcon(delta.breakingLevel);
-        const label = deltaLabel(delta);
-        const synonymNote = synonymNotes.get(index);
-        const changeSummary = delta.changeDescriptions.length > 0
-          ? delta.changeDescriptions.join("; ")
-          : undefined;
-        const detail = synonymNote
-          ? [changeSummary, synonymNote].filter(Boolean).join(" | ")
-          : changeSummary;
-
+    for (const { delta, index } of items) {
+      if (delta.breakingLevel !== currentLevel) {
+        currentLevel = delta.breakingLevel;
         quickPickItems.push({
-          label: `${icon} ${label}`,
-          description: `${delta.kind} - ${delta.breakingLevel}`,
-          detail,
-          deltaIndex: index,
-          // Pre-select additions and modifications; leave removals unchecked
-          // so the user has to actively confirm deletions.
-          picked: delta.kind === "added" || delta.kind === "modified",
-        } as DeltaQuickPickItem);
+          label: separatorLabels[currentLevel],
+          kind: vscode.QuickPickItemKind.Separator,
+        });
       }
+      const icon = breakingIcon(delta.breakingLevel);
+      const label = deltaLabel(delta);
+      const synonymNote = synonymNotes.get(index);
+      const changeSummary = delta.changeDescriptions.length > 0
+        ? delta.changeDescriptions.join("; ")
+        : undefined;
+      const detail = synonymNote
+        ? [changeSummary, synonymNote].filter(Boolean).join(" | ")
+        : changeSummary;
+
+      quickPickItems.push({
+        label: `${icon} ${label}`,
+        description: `${delta.kind} - ${delta.breakingLevel}`,
+        detail,
+        deltaIndex: index,
+        // Pre-select additions and modifications; leave removals unchecked
+        // so the user has to actively confirm deletions.
+        picked: delta.kind === "added" || delta.kind === "modified",
+      } as DeltaQuickPickItem);
     }
 
     const picked = await vscode.window.showQuickPick(
