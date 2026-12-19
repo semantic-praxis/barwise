@@ -87,7 +87,8 @@ barwise-vscode/src/commands/mergeImport.ts
     -> merged model | NOTHING_TO_WRITE | undefined           (moved from the
        transcript command's private method, with its review list)
 
-ImportTranscriptCommand, ImportDbtCommand, ImportCodeCommand
+ImportDbtCommand, ImportCodeCommand (the transcript import keeps its order,
+reading the target before its paid model call)
   name -> target uri -> readExistingTarget
     unreadable: say why, stop
     model: mergeIntoExisting; undefined stops, NOTHING_TO_WRITE opens the file
