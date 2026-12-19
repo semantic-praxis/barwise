@@ -7,13 +7,12 @@
  * analysis on known entities.
  */
 import { registerCodeFormats } from "@barwise/code-analysis";
-import { getImporter, type ImportResult, OrmYamlSerializer } from "@barwise/core";
+import { getImporter, type ImportResult } from "@barwise/core";
 import { registerDbtFormats } from "@barwise/dbt";
 import { registerStandardFormats } from "@barwise/formats";
 import * as path from "node:path";
 import * as vscode from "vscode";
-
-const serializer = new OrmYamlSerializer();
+import { writeImport } from "./mergeImport.js";
 
 // Ensure formats are registered.
 registerStandardFormats();
@@ -100,22 +99,25 @@ export class ImportCodeCommand {
       path.join(path.dirname(projectRoot.fsPath), `${modelName}.orm.yaml`),
     );
 
-    const yaml = serializer.serialize(result.model);
-    await vscode.workspace.fs.writeFile(outputUri, Buffer.from(yaml, "utf-8"));
+    // Step 6: Write it, merging into a model already there, and open it.
+    const outcome = await writeImport(outputUri, result.model, {
+      name: `the ${displayName} project`,
+      changes: "imported changes",
+    });
+    if (outcome === "stopped") return;
 
-    // Step 6: Open the generated file.
-    const doc = await vscode.workspace.openTextDocument(outputUri);
-    await vscode.window.showTextDocument(doc);
-
-    // Step 7: Report results.
-    const ots = result.model.objectTypes.length;
-    const fts = result.model.factTypes.length;
-    let msg = `Imported ${ots} object types and ${fts} fact types from ${displayName} project.`;
-    msg += ` Confidence: ${result.confidence}.`;
-    if (result.warnings.length > 0) {
-      msg += ` ${result.warnings.length} warning(s).`;
+    // Step 7: Report results. A review that changed nothing has said so.
+    if (outcome !== "unchanged") {
+      const ots = result.model.objectTypes.length;
+      const fts = result.model.factTypes.length;
+      let msg = `Imported ${ots} object types and ${fts} fact types from ${displayName} project.`;
+      msg += ` Confidence: ${result.confidence}.`;
+      if (result.warnings.length > 0) {
+        msg += ` ${result.warnings.length} warning(s).`;
+      }
+      if (outcome === "merged") msg = `Merged into ${path.basename(outputUri.fsPath)}. ${msg}`;
+      vscode.window.showInformationMessage(msg);
     }
-    vscode.window.showInformationMessage(msg);
 
     // Show warnings in output channel if any.
     if (result.warnings.length > 0) {
