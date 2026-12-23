@@ -16,6 +16,14 @@
       ],
       "status": "accepted-by-owner",
       "note": "The PR drew two verdicts other than merge (merge after on 7e7a9412, do not merge on 52f881ee), and an agent merged it after a later merge verdict on 28f28697 without the Owner-answer the rule asks for. The owner chose on 2026-12-11 to keep the merge and fix forward rather than revert: the spec the do-not-merge verdict was about left the PR before the merge, and the verdict on the merged head reports an independent review and /code-review with no correctness finding. The verdict comments that preceded it are barwise-dv5; the missing ask-owner enforcer is barwise-ym8.oof."
+    },
+    "e9cbf214175ce7f4a00dc82e17cb40b6dba274f5": {
+      "subject": "Merge pull request #1181: Remove the retired worked example and every line that described it",
+      "rules": [
+        "no-record"
+      ],
+      "status": "tracked:barwise-gci",
+      "note": "Owner-directed on 2026-12-23; the Owner-directed line is in the merge message's first paragraph, not its trailer block, so the git half reads no record. CI was green on the pinned head 47f3f987."
     }
   }
 }
