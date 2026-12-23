@@ -369,7 +369,7 @@ Workstream 2, 2026-12-11:
   exclusion, subset, a constraint over subtypes, deontic constraints,
   derived fact types, a unary, an objectification, a range, a note, an
   alias and populations; a fact type between two value types; learn's
-  order-fulfillment step-08; the auction-project domains; and for NORMA
+  order-fulfillment step-08; the domains of a multi-domain example, since removed; and for NORMA
   an export, re-import and diff of all twelve trial kernels).
 - Drops that were neither a format limit nor tracked became issues, so
   every entry can name one: barwise-l9o (deontic written as enforced, all

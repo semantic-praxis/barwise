@@ -12,8 +12,8 @@ epic)
 Composability. `splitModel` is pure core: it takes model YAML and a
 domain assignment and returns the manifest, domain files, mappings and
 warnings as strings. Only the CLI calls it. A user asked the `@barwise`
-chat participant to "create a .orm-project.yaml and then split our
-giant auction.orm.yaml into domain-specific files", and the agent
+chat participant to create a `.orm-project.yaml` and then split one
+large model into domain-specific files, and the agent
 answered that no tool could, then proposed calling `merge_models` once
 per domain with a hand-cut fragment and a not-yet-existing `base` path,
 so the merge would write a new file. That workaround loses everything
@@ -169,9 +169,11 @@ without `--force`.
 `executeSplit(source, projectName, domains, outDir?, force?)` in
 `mcp/src/tools/split.ts`. The preview summary comes from deserializing
 each generated domain file: owned entity types are those without
-`sourceContext`, shared ones those with it. Tests run against
-`docs/auction.orm.yaml` and `examples/auction-split.yaml`, the guide's
-worked example: preview writes nothing; write produces a manifest that
+`sourceContext`, shared ones those with it. Tests ran against the
+guide's worked example of the time, a model and its split config, and
+since its removal run against
+`test-plan/fixtures/split-fixture.orm.yaml`: preview writes nothing;
+write produces a manifest that
 `validate_model` accepts; a second write without `force` is refused;
 `force` overwrites.
 
@@ -207,10 +209,10 @@ the docs.
 
 ## Risks and testing
 
-- The core tests that split the shop and auction models guard that the
-  split output itself is unchanged; the result only gains a field.
-  `examples/auction-project` is not checked against a fresh split by
-  anything.
+- The core tests that split the shop model and the guide's worked
+  example of the time guarded that the split output itself is unchanged;
+  the result only gains a field. The worked example's committed project was not
+  checked against a fresh split by anything.
 - The pinned tool lists fail until the matrix, `package.json` and both
   registrations agree.
 - Premortem: an agent writes the project into the extension host's

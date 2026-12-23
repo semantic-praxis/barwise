@@ -2,7 +2,7 @@
  * The tracked models that use ORM hyphen binding verbalize without the
  * hyphen (reading-hyphen-binding.spec.md). A standing check, not a one-off
  * diff: every reader that renders a reading goes through `splitReading`,
- * and a reader that slices the template itself again prints "has sale-",
+ * and a reader that slices the template itself again prints "holds full-",
  * which fails here on real models rather than only on a fixture.
  *
  * "Binding hyphen" is the parser's own definition, imported from it
@@ -17,7 +17,7 @@ import { OrmYamlSerializer } from "../../src/serialization/OrmYamlSerializer.js"
 import { Verbalizer } from "../../src/verbalization/Verbalizer.js";
 
 const repoRoot = resolve(__dirname, "../../../..");
-const SCANNED = ["docs", "examples", "packages/promptlab/evals"];
+const SCANNED = ["docs", "examples", "packages/promptlab/evals", "test-plan/fixtures"];
 
 function ormFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -47,7 +47,9 @@ const models = SCANNED.flatMap((dir) => ormFiles(join(repoRoot, dir))).flatMap((
 
 describe("tracked models that use hyphen binding", () => {
   it("exist, so this check is checking something", () => {
-    expect(models.map((m) => m.name)).toContain("docs/auction.orm.yaml");
+    expect(models.map((m) => m.name)).toContain(
+      "test-plan/fixtures/constraints-showcase.orm.yaml",
+    );
   });
 
   it("all load", () => {

@@ -20,12 +20,21 @@ fi
 # Project manifests validate their domains together (cross-domain
 # references resolve only in project context), so the domain files they
 # own are not validated standalone.
+#
+# There is no project under examples/ at present, by the owner's decision
+# (docs/specs/retired-example-removal.spec.md, decision 5), until the
+# replacement example lands (barwise-zsd). This script cannot tell that
+# from a project that went missing by accident, so it says how many it
+# validated on its last line; core's split test validates a generated
+# project in process meanwhile.
 projects=(examples/**/*.orm-project.yaml)
 
 # Standalone models live outside the project directories.
 models=(examples/models/*.orm.yaml examples/transcripts/*.orm.yaml examples/getting-started/*.orm.yaml)
 
-targets=("${projects[@]}" "${models[@]}")
+# An empty array under `set -u` is an unbound variable before bash 4.4,
+# and `projects` is empty until the replacement example lands.
+targets=(${projects[@]+"${projects[@]}"} ${models[@]+"${models[@]}"})
 if [[ ${#targets[@]} -eq 0 ]]; then
   echo "error: no example models or projects found under examples/" >&2
   exit 1
@@ -43,4 +52,5 @@ if [[ ${status} -ne 0 ]]; then
   echo "" >&2
   echo "error: one or more examples failed validation" >&2
 fi
+echo "validate-examples: validated ${#projects[@]} project(s) and ${#models[@]} model(s)"
 exit ${status}

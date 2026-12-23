@@ -14,9 +14,9 @@
  *   "<Entity> has <Name>" would collide with the first and
  *   `OrmModel.addFactType` throws. A caller that names the fact type
  *   itself passes `namedFactType`, and then a second role is fine: a
- *   barwise DDL annotation says Listing plays Timestamp twice, as its
- *   opening and its closing time (ddl-round-trip-fixed-point.spec.md,
- *   workstream 4);
+ *   barwise DDL annotation says one entity plays one value type twice,
+ *   as a Shift plays Time for its start and for its end
+ *   (ddl-round-trip-fixed-point.spec.md, workstream 4);
  * - a key shares only an identical declared type (a missing type is not
  *   a match), and an ordinary column shares unless it declares a type
  *   the holder does not have -- otherwise the column would export as the

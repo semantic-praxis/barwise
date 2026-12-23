@@ -84,7 +84,7 @@ export function valueDomainPredicate(domain: ValueDomain): (val: string) => bool
  *   anywhere in the metamodel, so "2026-09-09", "09/09/2026" and
  *   "Sept 9" are all defensible and none is checkable.
  * - `uuid` -- a definite shape exists, but this corpus already carries
- *   NORMA-derived ids like `_84B3E1CA-690B-...` that a strict RFC 4122
+ *   NORMA-derived ids like `_1A2B3C4D-5E6F-...` that a strict RFC 4122
  *   test would reject.
  * - `text`, `binary`, `other` -- no constraint by definition.
  *

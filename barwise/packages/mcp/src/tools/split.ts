@@ -55,7 +55,7 @@ export function registerSplitTool(server: McpServer): void {
           .record(z.string(), z.array(z.string()))
           .describe(
             "Each bounded-context name mapped to the entity type names it owns, "
-              + 'e.g. { "auctions": ["Auction", "Bid"], "parties": ["Customer"] }. '
+              + 'e.g. { "sales": ["Customer", "Order"], "billing": ["Invoice"] }. '
               + "At least two contexts. Value types can be left out: each follows "
               + "the fact types that use it. Anything that cannot be placed, and "
               + "the glossary, go to the first context.",

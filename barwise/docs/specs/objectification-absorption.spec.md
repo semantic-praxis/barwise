@@ -44,7 +44,7 @@ unique on the batch alone, C06's "Shipper books Shipment with Carrier"
 on the shipment alone, and C09's "Subject receives Dose of Treatment"
 on two of its three roles; each was keyed on all its entity columns,
 which allows two rows for one batch or one shipment. A scan of every
-kernel and example finds 12 (five of them in the auction example) objectified fact types whose chosen
+kernel and example finds 12 (five of them in an example since removed) objectified fact types whose chosen
 uniqueness spans fewer roles than the fact type has.
 
 ## Scope
@@ -142,7 +142,8 @@ back as objectifying its own fact type.
   (C01, C04, C07, C12) and two not objectifying at all (C08 and C09,
   whose wrong key was a single foreign key).
 - **The import half was found by the formats corpus test,** not
-  planned: the auction example's `WonItemHasSoldPriceAtTimestamp` is
-  keyed on `(won_item_id, price)`, and the import read only a key made
+  planned: an objectified ternary in an example model since removed was
+  keyed on one foreign key and one value column, and the import read
+  only a key made
   of foreign keys as objectifying, so the annotation was never
   consulted.

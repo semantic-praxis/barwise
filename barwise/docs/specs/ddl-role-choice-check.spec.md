@@ -53,8 +53,8 @@ spec writes as a CHECK.
 The eight in scope are in `examples/models/order-handover.orm.yaml`,
 `test-plan/fixtures/constraints-showcase.orm.yaml`,
 `packages/core/tests/integration/fixtures/phase2Constraints.orm.yaml`,
-`docs/auction.orm.yaml`, the auction project's `catalog` and `payments`
-domains, and the trial's C02 bank kernel. All eight span fact types, so
+an example model and two domains split from it (all three since
+removed), and the trial's C02 bank kernel. All eight span fact types, so
 all reach `routeAcross`; none is nested in one fact type. The scan is a
 throwaway script over `RelationalMapper` and the constraint operands; the
 count is a snapshot, not a check.

@@ -1,0 +1,88 @@
+orm_version: "4.0"
+model:
+  name: programme
+  domain_context: programme
+  imports:
+    people: people
+    venues: venues
+  object_types:
+    - id: Session
+      name: Session
+      kind: entity
+      reference_mode: session_code
+    - id: Track
+      name: Track
+      kind: entity
+      reference_mode: track_name
+    - id: TrackTitle
+      name: TrackTitle
+      kind: value
+      data_type:
+        name: text
+    - id: people:Speaker
+      name: Speaker
+      kind: entity
+      reference_mode: speaker_code
+    - id: venues:Room
+      name: Room
+      kind: entity
+      reference_mode: room_code
+  fact_types:
+    - id: Speaker_presents_Session_in_Track
+      name: Speaker presents Session in Track
+      roles:
+        - id: Speaker_presents_Session_in_Track.presents
+          player: people:Speaker
+          role_name: presents
+        - id: Speaker_presents_Session_in_Track.is_presented_by
+          player: Session
+          role_name: is presented by
+        - id: Speaker_presents_Session_in_Track.carries
+          player: Track
+          role_name: carries
+      readings:
+        - "{0} presents {1} in {2}"
+      constraints:
+        - type: internal_uniqueness
+          roles:
+            - Speaker_presents_Session_in_Track.presents
+            - Speaker_presents_Session_in_Track.is_presented_by
+          id: uc_presents
+    - id: Session_is_held_in_Room
+      name: Session is held in Room
+      roles:
+        - id: Session_is_held_in_Room.is_held_in
+          player: Session
+          role_name: is held in
+        - id: Session_is_held_in_Room.hosts
+          player: venues:Room
+          role_name: hosts
+      readings:
+        - "{0} is held in {1}"
+        - "{1} hosts {0}"
+      constraints:
+        - type: internal_uniqueness
+          roles:
+            - Session_is_held_in_Room.is_held_in
+          id: uc_session_room
+    - id: Track_has_TrackTitle
+      name: Track has TrackTitle
+      roles:
+        - id: Track_has_TrackTitle.has
+          player: Track
+          role_name: has
+        - id: Track_has_TrackTitle.is_of
+          player: TrackTitle
+          role_name: is of
+      readings:
+        - "{0} has {1}"
+        - "{1} is of {0}"
+      constraints:
+        - type: internal_uniqueness
+          roles:
+            - Track_has_TrackTitle.has
+          id: uc_track_has_one_title
+        - type: internal_uniqueness
+          roles:
+            - Track_has_TrackTitle.is_of
+          id: uc_track_title

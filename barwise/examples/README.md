@@ -9,26 +9,21 @@ to try the full Barwise pipeline: import, validate, verbalize, and diagram.
 | `transcripts/university-enrollment.md` | Education  | Students, courses, offerings, semesters, grades, enrollment constraints |
 | `transcripts/clinic-appointments.md`   | Healthcare | Patients, doctors, appointments, time slots, rooms, specialties         |
 
-## Multi-domain project example
+## Where an example's domain comes from
 
-`auction-project/` is a worked multi-file project: the monolithic
-[`docs/auction.orm.yaml`](../docs/auction.orm.yaml) model split into
-four bounded contexts (`catalog`, `auctions`, `payments`, `parties`).
+A new example model says here where its domain comes from: invented for
+this repository, or derived from a named public schema. One row per
+model. The table is empty until the first new example arrives; the
+examples that were here before the rule are not listed.
 
-- `auction-split.yaml` -- the split config that produced it.
-- `auction-project/` -- the generated project: a `.orm-project.yaml`
-  manifest, four `domains/*.orm.yaml` models, and the `mappings/`
-  between them.
+| Example | Origin |
+| ------- | ------ |
 
-Regenerate it with:
+## Multi-domain projects
 
-```sh
-barwise project split docs/auction.orm.yaml \
-  --config examples/auction-split.yaml --out examples/auction-project
-```
-
-See [docs/ORM_PROJECT_GUIDE.md](../docs/ORM_PROJECT_GUIDE.md) for the
-full splitting workflow.
+There is no multi-file example here yet; one is planned (barwise-zsd).
+[docs/ORM_PROJECT_GUIDE.md](../docs/ORM_PROJECT_GUIDE.md) has the
+splitting workflow.
 
 ## Output samples
 
@@ -51,6 +46,13 @@ The `.orm.yaml` models themselves come from the recorded pipeline
 fixtures; refresh those with `UPDATE_GOLDEN=1` on
 `packages/llm/tests/Pipeline.integration.test.ts`, then rerun
 `npm run regen:examples`.
+
+To check one of them from the command line:
+
+```sh
+barwise validate examples/output/university-enrollment.orm.yaml
+barwise verbalize examples/output/university-enrollment.orm.yaml
+```
 
 ## Walkthrough
 

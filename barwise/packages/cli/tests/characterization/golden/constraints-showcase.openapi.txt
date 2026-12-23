@@ -561,6 +561,284 @@
         }
       }
     },
+    "/licence": {
+      "get": {
+        "summary": "List all Licence resources",
+        "operationId": "listLicence",
+        "responses": {
+          "200": {
+            "description": "A list of Licence resources",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Licence"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a Licence",
+        "operationId": "createLicence",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Licence"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Licence created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Licence"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/licence/{licence_nr}": {
+      "get": {
+        "summary": "Get a Licence by ID",
+        "operationId": "getLicence",
+        "parameters": [
+          {
+            "name": "licence_nr",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A Licence resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Licence"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Licence not found"
+          }
+        }
+      },
+      "put": {
+        "summary": "Update a Licence",
+        "operationId": "updateLicence",
+        "parameters": [
+          {
+            "name": "licence_nr",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Licence"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Licence updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Licence"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Licence not found"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a Licence",
+        "operationId": "deleteLicence",
+        "parameters": [
+          {
+            "name": "licence_nr",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Licence deleted"
+          },
+          "404": {
+            "description": "Licence not found"
+          }
+        }
+      }
+    },
+    "/depot": {
+      "get": {
+        "summary": "List all Depot resources",
+        "operationId": "listDepot",
+        "responses": {
+          "200": {
+            "description": "A list of Depot resources",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Depot"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a Depot",
+        "operationId": "createDepot",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Depot"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Depot created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Depot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/depot/{depot_code}": {
+      "get": {
+        "summary": "Get a Depot by ID",
+        "operationId": "getDepot",
+        "parameters": [
+          {
+            "name": "depot_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A Depot resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Depot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Depot not found"
+          }
+        }
+      },
+      "put": {
+        "summary": "Update a Depot",
+        "operationId": "updateDepot",
+        "parameters": [
+          {
+            "name": "depot_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Depot"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Depot updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Depot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Depot not found"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a Depot",
+        "operationId": "deleteDepot",
+        "parameters": [
+          {
+            "name": "depot_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Depot deleted"
+          },
+          "404": {
+            "description": "Depot not found"
+          }
+        }
+      }
+    },
     "/person-is-parent-of-person": {
       "get": {
         "summary": "List all PersonIsParentOfPerson resources",
@@ -795,6 +1073,19 @@
                 "message": "Data type was not declared; exported as TEXT. Add a data type to the value type."
               }
             ]
+          },
+          "depot_code": {
+            "$ref": "#/components/schemas/Depot",
+            "x-barwise-annotations": [
+              {
+                "severity": "todo",
+                "message": "No column description. Add a definition to the value type."
+              },
+              {
+                "severity": "todo",
+                "message": "Data type was not declared; exported as TEXT. Add a data type to the value type."
+              }
+            ]
           }
         },
         "required": [
@@ -867,6 +1158,73 @@
         "required": [
           "ticket_id",
           "person_id"
+        ],
+        "x-barwise-annotations": [
+          {
+            "severity": "todo",
+            "message": "No model description. Add a definition to the entity type."
+          }
+        ]
+      },
+      "Licence": {
+        "type": "object",
+        "properties": {
+          "licence_nr": {
+            "type": "string",
+            "x-barwise-annotations": [
+              {
+                "severity": "todo",
+                "message": "No column description. Add a definition to the value type."
+              },
+              {
+                "severity": "todo",
+                "message": "Data type was not declared; exported as TEXT. Add a data type to the value type."
+              }
+            ]
+          },
+          "person_id": {
+            "$ref": "#/components/schemas/Person",
+            "x-barwise-annotations": [
+              {
+                "severity": "todo",
+                "message": "No column description. Add a definition to the value type."
+              },
+              {
+                "severity": "todo",
+                "message": "Data type was not declared; exported as TEXT. Add a data type to the value type."
+              }
+            ]
+          }
+        },
+        "required": [
+          "licence_nr"
+        ],
+        "x-barwise-annotations": [
+          {
+            "severity": "todo",
+            "message": "No model description. Add a definition to the entity type."
+          }
+        ]
+      },
+      "Depot": {
+        "type": "object",
+        "properties": {
+          "depot_code": {
+            "type": "string",
+            "x-barwise-annotations": [
+              {
+                "severity": "todo",
+                "message": "No column description. Add a definition to the value type."
+              },
+              {
+                "severity": "todo",
+                "message": "Data type was not declared; exported as TEXT. Add a data type to the value type."
+              }
+            ]
+          }
+        },
+        "required": [
+          "depot_code"
         ],
         "x-barwise-annotations": [
           {
