@@ -877,6 +877,12 @@
       "caught_by": "execution",
       "note": "Row indices turned out to be enough; the selector was left undesigned after implementing."
     },
+    "retired-example-removal::38533ed8b216": {
+      "spec": "retired-example-removal.spec.md",
+      "excerpt": "the change sat unopened until 2026-12-23 and was then rebased onto a main 656 commits further on. three things followed. the commit that cleared the dependency ",
+      "caught_by": "not-a-correction",
+      "note": "A record of what rebasing the finished change onto a later main did (a commit dropped, goldens regenerated, four new lines reworded). Nothing the plan said was found wrong."
+    },
     "skills-restructure::c0dd5c845c4f": {
       "spec": "skills-restructure.spec.md",
       "excerpt": "add, from the fable field guide: an interview step before drafting (\"interview the requester one question at a time about ambiguities; prioritize questions whos",

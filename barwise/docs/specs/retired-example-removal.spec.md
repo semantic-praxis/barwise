@@ -3,7 +3,7 @@
 Status: Implemented
 Created: 2026-11-30
 Last-updated: 2026-12-23
-Plan-reviewed: 6ebbfb8a (code-review, pr-review; the eighth pass, whose nine findings are the amendments made with workstream 1)
+Plan-reviewed: 3c25f945 (code-review, pr-review; the eighth pass, whose nine findings are the amendments made with workstream 1)
 Tracking: barwise-yfl
 Touches: +barwise/test-plan/fixtures/split-fixture.orm.yaml,
 +barwise/test-plan/fixtures/split-fixture.split.yaml,
@@ -769,7 +769,7 @@ marketplace company; cut the guide's walkthrough back meanwhile.
 
 ## Amendments after the plan review
 
-The review recorded in the header read this plan at `6ebbfb8a` and left
+The review recorded in the header read this plan at `3c25f945` (`6ebbfb8a` before the rebase) and left
 nine points. They were made with workstream 1 and not in a ninth round,
 and they are listed so a reader can tell the reviewed plan from what
 followed it.
