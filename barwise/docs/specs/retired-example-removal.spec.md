@@ -2,7 +2,7 @@
 
 Status: Implemented
 Created: 2026-11-30
-Last-updated: 2026-12-05
+Last-updated: 2026-12-23
 Plan-reviewed: 6ebbfb8a (code-review, pr-review; the eighth pass, whose nine findings are the amendments made with workstream 1)
 Tracking: barwise-yfl
 Touches: +barwise/test-plan/fixtures/split-fixture.orm.yaml,
@@ -889,6 +889,17 @@ under `set -u`, which bash before 4.4 refuses, and the list of projects
 is empty until the replacement lands. The owner chose on 2026-12-07 to
 stop there, since each round's fixes had begun to supply the next
 round's findings (barwise-q93); the other four are barwise-ub2.
+
+The change sat unopened until 2026-12-23 and was then rebased onto a
+`main` 656 commits further on. Three things followed. The commit that
+cleared the dependency audit gate was dropped, since `main` had cleared
+it its own way on 2026-12-11. The showcase's goldens were regenerated
+against today's code. And `main` had gained four lines that named the
+example (two specs, two tracker entries filed while working barwise-981
+on files this change deletes), which are reworded in the last commit.
+The counts recorded above are those of the first base; on the rebased
+tree, after that rewording, the script reports 258 candidate lines in
+133 files; the three new ones were each read and judged a coincidence.
 
 ## Risks and testing
 
