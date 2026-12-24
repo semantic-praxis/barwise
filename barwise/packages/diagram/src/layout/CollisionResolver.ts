@@ -84,8 +84,10 @@ export function effectiveBoundingBox(node: PositionedNode): BoundingBox {
       }
     }
 
-    // Mandatory dots are rendered on the edge (not the fact box),
-    // so they do not expand the bounding box.
+    // A mandatory dot is centred where its line meets the role box, so
+    // it reaches MANDATORY_DOT_RADIUS (4px) past that side. That stays
+    // inside the gap kept between nodes, so it does not expand the box
+    // (diagram-role-anchors.spec.md).
 
     // Label text extends below (horizontal) or right (vertical).
     // Approximate label width from fact type name.

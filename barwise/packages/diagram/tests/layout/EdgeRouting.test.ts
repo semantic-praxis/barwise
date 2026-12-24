@@ -103,32 +103,56 @@ describe("ellipseBorderIntersection", () => {
 });
 
 describe("roleConnectionPoint", () => {
-  it("connects a binary horizontal fact's roles at the outer edges", () => {
-    const r0 = role("r0", 0, 0);
-    const r1 = role("r1", 40, 0);
-    const ft = horizontalFact([r0, r1]);
-    expect(roleConnectionPoint(ft, r0)).toEqual({ x: 0, y: 12 });
-    expect(roleConnectionPoint(ft, r1)).toEqual({ x: 80, y: 12 });
+  // A horizontal binary at the origin: r0 spans x 0-40, r1 x 40-80, y 0-24.
+  const r0 = role("r0", 0, 0);
+  const r1 = role("r1", 40, 0);
+  const binary = horizontalFact([r0, r1]);
+
+  it("meets a binary's roles at their outer ends when the players sit beside the fact", () => {
+    expect(roleConnectionPoint(binary, r0, { x: -200, y: 12 })).toEqual({ x: 0, y: 12 });
+    expect(roleConnectionPoint(binary, r1, { x: 300, y: 12 })).toEqual({ x: 80, y: 12 });
   });
 
-  it("connects a ternary fact's middle role at its center", () => {
-    const r0 = role("r0", 0, 0);
-    const r1 = role("r1", 40, 0);
-    const r2 = role("r2", 80, 0);
-    const ft = horizontalFact([r0, r1, r2]);
-    expect(roleConnectionPoint(ft, r1)).toEqual({ x: 60, y: 12 });
+  it("meets a role on its top or bottom when its player sits above or below", () => {
+    expect(roleConnectionPoint(binary, r1, { x: 60, y: -200 })).toEqual({ x: 60, y: 0 });
+    expect(roleConnectionPoint(binary, r0, { x: 20, y: 300 })).toEqual({ x: 20, y: 24 });
   });
 
-  it("connects a vertical fact's first role at its top edge", () => {
-    const r0 = role("r0", 0, 0);
-    const r1 = role("r1", 0, 40);
-    const ft: PositionedFactTypeNode = {
-      ...horizontalFact([r0, r1]),
+  it("never uses a side shared with the neighbouring role", () => {
+    // r0's player is to the right, past r1. r0's right side is r1's left,
+    // so the line leaves from r0's top or bottom; the player is level
+    // with the fact, so those two tie and top comes first.
+    expect(roleConnectionPoint(binary, r0, { x: 300, y: 12 })).toEqual({ x: 20, y: 0 });
+  });
+
+  it("meets a ternary's middle role on its top or bottom", () => {
+    const m = role("m", 40, 0);
+    const ternary = horizontalFact([role("a", 0, 0), m, role("c", 80, 0)]);
+    expect(roleConnectionPoint(ternary, m, { x: 60, y: 300 })).toEqual({ x: 60, y: 24 });
+    expect(roleConnectionPoint(ternary, m, { x: 60, y: -300 })).toEqual({ x: 60, y: 0 });
+  });
+
+  it("uses the ends of a vertical fact's roles as top and bottom", () => {
+    const v0 = role("v0", 0, 0);
+    const v1 = role("v1", 0, 40);
+    const vertical: PositionedFactTypeNode = {
+      ...horizontalFact([v0, v1]),
       orientation: "vertical",
       width: 24,
       height: 80,
     };
-    expect(roleConnectionPoint(ft, r0)).toEqual({ x: 20, y: 0 });
+    expect(roleConnectionPoint(vertical, v0, { x: 12, y: -200 })).toEqual({ x: 20, y: 0 });
+    // Beside a vertical fact, a role's line leaves from its left or right.
+    expect(roleConnectionPoint(vertical, v1, { x: 300, y: 60 })).toEqual({ x: 40, y: 52 });
+    // v0's bottom is v1's top, so a player straight below v0 takes a side.
+    expect(roleConnectionPoint(vertical, v0, { x: 20, y: 300 }).y).toBe(12);
+  });
+
+  it("breaks a tie in the order left, right, top, bottom", () => {
+    const solo = horizontalFact([r0]);
+    // (-2, -14) is sqrt(680) from both the left midpoint (0, 12) and the
+    // top midpoint (20, 0), and farther from the other two.
+    expect(roleConnectionPoint(solo, r0, { x: -2, y: -14 })).toEqual({ x: 0, y: 12 });
   });
 });
 

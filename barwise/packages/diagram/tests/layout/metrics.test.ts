@@ -214,10 +214,11 @@ describe("layout metrics over the golden corpus (real ELK)", () => {
   // spec): ceilings at the values measured when they landed, lowered as
   // the layout improves and never raised without a reason in the spec.
   const ROLE_LINE_CEILINGS = {
-    // Measured 2026-12-24 at main e9cbf214, before the nearest-side anchor.
-    roleEdgeCrossings: 21,
+    // Measured 2026-12-24. Before the nearest-side anchor (main e9cbf214)
+    // they were 21, 12 and 12; the anchor brought them to these.
+    roleEdgeCrossings: 19,
     roleEdgesThroughNodes: 12,
-    roleEdgesThroughOwnFactType: 12,
+    roleEdgesThroughOwnFactType: 0,
   };
 
   it("holds the role-line counts at or below their ceilings", { timeout: 60_000 }, async () => {

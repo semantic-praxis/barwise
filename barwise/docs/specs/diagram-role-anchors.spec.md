@@ -1,7 +1,11 @@
 # Role lines meet the role box on the side facing their player, and the layout can count what makes it hard to read
 
-Status: Workstream 1 implemented (the three role-line counts and their ceilings);
-workstream 2 not yet
+Status: Implemented (both workstreams, 2026-12-24). Recomputed with the
+shipped computeLayoutMetrics over the same 56 models: lines through their
+own fact type 386 before and 17 after (its exact segment tests count 386
+where the planning script's sampling counted 354), role-line crossings
+1,512 and 1,476, lines through another node 763 and 756. Over the corpus
+test's five models: 21, 12 and 12 before; 19, 12 and 0 after.
 
 Created: 2026-12-24
 Last-updated: 2026-12-24
