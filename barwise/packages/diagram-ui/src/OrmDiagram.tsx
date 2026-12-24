@@ -19,7 +19,7 @@ import { ConstraintEdge } from "./parts/ConstraintEdge.js";
 import { ConstraintNode } from "./parts/ConstraintNode.js";
 import { FactTypeNode } from "./parts/FactTypeNode.js";
 import { ObjectTypeNode } from "./parts/ObjectTypeNode.js";
-import { RoleEdge } from "./parts/RoleEdge.js";
+import { MandatoryDot, RoleEdge } from "./parts/RoleEdge.js";
 import { SubtypeEdge } from "./parts/SubtypeEdge.js";
 
 export interface OrmDiagramProps {
@@ -125,6 +125,15 @@ export function OrmDiagram(props: OrmDiagramProps): JSX.Element {
         }
         return <ConstraintNode key={node.id} node={node} ghost={ghost} opacity={opacity} />;
       })}
+
+      {graph.edges.map((edge, i) => (
+        <MandatoryDot
+          key={`dot-${i}`}
+          edge={edge}
+          ghost={ghostIds.has(edge.sourceNodeId) || ghostIds.has(edge.targetNodeId)}
+          opacity={edgeOpacity(edge.sourceNodeId, edge.targetNodeId, highlightIds)}
+        />
+      ))}
     </g>
   );
 }

@@ -23,44 +23,63 @@ function roleCenter(ft: PositionedFactTypeNode, role: PositionedRoleBox): Positi
   return { x: ft.x + role.x + role.width / 2, y: ft.y + role.y + role.height / 2 };
 }
 
+/** The sides of a role box, in the order that breaks a tie between them. */
+const SIDES = ["left", "right", "top", "bottom"] as const;
+type Side = (typeof SIDES)[number];
+
 /**
- * Compute the connection point on a role box for edge routing.
+ * Where a role's line meets its role box: the midpoint of the side
+ * nearest `toward` (the player's centre), among the sides a line may
+ * use. A side shared with a neighbouring role box in the same fact type
+ * is not one, so a middle role's line leaves from the top or bottom of a
+ * horizontal fact type (left or right of a vertical one). Ties go to the
+ * first side in `SIDES`, so the choice is deterministic.
  *
- * For binary fact types, edges connect to the outer end of each role box
- * (the side facing away from the partner role). For ternary+ fact types,
- * end roles connect at their outer edge and middle roles connect at their
- * center. This matches the NORMA ORM 2 convention.
+ * This replaced fixed ends (first role at the left or top end, last at
+ * the other, middle roles at their centre), under which 354 of 1,896
+ * role lines in the repository's models ran back through their own fact
+ * type (docs/specs/diagram-role-anchors.spec.md). The mandatory dot is
+ * drawn at this same point.
+ *
+ * Preferring a side whose straight line to the player stays out of the
+ * fact type was tried and changed no line in those models: where the
+ * nearest side's line cuts back through the fact type (a role whose
+ * player sits level with the far end of a fact type of three or more
+ * roles), every usable side's line does. Clearing those needs a bend.
  */
 export function roleConnectionPoint(
   ft: PositionedFactTypeNode,
   role: PositionedRoleBox,
+  toward: Position,
 ): Position {
-  const roleCount = ft.roles.length;
-  const roleIndex = ft.roles.indexOf(role);
-
-  // Middle roles in ternary+ facts connect at center.
-  if (roleIndex > 0 && roleIndex < roleCount - 1) {
-    return roleCenter(ft, role);
-  }
-
-  if (ft.orientation === "horizontal") {
-    const cy = ft.y + role.y + role.height / 2;
-    if (roleIndex === 0) {
-      // First role: connect at left edge.
-      return { x: ft.x + role.x, y: cy };
+  const index = ft.roles.indexOf(role);
+  const last = ft.roles.length - 1;
+  const x = ft.x + role.x;
+  const y = ft.y + role.y;
+  const midpoint: Record<Side, Position> = {
+    left: { x, y: y + role.height / 2 },
+    right: { x: x + role.width, y: y + role.height / 2 },
+    top: { x: x + role.width / 2, y },
+    bottom: { x: x + role.width / 2, y: y + role.height },
+  };
+  const shared = new Set<Side>(
+    ft.orientation === "horizontal"
+      ? [...(index > 0 ? ["left" as const] : []), ...(index < last ? ["right" as const] : [])]
+      : [...(index > 0 ? ["top" as const] : []), ...(index < last ? ["bottom" as const] : [])],
+  );
+  // At most two sides are shared, so a side is always left to choose.
+  let best = midpoint.top;
+  let bestDistance = Infinity;
+  for (const side of SIDES) {
+    if (shared.has(side)) continue;
+    const p = midpoint[side];
+    const distance = Math.hypot(p.x - toward.x, p.y - toward.y);
+    if (distance < bestDistance) {
+      best = p;
+      bestDistance = distance;
     }
-    // Last role: connect at right edge.
-    return { x: ft.x + role.x + role.width, y: cy };
   }
-
-  // Vertical orientation.
-  const cx = ft.x + role.x + role.width / 2;
-  if (roleIndex === 0) {
-    // First role: connect at top edge.
-    return { x: cx, y: ft.y + role.y };
-  }
-  // Last role: connect at bottom edge.
-  return { x: cx, y: ft.y + role.y + role.height };
+  return best;
 }
 
 /**
@@ -152,7 +171,7 @@ export function routeRoleEdges(
     const role = ftPos.roles.find((r) => r.roleId === edge.roleId);
     if (!role) continue;
 
-    const rc = roleConnectionPoint(ftPos, role);
+    const rc = roleConnectionPoint(ftPos, role, entityCenter(entityPos));
     const ep = entityBorderPoint(entityPos, rc);
 
     edges.push({

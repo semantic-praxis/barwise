@@ -11,26 +11,6 @@ export function RoleEdge(props: {
   const { edge, ghost, opacity } = props;
   if (edge.points.length < 2) return null;
 
-  const rc = edge.points[edge.points.length - 1]!;
-  const ep = edge.points[0]!;
-  let dot: JSX.Element | null = null;
-  if (edge.isMandatory) {
-    const dx = ep.x - rc.x;
-    const dy = ep.y - rc.y;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-    if (dist > 1) {
-      const offset = 20;
-      dot = (
-        <circle
-          cx={rc.x + (dx / dist) * offset}
-          cy={rc.y + (dy / dist) * offset}
-          r={t.MANDATORY_DOT_RADIUS}
-          fill={t.COLOR_MANDATORY}
-        />
-      );
-    }
-  }
-
   return (
     <g style={{ opacity: ghost ? 0.35 : opacity }}>
       <path
@@ -42,7 +22,33 @@ export function RoleEdge(props: {
         stroke={t.COLOR_EDGE}
         strokeWidth={1.2}
       />
-      {dot}
     </g>
+  );
+}
+
+/**
+ * The mandatory dot of a role edge, at the role end: the point where the
+ * line meets its role box (diagram-role-anchors.spec.md). Drawn after the
+ * nodes, since a dot drawn with its line would sit half under the role
+ * box. NORMA puts the dot at the object type end; the owner asked for
+ * the role end.
+ */
+export function MandatoryDot(props: {
+  edge: PositionedEdge;
+  ghost: boolean;
+  opacity: number | undefined;
+}): JSX.Element | null {
+  const { edge, ghost, opacity } = props;
+  if (!edge.isMandatory || edge.points.length < 2) return null;
+  const end = edge.points[edge.points.length - 1]!;
+  return (
+    <circle
+      data-kind="mandatory-dot"
+      cx={end.x}
+      cy={end.y}
+      r={t.MANDATORY_DOT_RADIUS}
+      fill={t.COLOR_MANDATORY}
+      style={{ opacity: ghost ? 0.35 : opacity }}
+    />
   );
 }
