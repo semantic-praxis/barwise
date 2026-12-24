@@ -5,7 +5,7 @@ Status: Draft -- no workstream implemented
 Created: 2026-12-24
 Last-updated: 2026-12-24
 Tracking: barwise-mdk
-Touches: barwise/packages/diagram/src/layout/EdgeRouting.ts, barwise/packages/diagram/src/layout/metrics.ts, barwise/packages/diagram/tests/layout/EdgeRouting.test.ts, barwise/packages/diagram/tests/layout/metrics.test.ts, barwise/packages/diagram-ui/src/parts/RoleEdge.tsx, barwise/packages/diagram-ui/tests/golden/goldens/
+Touches: barwise/packages/diagram/src/layout/EdgeRouting.ts, barwise/packages/diagram/src/layout/metrics.ts, barwise/packages/diagram/src/layout/CollisionResolver.ts, barwise/packages/diagram-ui/src/OrmDiagram.tsx, barwise/packages/diagram/tests/layout/EdgeRouting.test.ts, barwise/packages/diagram/tests/layout/metrics.test.ts, barwise/packages/diagram-ui/src/parts/RoleEdge.tsx, barwise/packages/diagram-ui/tests/golden/goldens/
 
 ## Principle
 
@@ -30,13 +30,32 @@ Over the 56 `.orm.yaml` files git tracks outside test directories that
 load and lay out, measured on 2026-12-24 at main `e9cbf214` by a script
 outside the repository that reads each `PositionedGraph`:
 
-| Measure, summed over 56 models         | Today | Nearest-side anchor |
-| -------------------------------------- | ----- | ------------------- |
-| Role lines                             | 1,896 | 1,896               |
-| Lines that pass through their own fact | 354   | 20                  |
-| Pairs of role lines that cross         | 1,512 | 1,504               |
-| Lines through another node's box       | 1,561 | 1,596               |
-| Total role-line length (px)            | 579k  | 572k                |
+| Measure, summed over 56 models            | Today | Nearest-side anchor |
+| ----------------------------------------- | ----- | ------------------- |
+| Role lines                                | 1,896 | 1,896               |
+| Lines through their own fact type         | 354   | 20                  |
+| Pairs of role lines that cross            | 1,512 | 1,504               |
+| Line-and-node pairs, the node neither end | 1,561 | 1,596               |
+| Total role-line length (px)               | 579k  | 572k                |
+
+The fourth row counts pairs. Today 758 distinct lines (40%) pass through
+at least one node that is neither their player nor their fact type: 444
+hits on entity types, 547 on value types, 569 on other fact types and 12
+on constraint circles (that breakdown from a second reading, which draws
+value types as ellipses; the table's reading used boxes for both, so
+its pair count is close to the breakdown's but not equal).
+
+The script is not in the repository, and its corpus is wider than the
+metrics test's five models. What carries into the code is its
+definitions, which workstream 1 adopts; the review recomputes the
+reading with the shipped `computeLayoutMetrics` and puts it in the pull
+request.
+
+Why lines cross their own fact type today: `FactTypePlacement` orders a
+binary's roles so the first player is to the left of (or above) the
+second, so a binary's fixed ends usually face their players. They do not
+when a player sits above or below a horizontal fact type, or beside a
+vertical one, and a middle role's line always leaves from its centre.
 
 Three things follow. Anchoring removes 94% of the lines that cross back
 through their own fact type, and changes nothing else much. Crossings
@@ -66,8 +85,11 @@ In scope:
   number of role-line pairs that cross, the number of role lines that
   pass through the interior of a node other than their two ends, and the
   number that pass through the interior of their own fact type.
-- The metrics corpus test shall hold each of those, summed over its
-  corpus, at or below the value measured when this lands.
+- The metrics corpus test shall gain an assertion that holds each of
+  those, summed over its five models, at or below the value measured
+  when this lands, as the coverage floors are held.
+- When a mandatory dot is drawn, it shall be drawn after the nodes, so
+  the role box does not cover half of it.
 
 Out of scope: moving nodes to reduce crossings or lines through nodes
 (the next pass of tuning, which these measures make possible); bent or
@@ -77,14 +99,16 @@ placement of nodes.
 
 ## Inventory
 
-| Module                                     | Current state                                                                                     | Verdict                                                |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `diagram/src/layout/EdgeRouting.ts`        | `roleConnectionPoint(ft, role)`: first role at the outer end, last at the other, middle at centre | takes the player's position; nearest usable side       |
-| `diagram/src/layout/metrics.ts`            | overlaps, total edge length, aspect ratio                                                         | three line measures added                              |
-| `diagram-ui/src/parts/RoleEdge.tsx`        | draws the dot 20px from the role end, toward the player                                           | draws it at the role end                               |
-| `diagram-ui/tests/golden/goldens/`         | exact SVGs for the example models and fixtures                                                    | regenerated; every role line's end and every dot moves |
-| `diagram/tests/layout/EdgeRouting.test.ts` | pins the fixed-end rule                                                                           | pins the nearest-side rule                             |
-| `diagram/tests/layout/metrics.test.ts`     | definitions on hand-built graphs, ranges over the corpus                                          | definitions and ceilings for the new measures          |
+| Module                                     | Current state                                                                                     | Verdict                                                                   |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `diagram/src/layout/EdgeRouting.ts`        | `roleConnectionPoint(ft, role)`: first role at the outer end, last at the other, middle at centre | takes the player's position; nearest usable side                          |
+| `diagram/src/layout/metrics.ts`            | overlaps, total edge length, aspect ratio                                                         | three line measures added                                                 |
+| `diagram-ui/src/parts/RoleEdge.tsx`        | draws the dot 20px from the role end, toward the player                                           | draws the line only                                                       |
+| `diagram-ui/src/OrmDiagram.tsx`            | draws edges, then nodes, so anything at a role end sits under the role box                        | draws the mandatory dots in a layer after the nodes                       |
+| `diagram/src/layout/CollisionResolver.ts`  | says the dot sits on the edge and so needs no room                                                | comment corrected: the dot reaches 4px past the side, within the 30px gap |
+| `diagram-ui/tests/golden/goldens/`         | exact SVGs for the example models and fixtures                                                    | regenerated; every role line's end and every dot moves                    |
+| `diagram/tests/layout/EdgeRouting.test.ts` | pins the fixed-end rule                                                                           | pins the nearest-side rule                                                |
+| `diagram/tests/layout/metrics.test.ts`     | definitions on hand-built graphs, ranges over the corpus                                          | definitions and ceilings for the new measures                             |
 
 Not affected: the VS Code webview draws through `@barwise/diagram-ui`,
 so it changes with `RoleEdge` and needs no edit. The layout laws
@@ -104,7 +128,9 @@ role box, so every edge still ends on its node.
     roleEdgeCrossings, roleEdgesThroughNodes, roleEdgesThroughOwnFactType }
 
 @barwise/diagram-ui
-  RoleEdge: dot at points[last] (the role end), radius as now
+  RoleEdge: the line only
+  OrmDiagram: after the nodes, a dot at points[last] (the role end) of
+    each mandatory role edge, radius as now
 ```
 
 ## Alternatives considered
@@ -131,14 +157,18 @@ segments: two lines cross when their interiors intersect and they share
 no end; a line passes through a node when a point of its interior lies
 inside the node's box shrunk by one pixel (an ellipse for a value type).
 Unit tests on hand-built graphs pin each definition, and the corpus test
-records today's sums as ceilings. First, so the second workstream's
-effect shows as a number.
+records today's sums over its five models as ceilings. First, so the
+second workstream's effect shows as a number.
 
 ### 2. Nearest-side anchors and the dot at the anchor
 
-Change `roleConnectionPoint` and `RoleEdge` as above, regenerate the
-goldens with `UPDATE_GOLDEN=1`, and lower the corpus ceiling for lines
-through their own fact type to what this measures.
+Change `roleConnectionPoint`, `RoleEdge` and `OrmDiagram` as above, and
+correct the `CollisionResolver` comment. Regenerate the goldens with
+`UPDATE_GOLDEN=1`, and re-record all three ceilings to what this
+measures: lines through their own fact type fall, and lines through
+other nodes may rise slightly, as the reading shows (1,561 to 1,596
+pairs over 56 models), because a line that no longer starts on the far
+side of its fact type can reach a node it used to miss.
 
 ## API and migration impact
 
@@ -148,6 +178,16 @@ through their own fact type to what this measures.
 - Every golden SVG with a role line changes. No other package changes.
 
 ## Open decisions (for review)
+
+- **Sides that carry decoration.** On a horizontal fact type the top of
+  a role box carries its uniqueness bar and the bottom the frequency
+  label and the fact type's name; on a vertical one they sit left and
+  right. Over the 56 models, 812 of the 1,896 anchors (43%) would land
+  on such a side, so the line starts under the bar or passes the name.
+  Recommended: anchor there as asked, and judge it on the screenshots;
+  if a line through the name reads badly, a follow-up moves the name to
+  a side no line uses. The alternative, preferring the two ends unless
+  the player is well above or below, departs from the owner's words.
 
 - **The middle role whose player sits beyond an end.** Its line crosses
   a neighbour's box (the 20 left). Recommended: accept it here and leave
