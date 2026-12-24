@@ -1,6 +1,7 @@
 # Role lines meet the role box on the side facing their player, and the layout can count what makes it hard to read
 
-Status: Draft -- no workstream implemented
+Status: Workstream 1 implemented (the three role-line counts and their ceilings);
+workstream 2 not yet
 
 Created: 2026-12-24
 Last-updated: 2026-12-24

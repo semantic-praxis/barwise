@@ -27,6 +27,39 @@ function entityNode(id: string, x: number, y: number, w = 100, h = 50): Position
   return { kind: "object_type", id, name: id, objectTypeKind: "entity", x, y, width: w, height: h };
 }
 
+function valueNode(id: string, x: number, y: number, w = 100, h = 50): PositionedNode {
+  return { kind: "object_type", id, name: id, objectTypeKind: "value", x, y, width: w, height: h };
+}
+
+function factNode(id: string, x: number, y: number, w = 80, h = 24): PositionedNode {
+  return {
+    kind: "fact_type",
+    id,
+    name: id,
+    roles: [],
+    hasSpanningUniqueness: false,
+    orientation: "horizontal",
+    x,
+    y,
+    width: w,
+    height: h,
+  };
+}
+
+function line(
+  source: string,
+  target: string,
+  ...points: { x: number; y: number; }[]
+): PositionedGraph["edges"][number] {
+  return {
+    sourceNodeId: source,
+    targetNodeId: target,
+    roleId: `${source}-${target}`,
+    isMandatory: false,
+    points,
+  };
+}
+
 function graphOf(nodes: PositionedNode[], edges: PositionedGraph["edges"] = []): PositionedGraph {
   return {
     nodes,
@@ -89,6 +122,82 @@ describe("computeLayoutMetrics definitions", () => {
   });
 });
 
+describe("the role-line counts", () => {
+  it("counts two role lines that cross, and not two that only meet", () => {
+    const crossing = graphOf([], [
+      line("a", "f", { x: 0, y: 0 }, { x: 100, y: 100 }),
+      line("b", "g", { x: 0, y: 100 }, { x: 100, y: 0 }),
+    ]);
+    expect(computeLayoutMetrics(crossing).roleEdgeCrossings).toBe(1);
+
+    // One ends on the other's interior: a T, which a reader does not read as a crossing.
+    const touching = graphOf([], [
+      line("a", "f", { x: 0, y: 0 }, { x: 100, y: 0 }),
+      line("b", "g", { x: 50, y: 0 }, { x: 50, y: 100 }),
+    ]);
+    expect(computeLayoutMetrics(touching).roleEdgeCrossings).toBe(0);
+
+    // Two lines from one point fan out; they share an end.
+    const fan = graphOf([], [
+      line("a", "f", { x: 0, y: 0 }, { x: 100, y: 100 }),
+      line("a", "g", { x: 0, y: 0 }, { x: 100, y: 0 }),
+    ]);
+    expect(computeLayoutMetrics(fan).roleEdgeCrossings).toBe(0);
+  });
+
+  it("counts a role line through a node other than its ends, once however many it crosses", () => {
+    const graph = graphOf(
+      [
+        entityNode("a", 0, 0),
+        entityNode("x", 150, 0),
+        entityNode("y", 300, 0),
+        factNode("f", 450, 13),
+      ],
+      [line("a", "f", { x: 100, y: 25 }, { x: 450, y: 25 })],
+    );
+    expect(computeLayoutMetrics(graph).roleEdgesThroughNodes).toBe(1);
+
+    // Its own ends do not count, and nor does a node it only touches.
+    const clear = graphOf(
+      [entityNode("a", 0, 0), entityNode("x", 150, 25), factNode("f", 450, 13)],
+      [line("a", "f", { x: 100, y: 25 }, { x: 450, y: 25 })],
+    );
+    expect(computeLayoutMetrics(clear).roleEdgesThroughNodes).toBe(0);
+  });
+
+  it("reads a value type as the ellipse it is drawn as", () => {
+    // The line cuts the box's top-left corner, outside the ellipse inside it.
+    const graph = graphOf(
+      [entityNode("a", 0, 0), valueNode("v", 100, 100), factNode("f", 300, 0)],
+      [line("a", "f", { x: 90, y: 115 }, { x: 115, y: 90 })],
+    );
+    expect(computeLayoutMetrics(graph).roleEdgesThroughNodes).toBe(0);
+
+    const across = graphOf(
+      [entityNode("a", 0, 0), valueNode("v", 100, 100), factNode("f", 300, 0)],
+      [line("a", "f", { x: 50, y: 125 }, { x: 250, y: 125 })],
+    );
+    expect(computeLayoutMetrics(across).roleEdgesThroughNodes).toBe(1);
+  });
+
+  it("counts a role line that doubles back through its own fact type", () => {
+    // The player is to the right, the line leaves from the fact's left end.
+    const back = graphOf(
+      [entityNode("a", 200, 0), factNode("f", 0, 13)],
+      [line("a", "f", { x: 200, y: 25 }, { x: 0, y: 25 })],
+    );
+    const m = computeLayoutMetrics(back);
+    expect(m.roleEdgesThroughOwnFactType).toBe(1);
+    expect(m.roleEdgesThroughNodes).toBe(0);
+
+    const facing = graphOf(
+      [entityNode("a", 200, 0), factNode("f", 0, 13)],
+      [line("a", "f", { x: 200, y: 25 }, { x: 80, y: 25 })],
+    );
+    expect(computeLayoutMetrics(facing).roleEdgesThroughOwnFactType).toBe(0);
+  });
+});
+
 describe("layout metrics over the golden corpus (real ELK)", () => {
   const serializer = new OrmYamlSerializer();
 
@@ -100,6 +209,28 @@ describe("layout metrics over the golden corpus (real ELK)", () => {
     { path: resolve(FIXTURES, "value-hub.orm.yaml"), maxEdgeLength: 2500 },
     { path: resolve(FIXTURES, "cluster-split.orm.yaml"), maxEdgeLength: 3300 },
   ];
+
+  // The role-line counts summed over the five models (diagram-role-anchors
+  // spec): ceilings at the values measured when they landed, lowered as
+  // the layout improves and never raised without a reason in the spec.
+  const ROLE_LINE_CEILINGS = {
+    // Measured 2026-12-24 at main e9cbf214, before the nearest-side anchor.
+    roleEdgeCrossings: 21,
+    roleEdgesThroughNodes: 12,
+    roleEdgesThroughOwnFactType: 12,
+  };
+
+  it("holds the role-line counts at or below their ceilings", { timeout: 60_000 }, async () => {
+    const sums = { roleEdgeCrossings: 0, roleEdgesThroughNodes: 0, roleEdgesThroughOwnFactType: 0 };
+    for (const { path } of CORPUS) {
+      const { layout } = await generateDiagram(serializer.deserialize(readFileSync(path, "utf-8")));
+      const m = computeLayoutMetrics(layout);
+      for (const k of Object.keys(sums) as (keyof typeof sums)[]) sums[k] += m[k];
+    }
+    for (const k of Object.keys(sums) as (keyof typeof sums)[]) {
+      expect(sums[k], k).toBeLessThanOrEqual(ROLE_LINE_CEILINGS[k]);
+    }
+  });
 
   for (const { path, maxEdgeLength } of CORPUS) {
     const name = path.split("/").pop();
