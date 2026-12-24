@@ -180,6 +180,30 @@ describe("the role-line counts", () => {
     expect(computeLayoutMetrics(across).roleEdgesThroughNodes).toBe(1);
   });
 
+  it("reads a constraint node as the circle it is drawn as", () => {
+    const circle: PositionedNode = {
+      kind: "constraint",
+      id: "k",
+      constraintKind: "external_uniqueness",
+      roleIds: [],
+      x: 100,
+      y: 100,
+      width: 20,
+      height: 20,
+    };
+    // Cuts the box's corner, outside the circle.
+    const corner = graphOf(
+      [entityNode("a", 0, 0), circle, factNode("f", 300, 0)],
+      [line("a", "f", { x: 99, y: 104 }, { x: 104, y: 99 })],
+    );
+    expect(computeLayoutMetrics(corner).roleEdgesThroughNodes).toBe(0);
+    const across = graphOf(
+      [entityNode("a", 0, 0), circle, factNode("f", 300, 0)],
+      [line("a", "f", { x: 90, y: 110 }, { x: 130, y: 110 })],
+    );
+    expect(computeLayoutMetrics(across).roleEdgesThroughNodes).toBe(1);
+  });
+
   it("counts a role line that doubles back through its own fact type", () => {
     // The player is to the right, the line leaves from the fact's left end.
     const back = graphOf(

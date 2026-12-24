@@ -5,7 +5,13 @@ shipped computeLayoutMetrics over the same 56 models: lines through their
 own fact type 386 before and 17 after (its exact segment tests count 386
 where the planning script's sampling counted 354), role-line crossings
 1,512 and 1,476, lines through another node 763 and 756. Over the corpus
-test's five models: 21, 12 and 12 before; 19, 12 and 0 after.
+test's five models: 21, 12 and 12 before; 19, 12 and 0 after. One case
+the plan gave to middle roles alone also holds for an end role: when its
+player sits level with the far end of a fact type of three or more
+roles, every usable side's line cuts the fact type, so the nearest is
+kept. Preferring a side whose line stays out was tried and changed no
+line in the 56 models, so it was not kept. The metrics read constraint
+nodes as the circles they are drawn as.
 
 Created: 2026-12-24
 Last-updated: 2026-12-24

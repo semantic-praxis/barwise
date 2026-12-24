@@ -133,19 +133,31 @@ describe("roleConnectionPoint", () => {
   });
 
   it("uses the ends of a vertical fact's roles as top and bottom", () => {
-    const v0 = role("v0", 0, 0);
-    const v1 = role("v1", 0, 40);
+    // As FactTypePlacement lays a vertical binary out: roles 24 wide and
+    // 40 high, stacked with no gap, v0 at y 0-40 and v1 at y 40-80.
+    const v0: PositionedRoleBox = { ...role("v0", 0, 0), width: 24, height: 40 };
+    const v1: PositionedRoleBox = { ...role("v1", 0, 40), width: 24, height: 40 };
     const vertical: PositionedFactTypeNode = {
       ...horizontalFact([v0, v1]),
       orientation: "vertical",
       width: 24,
       height: 80,
     };
-    expect(roleConnectionPoint(vertical, v0, { x: 12, y: -200 })).toEqual({ x: 20, y: 0 });
+    expect(roleConnectionPoint(vertical, v0, { x: 12, y: -200 })).toEqual({ x: 12, y: 0 });
+    expect(roleConnectionPoint(vertical, v1, { x: 12, y: 300 })).toEqual({ x: 12, y: 80 });
     // Beside a vertical fact, a role's line leaves from its left or right.
-    expect(roleConnectionPoint(vertical, v1, { x: 300, y: 60 })).toEqual({ x: 40, y: 52 });
+    expect(roleConnectionPoint(vertical, v1, { x: 300, y: 60 })).toEqual({ x: 24, y: 60 });
+    expect(roleConnectionPoint(vertical, v0, { x: -300, y: 20 })).toEqual({ x: 0, y: 20 });
     // v0's bottom is v1's top, so a player straight below v0 takes a side.
-    expect(roleConnectionPoint(vertical, v0, { x: 20, y: 300 }).y).toBe(12);
+    expect(roleConnectionPoint(vertical, v0, { x: 12, y: 300 }).y).toBe(20);
+  });
+
+  it("leaves an end role from its top when its player sits level beyond the far end", () => {
+    // Known and accepted (diagram-role-anchors.spec.md): every usable side's
+    // straight line cuts the fact type here, so the nearest is kept.
+    const a = role("a", 0, 0);
+    const ternary = horizontalFact([a, role("b", 40, 0), role("c", 80, 0)]);
+    expect(roleConnectionPoint(ternary, a, { x: 400, y: 12 })).toEqual({ x: 20, y: 0 });
   });
 
   it("breaks a tie in the order left, right, top, bottom", () => {

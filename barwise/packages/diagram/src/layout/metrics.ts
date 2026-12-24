@@ -31,51 +31,13 @@ export interface LayoutMetrics {
   readonly roleEdgesThroughOwnFactType: number;
 }
 
+type Segment = readonly [Position, Position];
+
 /**
  * How far inside a node's border a line must reach to count as passing
  * through it. A line that ends on a border, or runs along one, does not.
  */
 const INSET = 1;
-
-/** Two ends closer than this are one point: the lines meet, not cross. */
-const SAME_POINT = 0.5;
-
-function overlaps(a: PositionedNode, b: PositionedNode): boolean {
-  const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
-  const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
-  return w > 0 && h > 0;
-}
-
-function polylineLength(points: readonly Position[]): number {
-  let total = 0;
-  for (let i = 1; i < points.length; i++) {
-    const dx = points[i]!.x - points[i - 1]!.x;
-    const dy = points[i]!.y - points[i - 1]!.y;
-    total += Math.sqrt(dx * dx + dy * dy);
-  }
-  return total;
-}
-
-type Segment = readonly [Position, Position];
-
-function segments(points: readonly Position[]): Segment[] {
-  const out: Segment[] = [];
-  for (let i = 1; i < points.length; i++) out.push([points[i - 1]!, points[i]!]);
-  return out;
-}
-
-function samePoint(a: Position, b: Position): boolean {
-  return Math.abs(a.x - b.x) < SAME_POINT && Math.abs(a.y - b.y) < SAME_POINT;
-}
-
-function side(p: Position, q: Position, r: Position): number {
-  return Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
-}
-
-/** Whether two segments cross at a point inside both; touching or collinear does not count. */
-function cross([a, b]: Segment, [c, d]: Segment): boolean {
-  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
-}
 
 /**
  * Whether a segment passes through the open box `[x0, x1] x [y0, y1]`
@@ -122,9 +84,50 @@ function throughEllipse([a, b]: Segment, cx: number, cy: number, rx: number, ry:
   return t1 - t0 > 0;
 }
 
+/** Two ends closer than this are one point: the lines meet, not cross. */
+const SAME_POINT = 0.5;
+
+function overlaps(a: PositionedNode, b: PositionedNode): boolean {
+  const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return w > 0 && h > 0;
+}
+
+function polylineLength(points: readonly Position[]): number {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    const dx = points[i]!.x - points[i - 1]!.x;
+    const dy = points[i]!.y - points[i - 1]!.y;
+    total += Math.sqrt(dx * dx + dy * dy);
+  }
+  return total;
+}
+
+function segments(points: readonly Position[]): Segment[] {
+  const out: Segment[] = [];
+  for (let i = 1; i < points.length; i++) out.push([points[i - 1]!, points[i]!]);
+  return out;
+}
+
+function samePoint(a: Position, b: Position): boolean {
+  return Math.abs(a.x - b.x) < SAME_POINT && Math.abs(a.y - b.y) < SAME_POINT;
+}
+
+function side(p: Position, q: Position, r: Position): number {
+  return Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+}
+
+/** Whether two segments cross at a point inside both; touching or collinear does not count. */
+function cross([a, b]: Segment, [c, d]: Segment): boolean {
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+
 /** Whether any segment of a polyline passes through a node's interior. */
 function passesThrough(points: readonly Position[], node: PositionedNode): boolean {
-  const isEllipse = node.kind === "object_type" && node.objectTypeKind === "value";
+  // A value type is drawn as an ellipse and a constraint as a circle, so a
+  // line that cuts the corner of their box passes nothing.
+  const isEllipse = (node.kind === "object_type" && node.objectTypeKind === "value")
+    || node.kind === "constraint";
   return segments(points).some((s) =>
     isEllipse
       ? throughEllipse(

@@ -40,6 +40,12 @@ type Side = (typeof SIDES)[number];
  * role lines in the repository's models ran back through their own fact
  * type (docs/specs/diagram-role-anchors.spec.md). The mandatory dot is
  * drawn at this same point.
+ *
+ * Preferring a side whose straight line to the player stays out of the
+ * fact type was tried and changed no line in those models: where the
+ * nearest side's line cuts back through the fact type (a role whose
+ * player sits level with the far end of a fact type of three or more
+ * roles), every usable side's line does. Clearing those needs a bend.
  */
 export function roleConnectionPoint(
   ft: PositionedFactTypeNode,
