@@ -237,6 +237,10 @@ describe("layout metrics over the golden corpus (real ELK)", () => {
   // The role-line counts summed over the five models (diagram-role-anchors
   // spec): ceilings at the values measured when they landed, lowered as
   // the layout improves and never raised without a reason in the spec.
+  // One place lays a corpus model out, so both tests below read it the same way.
+  const layoutOf = async (path: string) =>
+    (await generateDiagram(serializer.deserialize(readFileSync(path, "utf-8")))).layout;
+
   const ROLE_LINE_CEILINGS = {
     // Measured 2026-12-24. Before the nearest-side anchor (main e9cbf214)
     // they were 21, 12 and 12; the anchor brought them to these.
@@ -248,8 +252,7 @@ describe("layout metrics over the golden corpus (real ELK)", () => {
   it("holds the role-line counts at or below their ceilings", { timeout: 60_000 }, async () => {
     const sums = { roleEdgeCrossings: 0, roleEdgesThroughNodes: 0, roleEdgesThroughOwnFactType: 0 };
     for (const { path } of CORPUS) {
-      const { layout } = await generateDiagram(serializer.deserialize(readFileSync(path, "utf-8")));
-      const m = computeLayoutMetrics(layout);
+      const m = computeLayoutMetrics(await layoutOf(path));
       for (const k of Object.keys(sums) as (keyof typeof sums)[]) sums[k] += m[k];
     }
     for (const k of Object.keys(sums) as (keyof typeof sums)[]) {
@@ -262,9 +265,7 @@ describe("layout metrics over the golden corpus (real ELK)", () => {
     // Real ELK over the larger corpus models can exceed vitest's 5s
     // default on a loaded CI runner under coverage instrumentation.
     it(`holds tolerances for ${name}`, { timeout: 30_000 }, async () => {
-      const model = serializer.deserialize(readFileSync(path, "utf-8"));
-      const { layout } = await generateDiagram(model);
-      const m = computeLayoutMetrics(layout);
+      const m = computeLayoutMetrics(await layoutOf(path));
 
       expect(m.nodeOverlapCount).toBe(0);
       expect(m.totalEdgeLength).toBeGreaterThan(0);
