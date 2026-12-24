@@ -6,6 +6,7 @@ Created: 2026-12-24
 Last-updated: 2026-12-24
 Tracking: barwise-mdk
 Touches: barwise/packages/diagram/src/layout/EdgeRouting.ts, barwise/packages/diagram/src/layout/metrics.ts, barwise/packages/diagram/src/layout/CollisionResolver.ts, barwise/packages/diagram-ui/src/OrmDiagram.tsx, barwise/packages/diagram/tests/layout/EdgeRouting.test.ts, barwise/packages/diagram/tests/layout/metrics.test.ts, barwise/packages/diagram-ui/src/parts/RoleEdge.tsx, barwise/packages/diagram-ui/tests/golden/goldens/
+Plan-reviewed: 395f769e (code-review, pr-review)
 
 ## Principle
 
